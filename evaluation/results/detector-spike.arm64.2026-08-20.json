@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "measured_on": "2026-08-20",
+  "corpus_id": "privacy-baseline.v1",
+  "corpus_sha256": "439f8272966b50718f30378c0920a2376ac8424a416d86e0aa5e7cbd8f7fe275",
+  "environment": {
+    "platform": "linux",
+    "architecture": "arm64",
+    "node": "v24.14.0",
+    "notes": "Shared development host; latency and RSS are indicative, not release SLO evidence."
+  },
+  "secret_detectors": [
+    {
+      "id": "built-in-typescript",
+      "version": "workspace@0758a0e",
+      "license": "Apache-2.0",
+      "binary_bytes": 0,
+      "archive_bytes": 0,
+      "max_rss_kib": null,
+      "known_secret_recall": { "numerator": 14, "denominator": 14, "value": 1 },
+      "benign_false_block_rate": { "numerator": 0, "denominator": 24, "value": 0 },
+      "latency_ms": { "samples": 38, "p50": 0.028, "p95": 1.931, "max": 2.826 },
+      "decision": "retain-default"
+    },
+    {
+      "id": "betterleaks",
+      "version": "1.8.1",
+      "license": "MIT",
+      "binary_bytes": 22479032,
+      "archive_bytes": 9098007,
+      "max_rss_kib": 43812,
+      "known_secret_recall": { "numerator": 5, "denominator": 14, "value": 0.35714285714285715 },
+      "benign_false_block_rate": { "numerator": 0, "denominator": 24, "value": 0 },
+      "latency_ms": { "samples": 38, "p50": 655.064, "p95": 1185.82, "max": 1751.049 },
+      "decision": "do-not-adopt"
+    },
+    {
+      "id": "gitleaks",
+      "version": "8.30.1",
+      "license": "MIT",
+      "binary_bytes": 20775096,
+      "archive_bytes": 7601421,
+      "max_rss_kib": 64108,
+      "known_secret_recall": { "numerator": 3, "denominator": 14, "value": 0.21428571428571427 },
+      "benign_false_block_rate": { "numerator": 0, "denominator": 24, "value": 0 },
+      "latency_ms": { "samples": 38, "p50": 758.41, "p95": 943.29, "max": 1141.699 },
+      "decision": "do-not-adopt"
+    }
+  ],
+  "ast_candidate": {
+    "id": "web-tree-sitter-js-ts",
+    "version": "0.26.9",
+    "license": "MIT",
+    "languages": ["javascript", "typescript"],
+    "installed_package_bytes": 56111559,
+    "selected_runtime_bytes": 2179582,
+    "rss_delta_bytes": 47366144,
+    "startup_ms": { "runtime_initialization": 16.025, "grammar_load": 25.392 },
+    "parse_ms": { "samples": 1600, "p50": 0.067, "p95": 0.218, "max": 31.24 },
+    "clone_mutation_block_rate": { "numerator": 5, "denominator": 5, "value": 1 },
+    "benign_false_block_rate": { "numerator": 0, "denominator": 3, "value": 0 },
+    "decision": "promising-but-insufficient-corpus"
+  },
+  "pii_ner_candidates": [
+    {
+      "id": "openai-privacy-filter",
+      "license": "Apache-2.0",
+      "published_repository_size": "17.4 GB (publisher display)",
+      "primary_weight_size": "2.8 GB (publisher display)",
+      "execution": "not-run",
+      "reason": "Model download exceeds the minimal default image goal and the corpus has no semantic multilingual span labels."
+    },
+    {
+      "id": "gliner-multi-pii-v1",
+      "license": "Apache-2.0",
+      "published_repository_size": "1.16 GB (publisher display)",
+      "primary_weight_size": null,
+      "execution": "not-run",
+      "reason": "No Korean or organization-specific gold corpus exists for a defensible recall and false-block measurement."
+    },
+    {
+      "id": "presidio-analyzer",
+      "license": "MIT",
+      "published_repository_size": null,
+      "primary_weight_size": null,
+      "execution": "not-run",
+      "reason": "Requires a Python NLP engine/model or local service and representative language-specific gold data."
+    }
+  ]
+}

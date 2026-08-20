@@ -163,7 +163,7 @@ export async function evaluatePrivacyCorpus(
   for (const testCase of corpus.cases) {
     observations.push({
       testCase,
-      findings: await scanner.scan(toArtifact(testCase.payload), sourceContext(testCase)),
+      findings: await scanner.scan(privacyEvaluationArtifact(testCase.payload), sourceContext(testCase)),
     });
   }
   const failures = observations.flatMap(({ testCase, findings }) => {
@@ -266,7 +266,7 @@ function sourceContext(testCase: PrivacyCorpusCase): SourceContext {
   };
 }
 
-function toArtifact(markdownBody: string): KnowledgeEntry {
+export function privacyEvaluationArtifact(markdownBody: string): KnowledgeEntry {
   return {
     frontmatter: {
       schema_version: 2,

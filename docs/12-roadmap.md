@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security 수직 슬라이스와 versioned 합성 정량 gate 완료, detector 후보 spike 진행 전 (2026-08-20)
+상태: admission/security 수직 슬라이스, 정량 gate와 detector 후보 spike 완료; 확대 corpus·전체 sink canary 진행 전 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -145,7 +145,7 @@ Exit gate:
 - [x] relation/status/timestamp invariants와 directed cycle 차단
 - [x] secret, entropy, URL/path/identifier deterministic detector baseline
 - [x] local custom deny rules
-- [~] source comparison normalization과 n-gram 구현, AST fingerprint spike 대기
+- [x] source comparison normalization/n-gram과 JS/TS AST fingerprint spike
 - [x] independent-example schema v2 admission rules와 v1 read compatibility
 - [x] HEAD별 repository 재검사와 commit 직전 rescanning
 - [x] risk classification와 approval state machine
@@ -156,13 +156,13 @@ Exit gate:
 
 필수 spike:
 
-- pure TypeScript detector와 외부 scanner sidecar의 recall/size/license 비교
-- 최소 local NER/PII model의 false positive, image size, CPU 비교
-- language별 AST clone detection의 비용 대비 효과
+- [x] pure TypeScript detector와 Betterleaks/Gitleaks의 recall·size·license·cold latency 비교
+- [x] local NER/PII 후보의 license·published size·배포 경계 비교; gold corpus 부재로 실행 보류
+- [x] JS/TS Tree-sitter AST clone detection의 크기·startup·parse·초기 corpus 비교
 
-라이브러리는 spike 결과로 ADR을 추가해 선택한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
+Spike 결과 외부 detector는 기본값으로 승격하지 않았고 Tree-sitter는 확대 평가 후보로만 유지한다. 결정과 재평가 gate는 [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md)에 기록한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner는 versioned 합성 corpus 57건에서 known secret 14/14, sensitive identifier 14/14, clone mutation 5/5, benign false block 0/24를 통과한다. 이 결과는 합성 case 내부 회귀 수치이며 NER/AST/외부 scanner 비교, 전체 sink canary와 외부·대규모 corpus 평가는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner는 versioned 합성 corpus 57건에서 known secret 14/14, sensitive identifier 14/14, clone mutation 5/5, benign false block 0/24를 통과한다. 후보 spike는 완료했지만 이 결과는 합성 case 내부 회귀 수치이며 multilingual semantic PII, multi-language AST, 전체 sink canary와 외부·대규모 corpus 평가는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)과 [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md)에 기록한다.
 
 Exit gate:
 
