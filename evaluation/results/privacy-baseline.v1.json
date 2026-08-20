@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "corpus_id": "privacy-baseline.v1",
+  "corpus_sha256": "439f8272966b50718f30378c0920a2376ac8424a416d86e0aa5e7cbd8f7fe275",
+  "case_count": 57,
+  "metrics": [
+    {
+      "name": "known_secret_recall",
+      "numerator": 14,
+      "denominator": 14,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "sensitive_identifier_recall",
+      "numerator": 14,
+      "denominator": 14,
+      "value": 1,
+      "threshold": 0.99,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "clone_mutation_block_rate",
+      "numerator": 5,
+      "denominator": 5,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "benign_false_block_rate",
+      "numerator": 0,
+      "denominator": 24,
+      "value": 0,
+      "threshold": 0.05,
+      "comparison": "at-most",
+      "passed": true
+    }
+  ],
+  "failures": [],
+  "passed": true
+}

@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security, canonical evidence, disputed review 수직 슬라이스 완료, 고급 detector 평가 진행 전 (2026-08-20)
+상태: admission/security 수직 슬라이스와 versioned 합성 정량 gate 완료, detector 후보 spike 진행 전 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -151,7 +151,8 @@ Exit gate:
 - [x] risk classification와 approval state machine
 - in-memory proposal store, TTL, digest
 - [x] `capture_knowledge`, `apply_proposal` production path hard gate 통합
-- [~] privacy corpus, mutation corpus, leakage canary baseline; 대규모 평가 대기
+- [x] versioned synthetic privacy·clone mutation corpus와 결정적 baseline report
+- [~] leakage canary baseline; 전체 sink·대규모 평가 대기
 
 필수 spike:
 
@@ -161,7 +162,7 @@ Exit gate:
 
 라이브러리는 spike 결과로 ADR을 추가해 선택한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. NER/AST/외부 scanner 비교와 정량 corpus gate는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner는 versioned 합성 corpus 57건에서 known secret 14/14, sensitive identifier 14/14, clone mutation 5/5, benign false block 0/24를 통과한다. 이 결과는 합성 case 내부 회귀 수치이며 NER/AST/외부 scanner 비교, 전체 sink canary와 외부·대규모 corpus 평가는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
 
 Exit gate:
 

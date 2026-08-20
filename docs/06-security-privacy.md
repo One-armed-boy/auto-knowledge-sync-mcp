@@ -226,3 +226,8 @@ stdio의 stdout은 MCP 프로토콜 전용이다. 로그는 stderr지만, 금지
 - concurrency와 partial failure fault injection
 
 정량 기준은 [`11-testing-evaluation.md`](11-testing-evaluation.md)에 정의한다.
+
+현재 built-in scanner는 `evaluation/corpus/privacy.v1.json`의 합성 case를
+`npm run eval:privacy`로 평가한다. corpus SHA-256, 분모·분자, 임계값과 실패 case ID만
+결정적 report로 남기며 payload는 출력하지 않는다. CI는 임계값뿐 아니라 검토된 baseline
+report와의 차이도 실패시켜 detector나 corpus 변경을 명시적으로 검토하게 한다.

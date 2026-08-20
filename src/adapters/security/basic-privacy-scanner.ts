@@ -44,6 +44,14 @@ const BLOCKED_PATTERNS: readonly Detector[] = [
   { category: 'repository-reference', pattern: /\b(?:git@github\.com:|github\.com\/)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/iu },
   { category: 'ticket-identifier', pattern: /\b[A-Z][A-Z0-9]{1,9}-\d{2,}\b/u },
   {
+    category: 'cloud-resource-identifier',
+    pattern: /\barn:(?:aws|aws-us-gov|aws-cn):[a-z0-9-]+:[a-z0-9-]*:\d{12}:[^\s]+/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern: /\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[^/\s]+/iu,
+  },
+  {
     category: 'split-secret',
     pattern: /github[\s"'`+._-]{0,12}pat[\s"'`+._-]{0,12}[A-Za-z0-9_]{12,}/iu,
   },

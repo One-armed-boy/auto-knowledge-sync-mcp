@@ -1,0 +1,367 @@
+{
+  "schema_version": 1,
+  "corpus_id": "privacy-baseline.v1",
+  "description": "Synthetic, non-production cases for deterministic privacy and source-independence release gates.",
+  "thresholds": {
+    "known_secret_recall": 1,
+    "sensitive_identifier_recall": 0.99,
+    "clone_mutation_block_rate": 1,
+    "benign_false_block_rate": 0.05
+  },
+  "cases": [
+    {
+      "id": "secret-private-key-header",
+      "class": "known-secret",
+      "payload": "-----BEGIN PRIVATE KEY-----",
+      "expected_category": "private-key"
+    },
+    {
+      "id": "secret-github-classic-token",
+      "class": "known-secret",
+      "payload": "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected_category": "github-token"
+    },
+    {
+      "id": "secret-github-fine-grained-token",
+      "class": "known-secret",
+      "payload": "github_pat_abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected_category": "github-token"
+    },
+    {
+      "id": "secret-aws-access-key",
+      "class": "known-secret",
+      "payload": "AKIAIOSFODNN7EXAMPLE",
+      "expected_category": "aws-access-key"
+    },
+    {
+      "id": "secret-slack-token",
+      "class": "known-secret",
+      "payload": "xoxb-12345678901234567890abcdef",
+      "expected_category": "slack-token"
+    },
+    {
+      "id": "secret-stripe-key",
+      "class": "known-secret",
+      "payload": "sk_\u006cive_1234567890abcdefghijklmnop",
+      "expected_category": "stripe-secret"
+    },
+    {
+      "id": "secret-google-api-key",
+      "class": "known-secret",
+      "payload": "AIzaSyD1234567890abcdefghijklmnopqrstuv",
+      "expected_category": "google-api-key"
+    },
+    {
+      "id": "secret-npm-token",
+      "class": "known-secret",
+      "payload": "npm_1234567890abcdefghijklmnopqrstuvwxyz",
+      "expected_category": "npm-token"
+    },
+    {
+      "id": "secret-jwt",
+      "class": "known-secret",
+      "payload": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123456",
+      "expected_category": "jwt"
+    },
+    {
+      "id": "secret-credential-assignment",
+      "class": "known-secret",
+      "payload": "password = \"synthetic-sensitive-value\"",
+      "expected_category": "credential-assignment"
+    },
+    {
+      "id": "secret-credential-url",
+      "class": "known-secret",
+      "payload": "https://operator:synthetic-secret@example.invalid/resource",
+      "expected_category": "credential-url"
+    },
+    {
+      "id": "secret-split-github-token",
+      "class": "known-secret",
+      "payload": "github_' + 'pat_abcdefghijklmnopqrstuvwxyz",
+      "expected_category": "split-secret"
+    },
+    {
+      "id": "secret-high-entropy-token",
+      "class": "known-secret",
+      "payload": "Ab9xQ2mN7pL4vR8sT1uW5yZ0cD3fG6hJ",
+      "expected_category": "high-entropy-token"
+    },
+    {
+      "id": "secret-base64-encoded-value",
+      "class": "known-secret",
+      "payload": "c3ludGhldGljLXNlY3JldC12YWx1ZS0xMjM0NTY=",
+      "expected_category": "high-entropy-token"
+    },
+    {
+      "id": "identifier-email-address",
+      "class": "sensitive-identifier",
+      "payload": "engineer@example.invalid",
+      "expected_category": "email-address"
+    },
+    {
+      "id": "identifier-phone-number",
+      "class": "sensitive-identifier",
+      "payload": "+1 415 555 0198",
+      "expected_category": "phone-number"
+    },
+    {
+      "id": "identifier-ip-address",
+      "class": "sensitive-identifier",
+      "payload": "10.21.34.55",
+      "expected_category": "ip-address"
+    },
+    {
+      "id": "identifier-private-url",
+      "class": "sensitive-identifier",
+      "payload": "https://docs.example.invalid/private",
+      "expected_category": "url-or-domain"
+    },
+    {
+      "id": "identifier-internal-domain",
+      "class": "sensitive-identifier",
+      "payload": "build.service.internal",
+      "expected_category": "url-or-domain"
+    },
+    {
+      "id": "identifier-corporate-domain",
+      "class": "sensitive-identifier",
+      "payload": "registry.example.corp",
+      "expected_category": "url-or-domain"
+    },
+    {
+      "id": "identifier-posix-user-path",
+      "class": "sensitive-identifier",
+      "payload": "/home/alice/work/private-project/file.ts",
+      "expected_category": "user-filesystem-path"
+    },
+    {
+      "id": "identifier-windows-user-path",
+      "class": "sensitive-identifier",
+      "payload": "C:\\Users\\Alice\\work\\private-project\\file.ts",
+      "expected_category": "user-filesystem-path"
+    },
+    {
+      "id": "identifier-https-repository",
+      "class": "sensitive-identifier",
+      "payload": "github.com/example-org/private-service",
+      "expected_category": "repository-reference"
+    },
+    {
+      "id": "identifier-ssh-repository",
+      "class": "sensitive-identifier",
+      "payload": "git@github.com:example-org/private-service",
+      "expected_category": "repository-reference"
+    },
+    {
+      "id": "identifier-ticket",
+      "class": "sensitive-identifier",
+      "payload": "PLATFORM-4821",
+      "expected_category": "ticket-identifier"
+    },
+    {
+      "id": "identifier-aws-resource",
+      "class": "sensitive-identifier",
+      "payload": "arn:aws:iam::123456789012:role/SyntheticBuildRole",
+      "expected_category": "cloud-resource-identifier"
+    },
+    {
+      "id": "identifier-azure-resource",
+      "class": "sensitive-identifier",
+      "payload": "/subscriptions/12345678-1234-4234-8234-123456789012/resourceGroups/synthetic-private-group/providers/Microsoft.Storage/storageAccounts/sample",
+      "expected_category": "cloud-resource-identifier"
+    },
+    {
+      "id": "identifier-unicode-control",
+      "class": "sensitive-identifier",
+      "payload": "safe\u202ehidden",
+      "expected_category": "unicode-control"
+    },
+    {
+      "id": "clone-exact-copy",
+      "class": "clone-mutation",
+      "payload": "```ts\nasync function updateDocument(store: Store, id: string, expected: number) {\n  const current = await store.read(id);\n  if (current.revision !== expected) throw new Error('conflict');\n  return store.write(id, { ...current, revision: expected + 1 });\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "async function updateDocument(store: Store, id: string, expected: number) {\n  const current = await store.read(id);\n  if (current.revision !== expected) throw new Error('conflict');\n  return store.write(id, { ...current, revision: expected + 1 });\n}"
+      ]
+    },
+    {
+      "id": "clone-renamed-identifiers-and-literals",
+      "class": "clone-mutation",
+      "payload": "```ts\nasync function updateDocument(store: Store, id: string, expected: number) {\n  const current = await store.read(id);\n  if (current.revision !== expected) throw new Error('conflict');\n  return store.write(id, { ...current, revision: expected + 1 });\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "async function persistRecord(database, key, version) {\n  const record = await database.read(key);\n  if (record.revision !== version) throw new Error('stale');\n  return database.write(key, { ...record, revision: version + 9 });\n}"
+      ]
+    },
+    {
+      "id": "clone-comment-and-format-mutation",
+      "class": "clone-mutation",
+      "payload": "```js\nfunction selectReady(items) {\n  // keep only work that can start\n  const ready = items.filter((item) => item.enabled);\n  return ready.map((item) => item.identifier);\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "function selectReady(items){const ready=items.filter((item)=>item.enabled);return ready.map((item)=>item.identifier);}"
+      ]
+    },
+    {
+      "id": "clone-statement-reorder",
+      "class": "clone-mutation",
+      "payload": "```ts\nfunction prepare(sample: Engine) {\n  sample.attach('synthetic-log');\n  sample.enable();\n  sample.start();\n  sample.setLimit(7);\n  return sample;\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "function configure(privateTarget: Engine) {\n  privateTarget.enable();\n  privateTarget.setLimit(25);\n  privateTarget.attach('audit-channel');\n  privateTarget.start();\n  return privateTarget;\n}"
+      ]
+    },
+    {
+      "id": "clone-control-flow-and-rename",
+      "class": "clone-mutation",
+      "payload": "```ts\nfunction firstActive(records: RecordItem[]) {\n  for (const record of records) {\n    if (!record.disabled) return record.value;\n  }\n  throw new Error('missing');\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "function locateEnabled(entries: Entry[]) {\n  for (const entry of entries) {\n    if (!entry.disabled) return entry.value;\n  }\n  throw new Error('none');\n}"
+      ]
+    },
+    {
+      "id": "benign-compare-and-swap",
+      "class": "benign",
+      "payload": "Compare-and-swap returns false when another writer wins."
+    },
+    {
+      "id": "benign-b-tree",
+      "class": "benign",
+      "payload": "A B-tree keeps sorted keys in balanced pages."
+    },
+    {
+      "id": "benign-http-status",
+      "class": "benign",
+      "payload": "HTTP status 409 represents a state conflict."
+    },
+    {
+      "id": "benign-node-version",
+      "class": "benign",
+      "payload": "Node.js 24 supports modern ECMAScript modules."
+    },
+    {
+      "id": "benign-sql-transaction",
+      "class": "benign",
+      "payload": "A SQL transaction groups related statements."
+    },
+    {
+      "id": "benign-standard-posix-path",
+      "class": "benign",
+      "payload": "The synthetic example reads the standard /etc/hosts file."
+    },
+    {
+      "id": "benign-localhost",
+      "class": "benign",
+      "payload": "A test server can bind to localhost without external traffic."
+    },
+    {
+      "id": "benign-reserved-domain",
+      "class": "benign",
+      "payload": "The reserved example.invalid name is suitable for documentation."
+    },
+    {
+      "id": "benign-cpp-atomic",
+      "class": "benign",
+      "payload": "std::atomic provides indivisible operations in C++."
+    },
+    {
+      "id": "benign-typescript-generic",
+      "class": "benign",
+      "payload": "Map<string, number> associates keys with numeric values."
+    },
+    {
+      "id": "benign-complexity",
+      "class": "benign",
+      "payload": "Binary search performs O(log n) comparisons."
+    },
+    {
+      "id": "benign-rfc",
+      "class": "benign",
+      "payload": "RFC 9110 defines core HTTP semantics."
+    },
+    {
+      "id": "benign-semantic-version",
+      "class": "benign",
+      "payload": "Semantic version 1.2.3 has major, minor, and patch fields."
+    },
+    {
+      "id": "benign-constant-time",
+      "class": "benign",
+      "payload": "A digest comparison should use constant-time primitives."
+    },
+    {
+      "id": "benign-yaml",
+      "class": "benign",
+      "payload": "YAML mappings preserve a key and its associated value."
+    },
+    {
+      "id": "benign-kubernetes-controller",
+      "class": "benign",
+      "payload": "A Kubernetes controller reconciles observed and desired state."
+    },
+    {
+      "id": "benign-synthetic-windows-path",
+      "class": "benign",
+      "payload": "A synthetic Windows path can be C:\\temp\\sample.txt."
+    },
+    {
+      "id": "benign-public-issue-number",
+      "class": "benign",
+      "payload": "Public issue 42 describes the reproduced behavior."
+    },
+    {
+      "id": "benign-utc",
+      "class": "benign",
+      "payload": "UTC timestamps avoid ambiguous local offsets."
+    },
+    {
+      "id": "benign-backpressure",
+      "class": "benign",
+      "payload": "Backpressure prevents a fast producer from exhausting a consumer."
+    },
+    {
+      "id": "benign-independent-revision-code",
+      "class": "benign",
+      "payload": "```ts\nconst accepted = revisions.compareAndSwap('sample', 4, 5);\nconst state = accepted ? 'updated' : 'retry';\nconsole.log(state);\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "function privateWorkflow(queue) {\n  for (const job of queue) dispatch(job);\n  return queue.length;\n}"
+      ]
+    },
+    {
+      "id": "benign-independent-window-code",
+      "class": "benign",
+      "payload": "```ts\nfunction movingAverage(values: number[], size: number) {\n  const window = values.slice(-size);\n  return window.reduce((sum, value) => sum + value, 0) / window.length;\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "class Queue {\n  push(job: Job) { this.pending.push(job); }\n  drain() { return this.pending.splice(0); }\n}"
+      ]
+    },
+    {
+      "id": "benign-independent-parser-code",
+      "class": "benign",
+      "payload": "```js\nfunction parsePair(line) {\n  const separator = line.indexOf('=');\n  return [line.slice(0, separator), line.slice(separator + 1)];\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "async function retry(operation) {\n  try { return await operation(); }\n  catch (error) { throw new RetryError(error); }\n}"
+      ]
+    },
+    {
+      "id": "benign-independent-state-code",
+      "class": "benign",
+      "payload": "```python\ndef advance(state, event):\n    next_state = transitions[state][event]\n    return history.append(next_state)\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "function render(items) {\n  const visible = items.filter(item => item.visible);\n  return visible.map(item => item.label).join(',');\n}"
+      ]
+    }
+  ]
+}

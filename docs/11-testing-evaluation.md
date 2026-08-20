@@ -106,6 +106,24 @@ GitHub network latency와 사용자 승인 대기는 별도 측정한다. vector
 
 recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이 우선이지만, 정상 합성 문서 false block 목표는 5% 이하다.
 
+### 5.1 실행 가능한 baseline
+
+현재 결정적 baseline은 다음 파일로 구성한다.
+
+- `evaluation/corpus/privacy.v1.json`: 합성 case와 네 release threshold
+- `evaluation/results/privacy-baseline.v1.json`: corpus 원문 SHA-256에 결합된 검토 결과
+- `src/evaluation/privacy-evaluation.ts`: 제품 `PrivacyScanner` port를 그대로 호출하는 evaluator
+
+`npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
+rate와 benign false-block rate를 계산한다. positive case는 기대 detector category가 관찰될 때만
+성공하며, benign case는 finding이 하나도 없어야 성공한다. corpus class 누락과 case ID 중복은
+평가 전에 거부한다. 임계값 미달 또는 versioned report와의 차이는 non-zero exit다.
+
+report에는 case ID와 관찰된 category만 허용하고 payload, 일치 문자열, source comparison
+fragment는 포함하지 않는다. 현재 결과는 체크인된 합성 case에 대한 회귀 보장일 뿐이며 알려지지
+않은 기업 데이터 전체에 대한 recall 추정치가 아니다. 외부 benchmark와 red-team corpus는 별도
+provenance 및 license 검토 후 새 corpus version으로 추가한다.
+
 canary는 다음 sink 전체에서 검색한다.
 
 - stdout/stderr
@@ -205,4 +223,3 @@ release 시점에 다음을 기록한다.
 - known limitations and upgrade notes
 
 gate 미달 기능은 experimental opt-in으로 남기거나 release에서 제외한다.
-

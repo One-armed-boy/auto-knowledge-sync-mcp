@@ -13,7 +13,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run eval:privacy:built",
+    "eval:privacy": "npm run build --silent && npm run eval:privacy:built",
+    "eval:privacy:built": "node dist/evaluation/run-privacy-evaluation.js",
     "lint": "eslint .",
     "pretest": "npm run build",
     "start": "node dist/cli.js serve --stdio",

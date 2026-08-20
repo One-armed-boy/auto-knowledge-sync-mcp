@@ -53,7 +53,8 @@
 - M3 canonical evidence card 원자적 저장·복구·존재 invariant: 완료
 - M3 disputed challenge review 원자적 저장·해결 invariant: 완료
 - M3 independent-example schema v2 admission·v1 read compatibility: 완료
-- 다음 단계: detector spike와 정량 security corpus gate
+- M3 versioned privacy·clone 정량 corpus gate: 완료
+- 다음 단계: detector 후보 spike와 외부·대규모 corpus 평가
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -63,6 +64,7 @@
 ```bash
 npm ci
 npm run check
+npm run eval:privacy
 ```
 
 처음 한 번 private repository를 초기화합니다. PAT 파일은 regular file, `0600`, 16KiB 이하이어야 합니다.
@@ -108,4 +110,4 @@ node dist/cli.js serve --stdio \
 
 현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
 
-`npm run check`는 lint, strict typecheck, 81개 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드를 실행합니다. 계약 테스트는 완결성·상태/관계 불변식, secret·identifier corpus, 코드 clone mutation, canary 비노출, 세 승인 모드의 hard-gate 우회 방지, 승인 직전 재검사, 원자적 Git 쓰기, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.
+`npm run check`는 lint, strict typecheck, 111개 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드와 57건의 versioned privacy 평가를 실행합니다. 평가 report에는 payload가 아니라 안전한 case ID·category·집계 지표만 포함됩니다. 계약 테스트는 완결성·상태/관계 불변식, secret·identifier corpus, 코드 clone mutation, canary 비노출, 세 승인 모드의 hard-gate 우회 방지, 승인 직전 재검사, 원자적 Git 쓰기, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.
