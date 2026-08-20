@@ -1,0 +1,37 @@
+{
+  "name": "auto-knowledge-sync-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local MCP server for safely curating technical knowledge into a GitHub-backed SSOT.",
+  "license": "Apache-2.0",
+  "bin": {
+    "auto-knowledge-sync": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "lint": "eslint .",
+    "pretest": "npm run build",
+    "start": "node dist/cli.js serve --stdio",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.0.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@modelcontextprotocol/client": "2.0.0",
+    "@types/node": "26.2.0",
+    "eslint": "10.8.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.67.0",
+    "vitest": "4.1.11"
+  }
+}

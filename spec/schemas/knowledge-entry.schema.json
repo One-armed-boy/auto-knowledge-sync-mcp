@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/auto-knowledge-sync/schemas/knowledge-entry.schema.json",
+  "title": "Knowledge entry frontmatter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "aliases",
+    "knowledge_type",
+    "status",
+    "confidence",
+    "volatility",
+    "created_at",
+    "updated_at",
+    "verified_at",
+    "version_scope",
+    "derivation",
+    "tags",
+    "relations",
+    "evidence_ids",
+    "supersedes",
+    "superseded_by"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/uuidV7"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 160
+    },
+    "aliases": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 120
+      }
+    },
+    "knowledge_type": {
+      "enum": [
+        "concept",
+        "mechanism",
+        "pattern",
+        "failure-mode",
+        "decision-guide"
+      ]
+    },
+    "status": {
+      "enum": [
+        "verified",
+        "provisional",
+        "disputed",
+        "deprecated",
+        "superseded"
+      ]
+    },
+    "confidence": {
+      "enum": ["high", "medium", "low"]
+    },
+    "volatility": {
+      "enum": ["high", "medium", "low"]
+    },
+    "created_at": {
+      "$ref": "#/$defs/dateTime"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/dateTime"
+    },
+    "verified_at": {
+      "oneOf": [
+        { "$ref": "#/$defs/dateTime" },
+        { "type": "null" }
+      ]
+    },
+    "version_scope": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["system", "constraint"],
+        "properties": {
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "constraint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      }
+    },
+    "derivation": {
+      "enum": [
+        "public-source",
+        "synthetic-reproduction",
+        "mixed-public-and-synthetic",
+        "generalized-private-context"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "maxLength": 64
+      }
+    },
+    "relations": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "target_id"],
+        "properties": {
+          "type": {
+            "enum": [
+              "related-to",
+              "depends-on",
+              "part-of",
+              "implements",
+              "alternative-to",
+              "contradicts",
+              "refines",
+              "supersedes"
+            ]
+          },
+          "target_id": {
+            "$ref": "#/$defs/uuidV7"
+          }
+        }
+      }
+    },
+    "evidence_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/uuidV7"
+      }
+    },
+    "supersedes": {
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/uuidV7"
+      }
+    },
+    "superseded_by": {
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/uuidV7"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": { "const": "verified" }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "verified_at": { "$ref": "#/$defs/dateTime" },
+          "evidence_ids": { "minItems": 1 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": { "const": "superseded" }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "superseded_by": { "minItems": 1 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "dateTime": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

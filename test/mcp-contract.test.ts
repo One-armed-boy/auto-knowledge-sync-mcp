@@ -1,0 +1,115 @@
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { PassThrough } from 'node:stream';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createDefaultConfig } from '../src/adapters/config/config.js';
+import { createInMemoryApplication } from '../src/composition-root.js';
+import { createMcpServer, TOOL_NAMES } from '../src/mcp/create-server.js';
+import { mcpEntry } from './fixtures.js';
+
+describe('MCP contract', () => {
+  const closers: (() => Promise<void>)[] = [];
+
+  afterEach(async () => {
+    await Promise.all(closers.splice(0).map(async (close) => close()));
+  });
+
+  it('discovers all tools and completes the fake vertical slice over MCP', async () => {
+    const service = createInMemoryApplication(createDefaultConfig('owner/knowledge'));
+    const server = createMcpServer(service);
+    const client = new Client({ name: 'contract-test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    closers.push(async () => client.close(), async () => server.close());
+
+    const listing = await client.listTools();
+    expect(listing.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
+
+    const capture = await client.callTool({
+      name: 'capture_knowledge',
+      arguments: {
+        idempotency_key: 'mcp-capture-operation',
+        entry: mcpEntry(),
+        source_context: {
+          contained_source_code: false,
+          private_comparison_fragments: [],
+        },
+      },
+    });
+    const captureData = capture.structuredContent as Record<string, unknown>;
+    expect(captureData).toMatchObject({ ok: true, status: 'approval_required' });
+    const innerCapture = captureData.data as Record<string, unknown>;
+
+    const apply = await client.callTool({
+      name: 'apply_proposal',
+      arguments: {
+        proposal_id: innerCapture.proposal_id,
+        proposal_digest: innerCapture.proposal_digest,
+        idempotency_key: 'mcp-apply-operation',
+        expected_head: innerCapture.base_head,
+      },
+    });
+    expect(apply.structuredContent).toMatchObject({ ok: true, status: 'committed' });
+
+    const search = await client.callTool({
+      name: 'search_knowledge',
+      arguments: { query: 'optimistic concurrency' },
+    });
+    expect(search.structuredContent).toMatchObject({
+      ok: true,
+      data: { result_count: 1 },
+    });
+  });
+
+  it('negotiates on stdio without non-protocol output contamination', async () => {
+    const messages = [
+      {
+        jsonrpc: '2.0',
+        id: 0,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-11-25',
+          capabilities: {},
+          clientInfo: { name: 'stdio-contract-test', version: '1.0.0' },
+        },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized', params: {} },
+      { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    ]
+      .map((message) => JSON.stringify(message))
+      .join('\n')
+      .concat('\n');
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const service = createInMemoryApplication(createDefaultConfig('owner/knowledge'));
+    const handle = serveStdio(() => createMcpServer(service), {
+      transport: new StdioServerTransport(input, output),
+    });
+    closers.push(async () => handle.close());
+    const wireOutput = new Promise<string>((resolve, reject) => {
+      let buffer = '';
+      const timeout = setTimeout(() => {
+        reject(new Error('Timed out waiting for stdio responses.'));
+      }, 2_000);
+      output.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8');
+        if (buffer.trim().split('\n').length >= 2) {
+          clearTimeout(timeout);
+          resolve(buffer);
+        }
+      });
+    });
+
+    input.write(messages);
+    const responseText = await wireOutput;
+    const responses = responseText
+      .trim()
+      .split('\n')
+      .map((line): unknown => JSON.parse(line));
+
+    expect(responses).toHaveLength(2);
+    expect(JSON.stringify(responses)).toContain('auto-knowledge-sync');
+    for (const toolName of TOOL_NAMES) expect(JSON.stringify(responses)).toContain(toolName);
+  });
+});

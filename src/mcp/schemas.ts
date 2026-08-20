@@ -1,0 +1,256 @@
+import { z } from 'zod';
+
+const uuidV7 = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+const mutationId = z.string().min(8).max(200);
+const dateTime = z.iso.datetime({ offset: true });
+
+const statusSchema = z.enum([
+  'verified',
+  'provisional',
+  'disputed',
+  'deprecated',
+  'superseded',
+]);
+
+const frontmatterSchema = z
+  .object({
+    schema_version: z.literal(1),
+    id: uuidV7,
+    title: z.string().min(8).max(160),
+    aliases: z.array(z.string().min(2).max(120)).max(20),
+    knowledge_type: z.enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide']),
+    status: statusSchema,
+    confidence: z.enum(['high', 'medium', 'low']),
+    volatility: z.enum(['high', 'medium', 'low']),
+    created_at: dateTime,
+    updated_at: dateTime,
+    verified_at: dateTime.nullable(),
+    version_scope: z
+      .array(
+        z
+          .object({
+            system: z.string().min(1).max(100),
+            constraint: z.string().min(1).max(160),
+          })
+          .strict(),
+      )
+      .max(30),
+    derivation: z.enum([
+      'public-source',
+      'synthetic-reproduction',
+      'mixed-public-and-synthetic',
+      'generalized-private-context',
+    ]),
+    tags: z.array(z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(64)).max(30),
+    relations: z
+      .array(
+        z
+          .object({
+            type: z.enum([
+              'related-to',
+              'depends-on',
+              'part-of',
+              'implements',
+              'alternative-to',
+              'contradicts',
+              'refines',
+              'supersedes',
+            ]),
+            target_id: uuidV7,
+          })
+          .strict(),
+      )
+      .max(100),
+    evidence_ids: z.array(uuidV7).min(1).max(100),
+    supersedes: z.array(uuidV7).max(30),
+    superseded_by: z.array(uuidV7).max(30),
+  })
+  .strict()
+  .superRefine((frontmatter, context) => {
+    if (frontmatter.status === 'verified' && frontmatter.verified_at === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['verified_at'],
+        message: 'verified entries require verified_at',
+      });
+    }
+    if (frontmatter.status === 'superseded' && frontmatter.superseded_by.length === 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['superseded_by'],
+        message: 'superseded entries require superseded_by',
+      });
+    }
+  });
+
+export const knowledgeEntrySchema = z
+  .object({
+    frontmatter: frontmatterSchema,
+    markdown_body: z.string().min(1).max(200_000),
+  })
+  .strict();
+
+export const sourceContextSchema = z
+  .object({
+    contained_source_code: z.boolean(),
+    private_comparison_fragments: z.array(z.string().max(50_000)).max(20),
+    purpose: z.literal('source-independence-check').optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const totalLength = value.private_comparison_fragments.reduce(
+      (total, fragment) => total + fragment.length,
+      0,
+    );
+    if (totalLength > 200_000) {
+      context.addIssue({ code: 'custom', message: 'comparison fragments exceed 200 KiB' });
+    }
+  });
+
+export const searchKnowledgeInputSchema = z
+  .object({
+    query: z.string().min(1).max(2_000),
+    intent: z.enum(['explain', 'decide', 'troubleshoot', 'verify', 'explore']).default('explain'),
+    limit: z.number().int().min(1).max(20).default(8),
+    statuses: z.array(statusSchema).default(['verified', 'provisional', 'disputed']),
+    knowledge_types: z
+      .array(z.enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide']))
+      .default([]),
+    version_context: z
+      .array(z.object({ system: z.string().min(1), version: z.string().min(1) }).strict())
+      .default([]),
+    include_contradictions: z.boolean().default(true),
+    include_deprecated: z.boolean().default(false),
+    retrieval_mode: z.enum(['auto', 'lexical', 'hybrid', 'relation']).default('auto'),
+    token_budget: z.number().int().min(256).max(32_000).default(4_000),
+  })
+  .strict();
+
+export const getKnowledgeInputSchema = z
+  .object({
+    entry_id: uuidV7,
+    include: z
+      .array(z.enum(['body', 'evidence', 'relations', 'revision_summary']))
+      .default(['body', 'evidence', 'relations', 'revision_summary']),
+    at_commit: z.string().min(7).max(64).nullable().default(null),
+  })
+  .strict();
+
+export const captureKnowledgeInputSchema = z
+  .object({
+    request_id: z.string().max(200).optional(),
+    idempotency_key: mutationId,
+    entry: knowledgeEntrySchema,
+    evidence: z.array(z.record(z.string(), z.unknown())).default([]),
+    source_context: sourceContextSchema,
+    capture_reason: z.string().max(1_000).optional(),
+    expected_head: z.string().min(1).max(200).nullable().default(null),
+  })
+  .strict();
+
+export const challengeKnowledgeInputSchema = z
+  .object({
+    request_id: z.string().max(200).optional(),
+    idempotency_key: mutationId,
+    target_entry_id: uuidV7,
+    challenge: z
+      .object({
+        summary: z.string().min(1).max(2_000),
+        affected_sections: z.array(z.string().min(1).max(160)).max(30),
+        evidence: z.array(z.record(z.string(), z.unknown())),
+        proposed_resolution: z.enum([
+          'confirm-existing',
+          'revise',
+          'narrow-scope',
+          'mark-disputed',
+          'deprecate',
+          'supersede',
+        ]),
+      })
+      .strict(),
+    revised_entry: knowledgeEntrySchema.nullable().default(null),
+    source_context: sourceContextSchema.default({
+      contained_source_code: false,
+      private_comparison_fragments: [],
+    }),
+    expected_head: z.string().min(1).max(200).nullable().default(null),
+  })
+  .strict();
+
+export const applyProposalInputSchema = z
+  .object({
+    request_id: z.string().max(200).optional(),
+    proposal_id: z.uuid(),
+    proposal_digest: z.string().regex(/^sha256:[0-9a-f]{64}$/u),
+    idempotency_key: mutationId,
+    expected_head: z.string().min(1).max(200),
+  })
+  .strict();
+
+export const maintainKnowledgeInputSchema = z
+  .object({
+    mode: z.enum(['scan', 'propose']),
+    scope: z
+      .object({
+        entry_ids: z.array(uuidV7).default([]),
+        knowledge_types: z
+          .array(z.enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide']))
+          .default([]),
+      })
+      .strict()
+      .default({ entry_ids: [], knowledge_types: [] }),
+    checks: z
+      .array(z.enum(['stale', 'duplicate', 'broken-relations', 'taxonomy']))
+      .default(['stale', 'duplicate', 'broken-relations', 'taxonomy']),
+    budget_ms: z.number().int().min(10).max(5_000).default(200),
+    transformation: z.object({ entry: knowledgeEntrySchema }).strict().nullable().default(null),
+    source_context: sourceContextSchema.optional(),
+    idempotency_key: mutationId.nullable().default(null),
+    expected_head: z.string().min(1).max(200).nullable().default(null),
+  })
+  .strict();
+
+export const repositoryStatusInputSchema = z
+  .object({
+    checks: z
+      .array(z.enum(['config', 'auth', 'permissions', 'schema', 'index', 'migration']))
+      .default(['config', 'auth', 'permissions', 'schema', 'index', 'migration']),
+    deep: z.boolean().default(false),
+  })
+  .strict();
+
+export const jsonObjectSchema = z.record(z.string(), z.json());
+
+export const toolResultEnvelopeSchema = z.discriminatedUnion('ok', [
+  z
+    .object({
+      ok: z.literal(true),
+      status: z.string(),
+      warnings: z.array(z.string()),
+      data: jsonObjectSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      status: z.literal('rejected'),
+      error: z
+        .object({
+          code: z.string(),
+          message: z.string(),
+          retryable: z.boolean(),
+          remediation: z.string().nullable(),
+          details: z.array(
+            z.object({ category: z.string(), path: z.string().optional() }).strict(),
+          ),
+        })
+        .strict(),
+    })
+    .strict(),
+]);
+
+export type KnowledgeEntryInput = z.infer<typeof knowledgeEntrySchema>;
+export type JsonObject = z.infer<typeof jsonObjectSchema>;
+export type ToolResultEnvelope = z.infer<typeof toolResultEnvelopeSchema>;

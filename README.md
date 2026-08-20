@@ -1,0 +1,71 @@
+# Auto Knowledge Sync MCP
+
+개발 세션에서 얻은 일반화 가능한 기술 지식을 안전하고 완결된 문서로 정리해 private GitHub 저장소에 축적하고, 이후 검색·검증·보강·재구성할 수 있게 하는 로컬 MCP 서버입니다.
+
+이 저장소는 현재 **M1 실행 골격 완료 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
+
+> 현재 실행 코드는 GitHub에 연결하지 않는 인메모리 M1 구현입니다. 프로세스를 종료하면 포착한 데이터가 사라지므로 실제 지식 저장 용도로 사용하면 안 됩니다. GitHub SSOT, PAT 진단, 원자적 커밋과 마이그레이션은 M2에서 구현합니다.
+
+## 핵심 원칙
+
+- GitHub private repository가 지식의 유일한 SSOT다.
+- 로컬 MCP에는 재생성 가능한 캐시와 수명이 짧은 제안만 둔다.
+- 호스트 LLM(Codex 또는 Claude Code)이 지식의 작성자다.
+- MCP는 보안 게이트, 스키마 검증기, 검색기, 저장소 관리자다.
+- 원본 업무 자료와 원본 코드는 원격에 저장하지 않는다.
+- 코드 예시는 원본의 변형이 아니라 처음부터 새로 작성한다.
+- 지식은 권위가 아니라 재검증해야 하는 선행 지식으로 사용한다.
+- 기본 설정은 안전하며, 대부분의 사용자는 YAML을 수정하지 않는다.
+- 중앙 서버, 운영 데이터베이스, 텔레메트리는 없다.
+
+## 문서 지도
+
+| 문서 | 내용 |
+|---|---|
+| [제품 명세](docs/01-product-spec.md) | 목표, 사용자 흐름, 요구사항, v1 범위 |
+| [연구 근거](docs/02-research-basis.md) | 채택한 설계 원칙과 연구의 한계 |
+| [시스템 아키텍처](docs/03-architecture.md) | 컴포넌트, 경계, 데이터 흐름 |
+| [지식 저장소 명세](docs/04-knowledge-repository.md) | 디렉터리, 문서, 근거, 관계 스키마 |
+| [MCP API 명세](docs/05-mcp-api.md) | 7개 도구의 계약과 오류 모델 |
+| [보안·프라이버시](docs/06-security-privacy.md) | 위협 모델, fail-closed 파이프라인 |
+| [GitHub 저장·동시성](docs/07-github-storage.md) | PAT, 원자적 커밋, 충돌, 복구 |
+| [검색·지식 생명주기](docs/08-search-lifecycle.md) | 색인, 랭킹, challenge, 유지보수 |
+| [설치·운영](docs/09-installation-operations.md) | Docker, Codex, Claude Code, 설정 |
+| [마이그레이션](docs/10-migrations.md) | 이미지 업그레이드와 스키마 호환 |
+| [테스트·평가](docs/11-testing-evaluation.md) | 출시 게이트, 벤치마크, 회귀 검사 |
+| [구현 로드맵](docs/12-roadmap.md) | 마일스톤, 의존성, 완료 조건 |
+| [ADR 목록](docs/adr/README.md) | 주요 의사결정과 결과 |
+
+기계 판독 가능한 초안 스키마는 [`spec/schemas`](spec/schemas)에 있습니다. 스키마는 구현 중 발견되는 사실에 따라 호환 가능한 방식으로 구체화하되, 제품 원칙을 임의로 완화해서는 안 됩니다.
+
+## v1 한 줄 정의
+
+별도 중앙 서버 없이 Codex와 Claude Code가 개발 과정에서 발견한 기술 지식을 로컬에서 정제해 private GitHub 저장소에 축적하고, 다시 안전하게 검색·검증·진화시키는 Docker 기반 stdio MCP입니다.
+
+## 상태
+
+- 요구사항 인터뷰: 완료
+- 상세 설계: 완료
+- M1 실행 가능한 골격: 완료
+- 다음 단계: M2 GitHub SSOT vertical slice
+- 라이선스 목표: Apache-2.0
+
+## M1 개발 및 검증
+
+요구 사항은 Node.js 24 이상입니다.
+
+```bash
+npm ci
+npm run check
+```
+
+빌드된 stdio MCP를 직접 실행하려면 다음 명령을 사용합니다.
+
+```bash
+npm run build
+node dist/cli.js serve --stdio --repository owner/repository
+```
+
+현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
+
+`npm run check`는 lint, strict typecheck, 13개 단위·MCP 계약 테스트, 프로덕션 빌드를 실행합니다. 계약 테스트에는 공식 MCP client를 사용한 전체 fake vertical slice와 실제 stdio transport의 protocol-only 출력 검사가 포함됩니다.

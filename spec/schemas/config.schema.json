@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/auto-knowledge-sync/schemas/config.schema.json",
+  "title": "Auto Knowledge Sync local configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "repository"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug"],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "maxLength": 201
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "default": "auto-detect"
+        }
+      }
+    },
+    "publishing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_mode": {
+          "enum": ["always", "on_risk", "never"],
+          "default": "always"
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fail_closed": {
+          "const": true,
+          "default": true
+        },
+        "custom_rules_file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "require_source_comparison_for_code_context": {
+          "const": true,
+          "default": true
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lexical": {
+          "const": true,
+          "default": true
+        },
+        "vector": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "model_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    },
+    "maintenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inline_budget_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000,
+          "default": 200
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": ["error", "warn", "info", "debug"],
+          "default": "info"
+        },
+        "content": {
+          "const": "never",
+          "default": "never"
+        }
+      }
+    }
+  }
+}

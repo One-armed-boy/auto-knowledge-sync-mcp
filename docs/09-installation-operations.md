@@ -1,0 +1,244 @@
+# 설치, 설정 및 운영 명세
+
+## 1. UX 목표
+
+PAT 파일과 저장소 주소를 준비한 사용자가 5분 안에 연결할 수 있어야 한다. 기본 사용자는 config YAML을 직접 편집하지 않는다.
+
+필수 입력:
+
+1. `owner/repository`
+2. fine-grained PAT 파일
+
+나머지는 안전한 기본값이다.
+
+## 2. 배포물
+
+- public source repository, Apache-2.0
+- GHCR multi-architecture image
+- immutable semantic version tag와 digest
+- SBOM, provenance attestation, vulnerability report, signature
+- release notes와 migration compatibility table
+- source build instructions
+
+이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 업그레이드는 init/upgrade 명령이 digest를 바꾸는 명시적 작업이다.
+
+## 3. 호스트 파일
+
+init이 생성하는 기본 위치:
+
+```text
+~/.config/auto-knowledge-sync/
+├─ config.yaml
+└─ secrets/
+   └─ github_pat
+```
+
+cache는 host path가 아니라 Docker named volume `auto-knowledge-sync-cache-v1`을 기본 사용한다.
+
+config 파일은 편의를 위한 생성물이다. `serve --repository owner/repo`를 사용하면 config 없이도 모든 built-in default로 실행할 수 있다. 고급 설정이 필요해질 때만 config mount를 추가한다.
+
+권한:
+
+- directory: `0700`
+- config: `0600`
+- PAT: `0600`
+- symlink·directory·device를 PAT 파일로 허용하지 않는다.
+
+macOS·WSL의 실제 mount 동작 때문에 container 내부 mode는 host와 다를 수 있으므로, host init 단계와 container read 단계에서 각각 검증한다.
+
+## 4. 최소 설정
+
+init이 생성하는 최소 YAML:
+
+```yaml
+schema_version: 1
+repository:
+  slug: owner/private-knowledge
+```
+
+내부 기본값:
+
+```yaml
+repository:
+  branch: auto-detect
+publishing:
+  approval_mode: always
+privacy:
+  fail_closed: true
+search:
+  lexical: true
+  vector:
+    enabled: false
+maintenance:
+  inline_budget_ms: 200
+logging:
+  level: info
+  content: never
+```
+
+세부 형식은 [`spec/schemas/config.schema.json`](../spec/schemas/config.schema.json)에 있다.
+
+설정 해석 우선순위는 제한적으로 `--repository` 같은 비민감 CLI 식별자, config, built-in default 순이다. approval/privacy를 환경변수로 조용히 완화하는 경로는 제공하지 않는다.
+
+## 5. 선택 설정
+
+```yaml
+schema_version: 1
+repository:
+  slug: owner/private-knowledge
+  branch: main
+
+publishing:
+  approval_mode: on_risk
+
+privacy:
+  custom_rules_file: /config/company-policy.yaml
+  require_source_comparison_for_code_context: true
+
+search:
+  vector:
+    enabled: true
+    model_id: "<supported-local-model-id>"
+
+maintenance:
+  inline_budget_ms: 200
+```
+
+- custom privacy rule은 built-in을 약화할 수 없다.
+- `require_source_comparison_for_code_context`는 명시성을 위한 고정 true 값이며 false로 완화할 수 없다.
+- PAT 값은 config에 둘 수 없다.
+- unknown field는 오타를 숨기지 않도록 기본적으로 오류다.
+- 이전 schema는 호환 adapter로 읽으며, read-only config를 자동 덮어쓰지 않는다.
+
+## 6. Docker-only init
+
+문서상의 placeholder는 release tooling이 실제 owner, version, digest로 치환한다.
+
+```sh
+docker run --rm -it \
+  --mount type=bind,src=<ABSOLUTE_CONFIG_DIR>,dst=/output \
+  ghcr.io/<owner>/auto-knowledge-sync-mcp@sha256:<digest> \
+  init --repository owner/private-knowledge
+```
+
+init:
+
+1. host용 파일 생성 방법 안내
+2. PAT 파일 존재·권한 검사
+3. GitHub repository와 권한 확인
+4. config 생성
+5. empty repository면 사용자 확인 후 schema bootstrap
+6. Codex·Claude Code 등록 명령 출력
+7. `doctor` smoke test 실행 안내
+
+기본 init은 저장소 외 질문을 하지 않는다. `init --advanced`에서만 승인, vector, custom policy를 묻는다.
+
+자동 감지한 기본 branch가 직접 쓰기를 금지하면 init은 임의로 ruleset을 변경하지 않는다. 사용자가 같은 repository의 writable knowledge branch를 지정해야 하며, PR-only repository는 v1 write 대상으로 사용할 수 없다.
+
+## 7. 런타임 Docker 명령
+
+stdio에는 TTY를 할당하지 않는다.
+
+```sh
+docker run --rm -i \
+  --read-only \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --mount type=bind,src=<ABSOLUTE_CONFIG_FILE>,dst=/config/config.yaml,readonly \
+  --mount type=bind,src=<ABSOLUTE_PAT_FILE>,dst=/run/secrets/github_pat,readonly \
+  --mount type=volume,src=auto-knowledge-sync-cache-v1,dst=/var/lib/auto-knowledge-sync \
+  ghcr.io/<owner>/auto-knowledge-sync-mcp@sha256:<digest> \
+  serve --stdio
+```
+
+config를 생략하는 최소 경로는 config mount를 제거하고 마지막에 `--repository owner/private-knowledge`를 추가한다.
+
+MCP 설정의 command/args는 shell expansion을 보장하지 않으므로 installer는 `~`와 `$HOME`이 아닌 실제 absolute path를 출력한다.
+
+## 8. Codex 등록
+
+현재 CLI 형태의 기준:
+
+```sh
+codex mcp add auto-knowledge-sync -- docker run --rm -i <generated-args...>
+```
+
+확인:
+
+```sh
+codex mcp get auto-knowledge-sync
+codex mcp list
+```
+
+release 테스트는 지원 Codex 버전에서 실제 `mcp add/get/list`, tool discovery와 한 번의 read-only call을 수행한다. 제품 문서의 정적 명령보다 init이 현재 감지한 client 버전에 맞춰 출력한 명령을 우선한다.
+
+## 9. Claude Code 등록
+
+Claude Code는 local stdio server와 user scope를 공식 지원한다. [공식 MCP 연결 문서](https://code.claude.com/docs/en/mcp)
+
+```sh
+claude mcp add --transport stdio --scope user auto-knowledge-sync \
+  -- docker run --rm -i <generated-args...>
+```
+
+확인:
+
+```sh
+claude mcp get auto-knowledge-sync
+claude mcp list
+```
+
+Claude Code 내부에서는 `/mcp`로 연결 상태를 확인한다.
+
+## 10. 호스트 지침 배포
+
+MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출하는 것은 아니다. 프로젝트는 두 클라이언트용 짧은 instruction/skill template를 함께 제공한다.
+
+지침의 핵심:
+
+- 중요한 기술적 결론이 안정됐을 때만 포착
+- 작업 종료 시 한 번 누락 점검
+- 호스트가 완결된 문서와 독립 예제를 작성
+- 저장소 결과를 최신 권위로 간주하지 않음
+- 민감 원문 최소화
+- 무거운 정리는 가능한 경우 서브에이전트로 위임
+
+installer는 사용자 승인 후 해당 client의 사용자 범위 지침 설치 명령을 출력한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
+
+## 11. `doctor`
+
+```text
+doctor checks
+├─ Docker/runtime version
+├─ config parse and defaults
+├─ PAT file safety
+├─ GitHub auth/repository/permissions
+├─ branch and repository schema
+├─ pending migration compatibility
+├─ cache integrity and free space
+├─ MCP stdio protocol smoke test
+└─ client registration hints
+```
+
+출력은 `PASS | WARN | FAIL`, 안전한 이유와 한 가지 다음 행동을 제공한다. `--json`은 자동화 가능한 stable schema를 사용한다.
+
+## 12. 업그레이드
+
+1. release notes와 supported schema range 표시
+2. 새 digest를 내려받고 signature 검증
+3. `upgrade --check`로 read-only preflight
+4. upgrade가 출력한 client별 재등록 명령으로 image digest 갱신
+5. 새 이미지 첫 실행에서 자동 migration
+6. `repository_status`와 smoke test
+
+구버전 이미지는 남아 있어도 최신 schema에 write할 수 없으므로 잘못된 downgrade를 막는다. 자세한 정책은 [`10-migrations.md`](10-migrations.md)에 있다.
+
+## 13. 운영 원칙
+
+- 별도 daemon 없음
+- container는 client stdio lifecycle에 종속
+- cache volume이 없어져도 데이터 손실 없음
+- PAT 만료는 재발급 파일 교체만 필요, MCP 재등록 불필요
+- image가 바뀌어도 config/PAT/cache mount 경로는 안정적으로 유지
+- telemetry와 자동 crash report 없음

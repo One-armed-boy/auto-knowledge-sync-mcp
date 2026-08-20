@@ -1,0 +1,314 @@
+# MCP API 명세
+
+## 1. 공통 규칙
+
+서버 이름의 작업 기본값은 `auto-knowledge-sync`다. 모든 도구는 JSON 입력을 받고 MCP structured content와 사람이 읽을 수 있는 짧은 요약을 함께 반환한다.
+
+### 공통 요청 메타데이터
+
+```json
+{
+  "request_id": "optional caller UUID",
+  "idempotency_key": "required for mutations",
+  "expected_head": "optional Git commit SHA"
+}
+```
+
+- mutation의 `idempotency_key`는 필수다.
+- 같은 key와 같은 canonical input digest는 같은 결과를 반환한다.
+- 같은 key와 다른 digest는 `IDEMPOTENCY_CONFLICT`다.
+- `expected_head`가 현재 HEAD와 다르면 쓰기 전에 reconciliation을 다시 수행한다.
+
+### 공통 성공 envelope
+
+```json
+{
+  "ok": true,
+  "status": "completed",
+  "request_id": "...",
+  "repository": {
+    "slug": "owner/repo",
+    "branch": "main",
+    "head": "commit-sha"
+  },
+  "warnings": [],
+  "data": {}
+}
+```
+
+### 공통 실패 envelope
+
+```json
+{
+  "ok": false,
+  "status": "rejected",
+  "request_id": "...",
+  "error": {
+    "code": "PRIVACY_REJECTED",
+    "message": "Candidate contains blocked material",
+    "retryable": false,
+    "remediation": "Rewrite the candidate without the flagged category",
+    "details": []
+  }
+}
+```
+
+오류 응답은 PAT, 원문, 탐지된 실제 secret을 반복하지 않는다. 탐지 내용은 category와 안전한 위치 정보만 반환한다.
+
+## 2. `search_knowledge`
+
+목적: 정본의 파생 인덱스를 이용해 관련 지식, 반례와 대안을 찾는다.
+
+입력:
+
+```json
+{
+  "query": "How should optimistic concurrency prevent lost updates?",
+  "intent": "explain",
+  "limit": 8,
+  "statuses": ["verified", "provisional", "disputed"],
+  "knowledge_types": [],
+  "version_context": [{"system": "generic", "version": "current"}],
+  "include_contradictions": true,
+  "include_deprecated": false,
+  "retrieval_mode": "auto",
+  "token_budget": 4000
+}
+```
+
+제약:
+
+- `query`: 1~2,000자
+- `intent`: `explain | decide | troubleshoot | verify | explore`
+- `limit`: 1~20, 기본 8
+- `retrieval_mode`: `auto | lexical | hybrid | relation`
+- `hybrid`는 벡터 기능이 비활성화되면 lexical로 안전하게 축소되고 warning을 반환한다.
+
+결과 항목:
+
+```json
+{
+  "entry_id": "...",
+  "title": "...",
+  "section": "How it works",
+  "snippet": "...",
+  "score": 0.82,
+  "score_components": {"lexical": 0.8, "vector": null, "relation": 0.2},
+  "status": "verified",
+  "confidence": "high",
+  "volatility": "medium",
+  "verified_at": "2026-08-20T10:00:00Z",
+  "stale": false,
+  "requires_external_verification": false,
+  "version_scope": [],
+  "contradiction_ids": [],
+  "why_retrieved": ["title match", "depends-on edge"]
+}
+```
+
+검색 결과가 비어도 `ok: true`다. 응답은 “저장소에 관련 결과가 없음”만 뜻하며 사실의 부재를 뜻하지 않는다.
+
+## 3. `get_knowledge`
+
+목적: ID로 정본 문서와 신뢰·관계·변경 정보를 읽는다.
+
+입력:
+
+```json
+{
+  "entry_id": "uuid",
+  "include": ["body", "evidence", "relations", "revision_summary"],
+  "at_commit": null
+}
+```
+
+- 기본은 현재 HEAD다.
+- `at_commit`은 감사와 과거 이력 비교용 read-only 기능이다.
+- 원문 Git diff 전체 대신 구조화된 revision summary를 기본 반환한다.
+
+## 4. `capture_knowledge`
+
+목적: 새 문서 또는 기존 문서 보강 제안을 검사하고 승인 정책에 따라 반영한다.
+
+입력:
+
+```json
+{
+  "idempotency_key": "uuid",
+  "entry": {
+    "frontmatter": {},
+    "markdown_body": "..."
+  },
+  "evidence": [],
+  "source_context": {
+    "contained_source_code": true,
+    "private_comparison_fragments": [],
+    "purpose": "source-independence-check"
+  },
+  "capture_reason": "A reusable mechanism was verified while debugging",
+  "expected_head": null
+}
+```
+
+`source_context`:
+
+- `contained_source_code`는 필수이며 호스트가 현재 작업 맥락을 기준으로 설정한다.
+- 원래 맥락과 결과 문서 양쪽에 코드가 있으면 `private_comparison_fragments`가 필수다.
+- 비교 자료가 없으면 `SOURCE_COMPARISON_REQUIRED`로 저장을 차단한다.
+- 단일 호출 메모리에서만 사용한다.
+- response, log, proposal, cache, GitHub에 포함하지 않는다.
+- 기본 총량 한도 200KiB다.
+- 원래 맥락에 코드가 없으면 빈 배열이 허용되며 일반 secret·identifier·유사성 검사는 계속한다.
+- MCP는 호스트가 거짓으로 `contained_source_code: false`를 선언하는 것을 독립적으로 증명할 수 없으므로 client instruction과 사용자 승인도 방어선으로 유지한다.
+
+가능 결과:
+
+- `committed`: 낮은 위험이며 정책상 자동 반영
+- `approval_required`: 제안과 안전한 diff 반환
+- `rejected`: hard gate 실패
+- `needs_revision`: 완결성·근거 보완 가능
+- `reconciliation_required`: 기존 문서 갱신·병합 여부를 호스트가 결정해야 함
+
+## 5. `challenge_knowledge`
+
+목적: 기존 문서의 특정 주장에 최신 근거, 반례 또는 범위 수정을 제안한다.
+
+입력:
+
+```json
+{
+  "idempotency_key": "uuid",
+  "target_entry_id": "uuid",
+  "challenge": {
+    "summary": "The behavior changed in version 5",
+    "affected_sections": ["How it works", "Version scope"],
+    "evidence": [],
+    "proposed_resolution": "narrow-scope"
+  },
+  "revised_entry": null,
+  "expected_head": null
+}
+```
+
+`proposed_resolution`:
+
+- `confirm-existing`
+- `revise`
+- `narrow-scope`
+- `mark-disputed`
+- `deprecate`
+- `supersede`
+
+근거만으로 판정할 수 없으면 완결된 challenge review와 `disputed` 전이 제안을 만든다. MCP가 사실 판정을 창작하지 않는다.
+
+## 6. `apply_proposal`
+
+목적: 앞선 도구가 만든 승인 대기 제안을 정확히 적용한다.
+
+입력:
+
+```json
+{
+  "proposal_id": "opaque-id",
+  "proposal_digest": "sha256:...",
+  "idempotency_key": "uuid",
+  "expected_head": "sha"
+}
+```
+
+규칙:
+
+- proposal 기본 TTL은 30분이다.
+- digest가 다르거나 TTL이 지나면 거부한다.
+- 원격 HEAD가 바뀌면 기존 proposal을 적용하지 않고 재생성하도록 한다.
+- 제안에는 정제된 결과와 diff만 남는다. private comparison material은 남지 않는다.
+- 사용자 승인의 진위는 호스트의 도구 승인 UX와 두 단계 호출로 확보한다. MCP는 사람을 가장한 호출을 암호학적으로 구분할 수 없음을 문서화한다.
+
+## 7. `maintain_knowledge`
+
+목적: 저장소 건강도를 분석하거나 명시적인 구조 변경 제안을 검증한다.
+
+입력 예시:
+
+```json
+{
+  "mode": "scan",
+  "scope": {"entry_ids": [], "knowledge_types": []},
+  "checks": ["stale", "duplicate", "broken-relations", "taxonomy"],
+  "budget_ms": 200,
+  "transformation": null,
+  "idempotency_key": null
+}
+```
+
+`mode`:
+
+- `scan`: read-only, 제한된 유지보수 후보 반환
+- `propose`: 호스트가 작성한 merge/split/reclassify/deprecate transformation 검증
+
+구조 변경은 항상 `approval_required`다. `scan`은 재현 가능한 metadata에서 후보를 파생하며 로컬 영속 큐를 만들지 않는다.
+
+## 8. `repository_status`
+
+목적: 설치·동기화·스키마·마이그레이션·캐시 상태를 민감정보 없이 진단한다.
+
+입력:
+
+```json
+{
+  "checks": ["config", "auth", "permissions", "schema", "index", "migration"],
+  "deep": false
+}
+```
+
+결과:
+
+```json
+{
+  "server_version": "1.2.0",
+  "protocol_era": "negotiated",
+  "repository_schema": 3,
+  "repository_head": "sha",
+  "index": {"head": "sha", "fresh": true, "documents": 1200},
+  "migration": {"state": "ready", "pending": []},
+  "permissions": {"metadata": "read", "contents": "write"},
+  "health": "healthy",
+  "actions": []
+}
+```
+
+## 9. 오류 코드
+
+| 코드 | 재시도 | 의미 |
+|---|---:|---|
+| `CONFIG_INVALID` | 아니오 | 필수 설정 또는 형식 오류 |
+| `AUTH_FAILED` | 아니오 | PAT 무효·만료 |
+| `PERMISSION_DENIED` | 아니오 | 대상 repo 또는 Contents 권한 부족 |
+| `REPOSITORY_NOT_FOUND` | 아니오 | 대상 저장소를 찾을 수 없음 |
+| `SCHEMA_TOO_NEW` | 아니오 | 이미지 업그레이드 필요 |
+| `MIGRATION_FAILED` | 조건부 | 원격 미변경, 진단 필요 |
+| `PRIVACY_REJECTED` | 아니오 | hard security gate 실패 |
+| `INCOMPLETE_ENTRY` | 아니오 | 필수 구조·설명 누락 |
+| `EVIDENCE_INSUFFICIENT` | 아니오 | 상태에 필요한 근거 부족 |
+| `SOURCE_SIMILARITY_REJECTED` | 아니오 | 원본 코드·텍스트 유사성 과다 |
+| `SOURCE_COMPARISON_REQUIRED` | 아니오 | 코드 맥락에서 필요한 비교 자료 누락 |
+| `APPROVAL_REQUIRED` | 아니오 | `apply_proposal` 필요 |
+| `PROPOSAL_EXPIRED` | 아니오 | 제안 재생성 필요 |
+| `HEAD_CONFLICT` | 예 | 최신 HEAD에서 reconciliation 필요 |
+| `IDEMPOTENCY_CONFLICT` | 아니오 | 같은 key에 다른 입력 |
+| `RATE_LIMITED` | 예 | GitHub 제한 시각 포함 |
+| `NETWORK_ERROR` | 예 | 제한된 backoff 가능 |
+| `INDEX_UNAVAILABLE` | 예 | 정본은 정상, 캐시 재생성 가능 |
+
+## 10. 도구 설명 작성 기준
+
+호스트 LLM의 정확한 선택을 위해 각 tool description은 다음을 명시한다.
+
+- 호출해야 하는 상황과 호출하지 말아야 하는 상황
+- 입력에 민감 원문을 최소화해야 한다는 경고
+- mutation, 승인, 원격 영향
+- 모든 결과 상태와 다음 행동
+- 검색 결과가 현재 권위가 아니라는 주의
+- 파괴적 변경은 승인 정책과 무관하게 두 단계라는 규칙
+
+도구 이름과 필수 필드는 v1에서 안정 API다. 선택 필드 추가는 호환 변경이고, 의미 변경이나 제거는 major version과 migration/compatibility note가 필요하다.

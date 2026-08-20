@@ -1,0 +1,346 @@
+# 전체 구현 로드맵
+
+## 1. 실행 원칙
+
+- 가장 위험한 가정부터 검증한다: 보안, Git 원자성, 호스트 호출성.
+- read/write를 모두 통과하는 작은 vertical slice를 먼저 만든다.
+- vector·graph 고도화보다 lexical baseline과 평가 harness가 먼저다.
+- 각 milestone은 실행 가능한 산출물과 exit gate를 가진다.
+- 문서와 schema는 코드의 계약이며 변경은 ADR과 migration 영향을 검토한다.
+
+## 2. 릴리스 단계
+
+```text
+M0 Specification freeze      [완료]
+  ↓
+M1 Executable skeleton         [완료]
+  ↓
+M2 GitHub SSOT vertical slice
+  ↓
+M3 Secure capture alpha
+  ↓
+M4 Searchable knowledge beta
+  ↓
+M5 Evolving knowledge beta
+  ↓
+M6 Distribution candidate
+  ↓
+M7 Security/performance beta
+  ↓
+M8 v1.0 GA
+```
+
+노력 범위는 한 명의 숙련된 개발자를 가정한 상대 추정이며 일정 약속이 아니다. 보안 corpus와 실제 client 호환성에서 발견되는 문제에 따라 달라진다.
+
+## 3. M0 — 명세 동결
+
+상태: 완료
+
+산출물:
+
+- 제품·아키텍처·보안·repository·API 명세
+- research basis와 ADR
+- machine-readable schema 초안
+- roadmap와 출시 gate
+
+Exit:
+
+- scope, non-goals, outputs, verification이 명시됨
+- 주요 결정에 unresolved product ambiguity 없음
+
+## 4. M1 — 실행 가능한 골격
+
+상태: 완료 (2026-08-20)
+
+예상 노력: 1~2 engineer-weeks
+
+작업:
+
+- TypeScript ESM strict project와 lockfile
+- domain/application/port/adapter 패키지 경계
+- MCP v2 `serveStdio`와 7개 tool registration
+- Zod input/output와 공통 error envelope
+- in-memory fake repository/search/security adapters
+- config default/validation과 secret-file reader
+- stdout purity, structured result contract tests
+- lint, typecheck, unit test, dependency review CI
+
+Vertical slice:
+
+```text
+repository_status → fake repo state
+capture_knowledge → proposal
+apply_proposal → in-memory commit
+search_knowledge → captured entry
+```
+
+Exit gate:
+
+- [x] 공식 MCP Inspector와 MCP client에서 7개 tool discovery
+- [x] fake vertical slice end-to-end
+- [x] stdout에 log가 섞이지 않음
+- [x] domain에서 MCP/GitHub/SQLite import 0건
+
+검증 결과:
+
+- lint, TypeScript strict typecheck, build 통과
+- 4개 test file, 13개 test 통과
+- `capture → approval_required → apply → search` structured-content 계약 통과
+- 민감정보, source comparison, 불완전 본문, proposal TTL, stale HEAD 회귀 검사 통과
+
+M1 구현은 의도적으로 인메모리 adapter만 사용한다. GitHub SSOT에 쓰는 제품 경로는 M2 exit gate를 통과하기 전까지 제공된 것으로 간주하지 않는다.
+
+## 5. M2 — GitHub SSOT vertical slice
+
+예상 노력: 2~3 engineer-weeks
+
+작업:
+
+- GitHub REST client, API version/header, redaction
+- PAT·repository permission diagnosis
+- empty repository Contents API bootstrap
+- Git blob/tree/commit/ref atomic writer
+- non-empty repository initialization guard
+- optimistic concurrency와 idempotency
+- current tree snapshot parser
+- manifest와 migration runner v1
+- Docker volume cache identity
+- GitHub API fake/recorded contract tests
+
+Exit gate:
+
+- 실제 private test repo에서 bootstrap/capture/read
+- 경쟁 writer 100회에서 lost update 0건
+- 모든 fault point에서 invalid HEAD 0건
+- cache 삭제 후 동일 snapshot 복구
+- PAT에 Contents 외 추가 권한 불필요
+
+## 6. M3 — 안전한 포착 alpha
+
+예상 노력: 3~5 engineer-weeks
+
+작업:
+
+- frontmatter와 Markdown structure validator
+- evidence/relation/status invariants
+- secret, entropy, URL/path/identifier detectors
+- local custom deny rules
+- source comparison normalization, n-gram, AST fingerprint spike
+- independent-example admission rules
+- final-tree rescanning
+- risk classification와 approval state machine
+- in-memory proposal store, TTL, digest
+- `capture_knowledge`, `apply_proposal` production path
+- privacy corpus, mutation corpus, leakage canaries
+
+필수 spike:
+
+- pure TypeScript detector와 외부 scanner sidecar의 recall/size/license 비교
+- 최소 local NER/PII model의 false positive, image size, CPU 비교
+- language별 AST clone detection의 비용 대비 효과
+
+라이브러리는 spike 결과로 ADR을 추가해 선택한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
+
+Exit gate:
+
+- known secret corpus 100% 차단
+- sensitive identifier recall ≥99%
+- curated clone mutation set 100% 차단
+- 정상 합성 문서 false block ≤5%
+- 모든 sink에서 canary 유출 0건
+- approval three-mode와 hard-gate bypass 불가
+
+## 7. M4 — 검색 가능한 지식 beta
+
+예상 노력: 2~3 engineer-weeks
+
+작업:
+
+- SQLite FTS5 schema와 transaction indexer
+- Git changed-path incremental sync
+- section chunking/context prefix
+- BM25, title/alias/status/version/stale ranking
+- typed relation projection와 contradiction lane
+- `search_knowledge`, `get_knowledge`
+- query intent와 token budget
+- deterministic INDEX.md generation
+- retrieval eval dataset와 harness
+- optional vector adapter interface와 실험 구현
+
+Exit gate:
+
+- 10k-document performance SLO
+- Recall@5 ≥0.85, MRR ≥0.70
+- stale/version/deprecated safety cases 100%
+- vector off 상태가 완전한 기본 제품
+- vector opt-in이 baseline을 이기지 못하면 experimental 유지
+
+## 8. M5 — 진화하는 지식 beta
+
+예상 노력: 2~3 engineer-weeks
+
+작업:
+
+- `challenge_knowledge`
+- challenge/conflict review schema
+- lifecycle state transition engine
+- `maintain_knowledge` scan/propose
+- duplicate, broken relation, taxonomy, stale detectors
+- merge/split/reclassify/deprecate impact planner
+- 200ms bounded inline maintenance
+- commit당 retrieval regression case 연결
+- revert/forward-repair planner
+
+Exit gate:
+
+- challenge가 기존 evidence를 삭제하지 않고 해결됨
+- prohibited state transition 100% 거부
+- structural change가 항상 two-step approval
+- maintenance inline p95 ≤200ms
+- repeated consolidation regression suite 통과
+
+## 9. M6 — 배포 후보
+
+예상 노력: 2~3 engineer-weeks
+
+작업:
+
+- multi-stage non-root read-only Docker image
+- multi-architecture release build
+- minimal `init`, optional `init --advanced`
+- `doctor` text/JSON output
+- Codex·Claude Code command generator
+- 두 client용 capture/search instruction template
+- config compatibility adapters
+- image digest pinning과 upgrade check
+- SBOM, signing, provenance, vulnerability CI
+- 설치·문제해결·보안 정책 문서
+
+Exit gate:
+
+- macOS, Linux, WSL fresh install
+- prerequisite 이후 median setup ≤5분
+- PAT 교체와 image upgrade에 MCP 재등록 불필요
+- supported clients의 tool discovery/read/write smoke test
+- unsigned/unverified image 경고
+
+## 10. M7 — 보안·성능 beta
+
+예상 노력: 3~4 engineer-weeks plus observation period
+
+대상:
+
+- 허용된 환경의 opt-in 사용자
+- synthetic/public project 중심
+- 사내 사용은 각 조직 정책 승인 후에만
+
+작업:
+
+- 독립 security review
+- threat-model tabletop과 red-team corpus
+- migration from every supported snapshot
+- 1k/10k 규모 benchmark
+- 실제 사용자가 만든 비식별 retrieval query review
+- documentation usability test
+- dependency/image/license audit
+- known limitation과 incident response 절차
+
+Exit gate:
+
+- [`11-testing-evaluation.md`](11-testing-evaluation.md)의 모든 mandatory gate
+- P0/P1 security issue 0건
+- unrecoverable repository corruption 0건
+- migration skip-version matrix 100%
+- 사용자 5분 setup 목표 달성
+
+## 11. M8 — v1.0 GA
+
+예상 노력: 1~2 engineer-weeks
+
+출시:
+
+- Apache-2.0 source
+- signed immutable Docker image
+- release evidence bundle
+- supported client/version matrix
+- migration compatibility matrix
+- security policy와 private reporting
+- upgrade/rollback/backup runbook
+
+GA 이후 patch 정책:
+
+- 보안·데이터 손상: 우선 patch
+- schema change: migration과 golden snapshot 필수
+- tool contract breaking change: v2까지 금지
+- detector rule update: corpus와 false-block 결과 공개
+
+## 12. 병렬화 가능한 workstream
+
+M1 이후 다음은 제한적으로 병렬화할 수 있다.
+
+| Workstream | 선행 조건 | 통합 지점 |
+|---|---|---|
+| GitHub adapter | port 확정 | M2 vertical slice |
+| schema/Markdown | domain types | M3 admission |
+| privacy corpus | threat model | M3 gate |
+| SQLite search | snapshot port | M4 indexer |
+| Docker/init | CLI skeleton | M6 |
+| client contracts | MCP tool schema | M6 |
+| migration fixtures | manifest v1 | 모든 release |
+
+보안 pipeline과 Git write path의 최종 조립은 한 owner가 불변식을 검토한다.
+
+## 13. 요구사항 추적성
+
+| Requirement | 구현 milestone | 검증 |
+|---|---|---|
+| GitHub SSOT | M2 | fresh recovery |
+| 민감정보 제거 | M3 | privacy corpus/canary |
+| 완결된 지식 | M3 | schema/rubric |
+| Codex/Claude 연결 | M6 | client contract E2E |
+| 경량 검색 | M4 | retrieval/performance |
+| 지식 challenge | M5 | lifecycle regression |
+| 최소 설정 | M6 | setup usability |
+| 자동 migration | M2부터 지속 | migration matrix |
+| 오픈소스 신뢰 | M6~M8 | SBOM/sign/provenance |
+
+## 14. 주요 위험과 완화
+
+| 위험 | 영향 | 완화 |
+|---|---|---|
+| 의미상 기밀 탐지 실패 | 매우 큼 | 공개/합성 근거, always 기본, fail-closed, 명확한 비보장 |
+| host가 MCP를 호출하지 않음 | 큼 | client instruction, 종료 점검, contract usability test |
+| 원본 코드 변형 통과 | 매우 큼 | 비교 자료, token/AST clone corpus, human approval |
+| GitHub API race | 큼 | base SHA, non-force ref, idempotency, fault tests |
+| repository 구조 과최적화 | 중간 | canonical/derived 분리, baseline evaluation |
+| 자동 consolidation 오류 | 큼 | evidence 보존, challenge review, semantic approval |
+| 설정 복잡성 증가 | 중간 | minimal init, safe defaults, advanced only |
+| image upgrade 손상 | 매우 큼 | deterministic migration, atomic commit, version gate |
+| client MCP 변화 | 중간 | release-time compatibility matrix |
+
+## 15. v1 이후
+
+### v1.1 후보
+
+- 평가로 검증된 local embedding preset
+- Windows PowerShell native installer
+- 선택적 GitHub Actions schema/link audit
+- repository export/import diagnostic bundle
+
+### v1.x 후보
+
+- graph/hierarchy derived index 실험
+- GitHub Enterprise endpoint adapter
+- signed commit option
+- richer local evaluation dashboard CLI
+
+### v2 후보
+
+- GitLab/S3/other Git remote adapters
+- team repository와 optional PR/review
+- 중앙 서버 없는 다중 device cache coordination
+- 지식 기반 학습 계획
+
+### 별도 제품 경계
+
+이력서와 경력 증거 관리는 기술 지식과 다른 민감정보·목적·보존 정책이 필요하다. 기술 저장소의 privacy 경계를 약화하지 않고 별도 schema와 명시적 opt-in 소비 계층으로 설계한다.

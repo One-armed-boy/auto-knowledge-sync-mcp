@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+| ADR | 결정 | 상태 |
+|---|---|---|
+| [0001](0001-github-is-the-ssot.md) | GitHub repository가 유일한 지식 SSOT | Accepted |
+| [0002](0002-host-llm-authors-knowledge.md) | 호스트 LLM이 작성하고 MCP가 검증·저장 | Accepted |
+| [0003](0003-local-stdio-docker-and-pat.md) | 로컬 Docker stdio와 파일 PAT | Accepted |
+| [0004](0004-canonical-markdown-derived-indexes.md) | Markdown 정본과 파생 인덱스 분리 | Accepted |
+| [0005](0005-fail-closed-privacy.md) | privacy hard gate는 fail-closed | Accepted |
+| [0006](0006-direct-commits-without-prs.md) | PR 없이 단일 브랜치 원자적 commit | Accepted |
+| [0007](0007-call-driven-maintenance.md) | 상시 서버 없는 호출 기반 유지보수 | Accepted |
+| [0008](0008-versioned-automatic-migrations.md) | 순차·원자적 자동 migration | Accepted |
+
+ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.
+

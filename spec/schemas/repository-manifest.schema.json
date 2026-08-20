@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/auto-knowledge-sync/schemas/repository-manifest.schema.json",
+  "title": "Knowledge repository manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "repository_id",
+    "repository_schema_version",
+    "minimum_reader_version",
+    "minimum_writer_version",
+    "initialized_at",
+    "last_migration_id"
+  ],
+  "properties": {
+    "repository_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "repository_schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "minimum_reader_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "minimum_writer_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "initialized_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_migration_id": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{8}_[0-9]{3}_[a-z0-9]+(?:_[a-z0-9]+)*$"
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    }
+  }
+}
+

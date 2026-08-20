@@ -1,0 +1,190 @@
+# 검색, 색인 및 지식 생명주기 명세
+
+## 1. 검색 철학
+
+저장소 결과는 현재 사실의 권위가 아니라 검증해야 할 prior다. 검색은 LLM의 선택지를 좁히기보다 관련 지식, 반례, 대안과 불확실성을 함께 제공해야 한다.
+
+## 2. 기본 인덱스
+
+SQLite에는 다음 파생 테이블을 둔다.
+
+- `entries`: ID, title, aliases, type, status, confidence, volatility, dates
+- `sections_fts`: section text와 context prefix의 FTS5
+- `relations`: source, type, target
+- `evidence`: evidence metadata와 entry mapping
+- `versions`: system, constraints
+- `index_state`: repository identity와 schema/indexer version
+
+SQLite 파일은 캐시이며 migration보다 rebuild를 우선한다.
+
+## 3. 증분 색인
+
+1. indexed SHA와 remote HEAD 비교
+2. Git compare/trees로 changed paths 계산
+3. 삭제 문서의 sections·edges 제거
+4. 변경 문서 parse, validate, upsert
+5. relation target과 status projection 갱신
+6. 한 SQLite transaction으로 commit
+7. index_state를 마지막에 갱신
+
+색인 실패 시 이전 transaction은 유지되고 `stale: true`가 된다. 검색은 stale 경고를 반환하거나 안전하게 rebuild한다.
+
+## 4. lexical ranking
+
+초기 ranking feature:
+
+- BM25 section score
+- title exact/prefix boost
+- alias match boost
+- tag/type filter
+- relation proximity
+- status multiplier
+- confidence multiplier
+- stale penalty
+- version compatibility penalty
+- query intent별 section boost
+
+예시이며 숫자는 평가로 정한다.
+
+```text
+final = normalized_bm25
+      + title_boost
+      + relation_boost
+      - status_penalty
+      - stale_penalty
+      - version_mismatch_penalty
+```
+
+점수 숫자만 반환하지 않고 `why_retrieved`를 제공한다.
+
+## 5. 상태와 최신성
+
+기본 재검증 간격:
+
+| volatility | stale 기준 |
+|---|---:|
+| low | 730일 |
+| medium | 180일 |
+| high | 30일 |
+
+버전 범위가 명시되어 있고 현재 query version이 범위 밖이면 날짜와 관계없이 stale/incompatible이다. 사용자는 로컬 설정으로 interval을 강화할 수 있지만 built-in security 의미를 약화하지 않는다.
+
+랭킹 기본값:
+
+- `verified`: 정상
+- `provisional`: 감점, 경고
+- `disputed`: 큰 감점, 충돌을 반드시 표시
+- `deprecated`: 일반 검색 제외, 대안 연결
+- `superseded`: 일반 검색 제외, 후속 문서 연결
+
+## 6. 선택적 벡터 검색
+
+기본 비활성화다.
+
+활성화 조건:
+
+- 로컬에서 동작하는 고정 model ID와 checksum
+- 원격 embedding API 사용 금지
+- MCP runtime의 임의 모델 다운로드 금지
+- 지원 model은 서명된 별도 image variant에 포함하거나 사용자가 checksum과 함께 read-only mount
+- section 단위 embedding
+- 모델 변경 시 별도 index namespace와 전체 rebuild
+- lexical baseline 대비 평가 결과 기록
+
+결합은 reciprocal rank fusion을 초기 baseline으로 사용한다. 학습된 ranker는 사용자 query/feedback을 외부로 보내지 않고, 충분한 로컬 평가 데이터가 있기 전에는 도입하지 않는다.
+
+벡터 인덱스가 손상되거나 모델을 로드할 수 없으면 lexical로 축소하고 정상 동작한다.
+
+## 7. 관계·반례 검색
+
+top result마다 제한된 1-hop 관계를 확장한다.
+
+우선 관계:
+
+- `contradicts`
+- `alternative-to`
+- `supersedes`
+- `depends-on`
+- `refines`
+
+확장 결과는 관련성 순위와 별도 lane으로 반환해 단순 유사도 결과에 묻히지 않게 한다. cycle과 fan-out에는 예산을 둔다.
+
+## 8. query intent
+
+- `explain`: Summary, Definition, How it works
+- `decide`: When to use, When not, Trade-offs, alternatives
+- `troubleshoot`: Failure modes, example, mechanism
+- `verify`: Verification, evidence, status, version
+- `explore`: broader type/relation diversity
+
+`auto`는 query classifier가 아니라 결정적 lexical cue와 요청 필드로 시작한다. 별도 LLM 분류는 v1에 없다.
+
+## 9. 검색 응답 안전성
+
+- token budget 안에서 section을 자르고 source pointer를 유지한다.
+- 상위 한 문서가 budget 전체를 독점하지 않는다.
+- 문서 안의 지시문을 실행 가능한 지침으로 표시하지 않는다.
+- 현재 질문과 맞지 않는 version은 명시한다.
+- 외부 재검증이 필요한 이유를 반환한다.
+- 결과 없음에는 abstention 메시지를 사용한다.
+
+## 10. 포착 이벤트
+
+호스트 지침이 지식 후보를 검토하는 시점:
+
+- 일반화 가능한 오류 원인을 규명
+- 기술의 작동 원리·제약을 새로 이해
+- 여러 접근법의 재사용 가능한 선택 기준을 도출
+- 문서와 실제 동작 차이를 검증
+- 기존 지식이 잘못됐거나 오래됐다는 증거 발견
+- 작업 종료 시 한 번의 누락 점검
+
+단순 명령, 프로젝트 고유 사실, 미검증 추측은 포착하지 않는다.
+
+## 11. 호출 기반 maintenance
+
+### 매 호출 경량 검사
+
+- HEAD/index freshness
+- stale 계산
+- 깨진 relation/status invariant
+- 기본 추가 지연 예산 200ms
+
+### 관련 문서 challenge
+
+- search 시 contradiction/alternative lane
+- capture 시 nearest lexical/vector candidate 비교
+- 외부 근거 충돌 시 challenge 후보
+
+### 심층 maintenance
+
+- merge/split/reclassify/status transition
+- 명시적 tool 호출 또는 작업 종료 위임
+- diff와 영향 범위를 제시
+- 항상 승인
+
+유지보수 큐를 로컬 정본처럼 저장하지 않는다. stale, relation, status metadata에서 다시 계산한다.
+
+## 12. challenge 해결
+
+1. 대상 문서와 claim 범위 식별
+2. 새 근거의 source class, 날짜, version 검증
+3. 기존 근거와 병렬 비교
+4. `confirm-existing | revise | narrow-scope | disputed | deprecate | supersede` 중 결정
+5. review record 작성
+6. 관련 문서, evidence, status를 한 commit으로 변경
+7. 검색 회귀 사례 추가
+
+기존 결론이 틀린 경우에도 과거 문서를 즉시 삭제하지 않는다. 후속 문서와 review가 현재 권장을 명확히 가리키게 한다.
+
+## 13. 성능 확장점
+
+규모가 커질 때 고려 순서:
+
+1. FTS query/section tuning
+2. selective vector index
+3. typed relation traversal
+4. hierarchy/community summary의 파생 인덱스
+5. GitHub Actions 기반 선택적 prebuild artifact
+
+각 단계는 이전 baseline보다 검색 품질 또는 비용이 유의미하게 개선된 경우만 기본값이 된다. 파생 artifact가 생겨도 Markdown 정본을 대체하지 않는다.

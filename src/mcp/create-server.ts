@@ -1,0 +1,227 @@
+import { McpServer } from '@modelcontextprotocol/server';
+
+import type { KnowledgeService } from '../application/knowledge-service.js';
+import { AppError } from '../domain/errors.js';
+import type { KnowledgeEntry, SourceContext } from '../domain/types.js';
+import {
+  applyProposalInputSchema,
+  captureKnowledgeInputSchema,
+  challengeKnowledgeInputSchema,
+  getKnowledgeInputSchema,
+  jsonObjectSchema,
+  maintainKnowledgeInputSchema,
+  repositoryStatusInputSchema,
+  searchKnowledgeInputSchema,
+  toolResultEnvelopeSchema,
+} from './schemas.js';
+import type { JsonObject, ToolResultEnvelope } from './schemas.js';
+
+export const TOOL_NAMES = [
+  'search_knowledge',
+  'get_knowledge',
+  'capture_knowledge',
+  'challenge_knowledge',
+  'apply_proposal',
+  'maintain_knowledge',
+  'repository_status',
+] as const;
+
+export function createMcpServer(service: KnowledgeService): McpServer {
+  const server = new McpServer({ name: 'auto-knowledge-sync', version: '0.1.0' });
+
+  server.registerTool(
+    'search_knowledge',
+    {
+      title: 'Search technical knowledge',
+      description: 'Search the disposable local index derived from the remote knowledge SSOT.',
+      inputSchema: searchKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) => toolResult(() => service.search(input)),
+  );
+
+  server.registerTool(
+    'get_knowledge',
+    {
+      title: 'Read a knowledge entry',
+      description: 'Read a canonical knowledge entry by its stable identifier.',
+      inputSchema: getKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) => toolResult(() => service.get(input.entry_id)),
+  );
+
+  server.registerTool(
+    'capture_knowledge',
+    {
+      title: 'Capture complete technical knowledge',
+      description:
+        'Validate privacy, completeness, and source independence before proposing or committing a complete entry.',
+      inputSchema: captureKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) =>
+      toolResult(() =>
+        service.capture({
+          entry: toDomainEntry(input.entry),
+          sourceContext: toSourceContext(input.source_context),
+          idempotencyKey: input.idempotency_key,
+          expectedHead: input.expected_head,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'challenge_knowledge',
+    {
+      title: 'Challenge an existing entry',
+      description:
+        'Submit counter-evidence or a complete revision without allowing the server to invent a factual resolution.',
+      inputSchema: challengeKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) =>
+      toolResult(() =>
+        service.challenge({
+          targetEntryId: input.target_entry_id,
+          revisedEntry: input.revised_entry === null ? null : toDomainEntry(input.revised_entry),
+          sourceContext: toSourceContext(input.source_context),
+          idempotencyKey: input.idempotency_key,
+          expectedHead: input.expected_head,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'apply_proposal',
+    {
+      title: 'Apply an approved proposal',
+      description: 'Apply exactly the approved digest if its TTL and repository base head still match.',
+      inputSchema: applyProposalInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) =>
+      toolResult(() =>
+        service.applyProposal({
+          proposalId: input.proposal_id,
+          proposalDigest: input.proposal_digest,
+          idempotencyKey: input.idempotency_key,
+          expectedHead: input.expected_head,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'maintain_knowledge',
+    {
+      title: 'Inspect or restructure the knowledge base',
+      description: 'Run a bounded stateless health scan or submit an always-approved structural proposal.',
+      inputSchema: maintainKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async (input) =>
+      toolResult(() =>
+        service.maintain({
+          mode: input.mode,
+          budgetMs: input.budget_ms,
+          transformationEntry:
+            input.transformation === null ? null : toDomainEntry(input.transformation.entry),
+          ...(input.source_context === undefined
+            ? {}
+            : { sourceContext: toSourceContext(input.source_context) }),
+          idempotencyKey: input.idempotency_key,
+          expectedHead: input.expected_head,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'repository_status',
+    {
+      title: 'Diagnose repository state',
+      description: 'Report configuration, schema, migration, and derived-index health without secrets.',
+      inputSchema: repositoryStatusInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async () => toolResult(() => service.repositoryStatus()),
+  );
+
+  return server;
+}
+
+function toDomainEntry(input: {
+  readonly frontmatter: KnowledgeEntry['frontmatter'];
+  readonly markdown_body: string;
+}): KnowledgeEntry {
+  return { frontmatter: input.frontmatter, markdownBody: input.markdown_body };
+}
+
+function toSourceContext(input: {
+  readonly contained_source_code: boolean;
+  readonly private_comparison_fragments: readonly string[];
+}): SourceContext {
+  return {
+    containedSourceCode: input.contained_source_code,
+    privateComparisonFragments: input.private_comparison_fragments,
+  };
+}
+
+async function toolResult(operation: () => Promise<Record<string, unknown>>): Promise<{
+  content: { type: 'text'; text: string }[];
+  structuredContent: ToolResultEnvelope;
+  isError?: boolean;
+}> {
+  try {
+    const data = zodJsonObject(await operation());
+    const envelope: ToolResultEnvelope = {
+      ok: true,
+      status: typeof data.status === 'string' ? data.status : 'completed',
+      warnings: [],
+      data,
+    };
+    return {
+      content: [{ type: 'text', text: JSON.stringify(envelope) }],
+      structuredContent: envelope,
+    };
+  } catch (error: unknown) {
+    const safeError =
+      error instanceof AppError
+        ? error
+        : new AppError(
+            'INTERNAL_ERROR',
+            'The operation failed without exposing internal or sensitive details.',
+            true,
+            'Inspect stderr diagnostics and retry.',
+          );
+    const envelope: ToolResultEnvelope = {
+      ok: false,
+      status: 'rejected',
+      error: {
+        code: safeError.code,
+        message: safeError.message,
+        retryable: safeError.retryable,
+        remediation: safeError.remediation ?? null,
+        details: safeError.details.map((detail) => ({
+          category: detail.category,
+          ...(detail.path === undefined ? {} : { path: detail.path }),
+        })),
+      },
+    };
+    return {
+      content: [{ type: 'text', text: JSON.stringify(envelope) }],
+      structuredContent: envelope,
+      isError: true,
+    };
+  }
+}
+
+function zodJsonObject(value: Record<string, unknown>): JsonObject {
+  return jsonObjectSchema.parse(value);
+}
