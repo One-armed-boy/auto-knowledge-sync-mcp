@@ -14,6 +14,12 @@ export type KnowledgeType =
   | 'decision-guide';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'destructive';
 export type Volatility = 'high' | 'medium' | 'low';
+export type SearchIntent = 'explain' | 'decide' | 'troubleshoot' | 'verify' | 'explore';
+
+export interface SearchVersionContext {
+  readonly system: string;
+  readonly version: string;
+}
 
 export interface VersionScope {
   readonly system: string;
@@ -168,17 +174,28 @@ export interface SearchQuery {
   readonly query: string;
   readonly limit: number;
   readonly statuses: readonly KnowledgeStatus[];
+  readonly knowledgeTypes?: readonly KnowledgeType[];
+  readonly versionContext?: readonly SearchVersionContext[];
+  readonly includeDeprecated?: boolean;
+  readonly intent?: SearchIntent;
+  readonly tokenBudget?: number;
+  readonly asOf?: string;
 }
 
 export interface SearchHit {
   readonly entryId: string;
   readonly title: string;
+  readonly knowledgeType: KnowledgeType;
   readonly snippet: string;
   readonly score: number;
   readonly status: KnowledgeStatus;
   readonly confidence: Confidence;
   readonly volatility: Volatility;
   readonly verifiedAt: string | null;
+  readonly stale: boolean;
+  readonly staleReason: string | null;
+  readonly versionCompatible: boolean | null;
+  readonly versionReason: string | null;
   readonly whyRetrieved: readonly string[];
 }
 

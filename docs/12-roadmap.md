@@ -184,6 +184,9 @@ Exit gate:
 
 ## 7. M4 — 검색 가능한 지식 beta
 
+상태: 검색 policy와 deterministic retrieval gate 구현 완료; typed relation/contradiction lane 및
+GitHub remote-inclusive latency 측정은 다음 작업으로 남아 있다.
+
 예상 노력: 2~3 engineer-weeks
 
 작업:
@@ -192,13 +195,13 @@ Exit gate:
 - [x] Git changed-path delta와 SQLite entry incremental sync (evidence/manifest 변경은 full-sync fallback)
 - [x] Markdown H2 section chunking과 context prefix
 - [x] BM25와 title/alias boost, status filter
-- status/confidence/version/stale ranking
+- [x] status/confidence/version/stale ranking과 incompatible/deprecated safety filter
 - typed relation projection와 contradiction lane
 - [x] `search_knowledge`, `get_knowledge`
 - [x] 10k-document SQLite index benchmark harness와 초기 baseline
-- query intent와 token budget
+- [x] query intent와 token budget
 - deterministic INDEX.md generation
-- retrieval eval dataset와 harness
+- [x] retrieval eval dataset와 harness
 - optional vector adapter interface와 실험 구현
 
 Exit gate:

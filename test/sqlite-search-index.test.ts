@@ -77,6 +77,77 @@ describe('SQLite FTS5 search index', () => {
     ).resolves.toHaveLength(1);
   });
 
+  it('applies type, version, freshness, lifecycle, and intent policy before returning hits', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const stale = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-8123456789ab',
+      title: 'Stale failure mechanism',
+      knowledge_type: 'failure-mode',
+      volatility: 'high',
+      verified_at: '2026-01-01T00:00:00.000Z',
+    });
+    const versioned = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-9123456789ab',
+      title: 'Runtime version mechanism',
+      version_scope: [{ system: 'runtime', constraint: '>=2' }],
+    });
+    const deprecated = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-a123456789ab',
+      title: 'Deprecated concurrency mechanism',
+      status: 'deprecated',
+    });
+    await index.sync('policy-head', [validEntry(), stale, versioned, deprecated]);
+
+    const filtered = await index.search({
+      query: 'optimistic concurrency',
+      limit: 10,
+      statuses: ['verified', 'provisional', 'disputed'],
+      knowledgeTypes: ['failure-mode'],
+      asOf: '2026-08-20T00:00:00.000Z',
+      intent: 'troubleshoot',
+    });
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]).toMatchObject({
+      entryId: stale.frontmatter.id,
+      stale: true,
+      versionCompatible: null,
+    });
+    expect(filtered[0]?.whyRetrieved).toContain('type:failure-mode');
+    expect(filtered[0]?.whyRetrieved.some((reason) => reason.startsWith('stale:freshness:'))).toBe(
+      true,
+    );
+
+    const incompatible = await index.search({
+      query: 'optimistic concurrency',
+      limit: 10,
+      statuses: ['verified'],
+      versionContext: [{ system: 'runtime', version: '1' }],
+      asOf: '2026-08-20T00:00:00.000Z',
+    });
+    expect(incompatible.some((hit) => hit.entryId === versioned.frontmatter.id)).toBe(false);
+
+    const compatible = await index.search({
+      query: 'optimistic concurrency',
+      limit: 10,
+      statuses: ['verified'],
+      versionContext: [{ system: 'runtime', version: '2' }],
+      asOf: '2026-08-20T00:00:00.000Z',
+    });
+    expect(compatible.find((hit) => hit.entryId === versioned.frontmatter.id)).toMatchObject({
+      versionCompatible: true,
+      versionReason: 'version:compatible:runtime@2',
+    });
+
+    const withDeprecated = await index.search({
+      query: 'optimistic concurrency',
+      limit: 10,
+      statuses: ['verified'],
+      includeDeprecated: true,
+      asOf: '2026-08-20T00:00:00.000Z',
+    });
+    expect(withDeprecated.some((hit) => hit.entryId === deprecated.frontmatter.id)).toBe(true);
+  });
+
   it('keeps the previous complete index when a replacement transaction fails', async () => {
     const index = track(new SqliteSearchIndex(':memory:'));
     const original = validEntry();
@@ -265,6 +336,21 @@ function entryWith(
       ...validEntry().frontmatter,
       ...overrides,
     },
+    markdownBody: COMPLETE_BODY.replace(
+      'Optimistic concurrency for repository writes',
+      overrides.title,
+    ),
+  };
+}
+
+function entryWithMetadata(
+  overrides: Partial<KnowledgeEntry['frontmatter']> &
+    Pick<KnowledgeEntry['frontmatter'], 'id' | 'title'>,
+): KnowledgeEntry {
+  const base = validEntry();
+  return {
+    ...base,
+    frontmatter: { ...base.frontmatter, ...overrides },
     markdownBody: COMPLETE_BODY.replace(
       'Optimistic concurrency for repository writes',
       overrides.title,

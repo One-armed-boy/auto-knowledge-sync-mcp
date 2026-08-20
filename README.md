@@ -61,7 +61,9 @@
 - M3 checksum-pinned local multilingual NER 350문서 비교: 완료, 기본값 비승격
 - M4 SQLite FTS5 section index·원자적 full-sync·lexical search: 완료
 - M4 Git changed-path delta·SQLite incremental update·10k index baseline: 완료
-- 다음 단계: M4 retrieval quality/staleness evaluation과 remote-inclusive performance measurement
+- M4 검색 정책(type/intent/version/stale/deprecated)과 token budget: 완료
+- M4 deterministic retrieval 평가(Recall@5/MRR·안전성): 완료
+- 다음 단계: M4 remote-inclusive performance measurement와 relation/contradiction lane
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -73,6 +75,7 @@ npm ci
 npm run check
 npm run eval:privacy
 npm run eval:leakage
+npm run eval:retrieval
 ```
 
 처음 한 번 private repository를 초기화합니다. PAT 파일은 regular file, `0600`, 16KiB 이하이어야 합니다.

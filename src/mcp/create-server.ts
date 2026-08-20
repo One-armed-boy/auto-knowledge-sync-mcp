@@ -43,7 +43,19 @@ export function createMcpServer(service: KnowledgeService): McpServer {
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async (input) => toolResult(() => service.search(input)),
+    async (input) =>
+      toolResult(() =>
+        service.search({
+          query: input.query,
+          intent: input.intent,
+          limit: input.limit,
+          statuses: input.statuses,
+          knowledgeTypes: input.knowledge_types,
+          versionContext: input.version_context,
+          includeDeprecated: input.include_deprecated,
+          tokenBudget: input.token_budget,
+        }),
+      ),
   );
 
   server.registerTool(
@@ -216,10 +228,13 @@ async function toolResult(operation: () => Promise<Record<string, unknown>>): Pr
 }> {
   try {
     const data = zodJsonObject(await operation());
+    const warnings = Array.isArray(data.warnings)
+      ? data.warnings.filter((warning): warning is string => typeof warning === 'string')
+      : [];
     const envelope: ToolResultEnvelope = {
       ok: true,
       status: typeof data.status === 'string' ? data.status : 'completed',
-      warnings: [],
+      warnings,
       data,
     };
     return {

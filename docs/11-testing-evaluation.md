@@ -46,11 +46,17 @@ GitHub network latency와 사용자 승인 대기는 별도 측정한다. vector
 
 `npm run eval:search`는 동일한 SQLite FTS5 indexer에 10,000개 synthetic document와 50,000개
 section을 넣어 full rebuild, warm query p50/p95, 단일 변경 문서 incremental update를 측정한다.
-검토한 세 실행의 결과는 [`search-performance.sqlite-fts5.arm64.2026-08-20.json`](../evaluation/results/search-performance.sqlite-fts5.arm64.2026-08-20.json)에
+검토한 네 실행의 결과는 [`search-performance.sqlite-fts5.arm64.2026-08-20.json`](../evaluation/results/search-performance.sqlite-fts5.arm64.2026-08-20.json)에
 기록했다. 2026-08-20 Node.js 24.14.0 arm64에서 관찰한 범위는 full rebuild 798.45~869.20ms,
-warm query p50 0.13~0.14ms, p95 0.22~0.44ms, 단일 변경 27.27~29.62ms였다.
+warm query p50 0.13~0.14ms, p95 0.22~0.74ms, 단일 변경 27.27~29.62ms였다.
 이 결과는 SQLite adapter만의 baseline이며 GitHub tree/blob/network와 전체 repository validation 시간은
 포함하지 않는다. 따라서 M4 exit gate의 remote-inclusive SLO는 아직 열려 있다.
+
+`npm run eval:retrieval`은 [`retrieval.v1.json`](../evaluation/corpus/retrieval.v1.json)의 합성
+질의·문서를 SQLite adapter에 넣고 Recall@5, MRR, deprecated/version-incompatible 결과의 silent
+return, stale 표시를 결정적으로 검사한다. 2026-08-20 arm64 baseline은 8 cases에서 Recall@5 1.0,
+MRR 1.0, forbidden silent return 0, stale flag failure 0이었다. 이는 lexical adapter와 체크인된
+합성 corpus의 회귀 결과이지 실제 사용자 질의 품질의 보장은 아니다.
 
 ## 4. 테스트 피라미드
 
@@ -61,6 +67,7 @@ warm query p50 0.13~0.14ms, p95 0.22~0.44ms, 단일 변경 27.27~29.62ms였다.
 - secret/identifier detectors
 - similarity normalization/fingerprint
 - ranking/staleness/version policy
+- intent/type filtering과 token-budget truncation
 - migration functions
 - idempotency
 

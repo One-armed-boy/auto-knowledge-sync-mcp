@@ -18,6 +18,16 @@ import type {
   SearchQuery,
   Volatility,
 } from '../../domain/types.js';
+import {
+  assessLifecycle,
+  confidenceMultiplier,
+  effectiveStatuses,
+  intentBoost,
+  intentReason,
+  isSearchEligible,
+  lifecycleMultiplier,
+  statusMultiplier,
+} from '../../domain/search-policy.js';
 import type {
   IncrementalSearchIndex,
   SearchIndexState,
@@ -39,9 +49,11 @@ interface SearchRow {
   readonly entry_id: string;
   readonly title: string;
   readonly aliases_json: string;
+  readonly knowledge_type: KnowledgeEntry['frontmatter']['knowledge_type'];
   readonly status: KnowledgeStatus;
   readonly confidence: Confidence;
   readonly volatility: Volatility;
+  readonly updated_at: string;
   readonly verified_at: string | null;
   readonly heading: string;
   readonly snippet: string;
@@ -198,20 +210,26 @@ export class SqliteSearchIndex implements IncrementalSearchIndex {
 
   public search(query: SearchQuery): Promise<readonly SearchHit[]> {
     const matchExpression = ftsMatchExpression(query.query);
-    const statuses = [...new Set(query.statuses)];
+    const statuses = effectiveStatuses(query);
     if (matchExpression === null || statuses.length === 0) return Promise.resolve([]);
 
     const statusPlaceholders = statuses.map(() => '?').join(', ');
-    const candidateLimit = Math.max(query.limit * 8, query.limit);
+    const knowledgeTypes = [...new Set(query.knowledgeTypes ?? [])];
+    const typeFilter = knowledgeTypes.length === 0
+      ? ''
+      : ` AND entries.knowledge_type IN (${knowledgeTypes.map(() => '?').join(', ')})`;
+    const candidateLimit = Math.max(query.limit * 16, query.limit);
     const rows = this.database()
       .prepare(`
         SELECT
           entries.id AS entry_id,
           entries.title AS title,
           entries.aliases_json AS aliases_json,
+          entries.knowledge_type AS knowledge_type,
           entries.status AS status,
           entries.confidence AS confidence,
           entries.volatility AS volatility,
+          entries.updated_at AS updated_at,
           entries.verified_at AS verified_at,
           sections_fts.heading AS heading,
           snippet(sections_fts, 7, '', '', ' … ', 32) AS snippet,
@@ -220,41 +238,76 @@ export class SqliteSearchIndex implements IncrementalSearchIndex {
         JOIN entries ON entries.id = sections_fts.entry_id
         WHERE sections_fts MATCH ?
           AND entries.status IN (${statusPlaceholders})
+          ${typeFilter}
         ORDER BY rank ASC, entries.id ASC, sections_fts.section_ordinal ASC
         LIMIT ?
       `)
       .all(
         matchExpression,
         ...(statuses as readonly SQLInputValue[]),
+        ...(knowledgeTypes as readonly SQLInputValue[]),
         candidateLimit,
       )
       .map(toSearchRow);
 
+    const versionScopes = loadVersionScopes(
+      this.database(),
+      [...new Set(rows.map((row) => row.entry_id))],
+    );
+
     const normalizedQuery = normalized(query.query);
     const bestByEntry = new Map<string, SearchHit>();
     for (const row of rows) {
+      const metadata = {
+        knowledgeType: row.knowledge_type,
+        status: row.status,
+        confidence: row.confidence,
+        volatility: row.volatility,
+        updatedAt: row.updated_at,
+        verifiedAt: row.verified_at,
+        versionScope: versionScopes.get(row.entry_id) ?? [],
+      } as const;
+      if (!isSearchEligible(metadata, query)) continue;
+      const lifecycle = assessLifecycle(metadata, query);
+      if (lifecycle.versionCompatible === false) continue;
       const aliases = parseStringArray(row.aliases_json);
       const title = normalized(row.title);
       const exactTitle = title === normalizedQuery;
       const titlePrefix = !exactTitle && title.startsWith(normalizedQuery);
       const exactAlias = aliases.some((alias) => normalized(alias) === normalizedQuery);
       const lexicalScore = 1 / (1 + Math.exp(row.rank));
-      const score = lexicalScore + (exactTitle ? 1 : titlePrefix ? 0.45 : 0) + (exactAlias ? 0.7 : 0);
+      const sectionIntentBoost = intentBoost(row.heading, query.intent);
+      const sectionIntentReason = intentReason(row.heading, query.intent);
+      const score =
+        (lexicalScore + (exactTitle ? 1 : titlePrefix ? 0.45 : 0) + (exactAlias ? 0.7 : 0) +
+          sectionIntentBoost) *
+        statusMultiplier(row.status) *
+        confidenceMultiplier(row.confidence) *
+        lifecycleMultiplier(lifecycle);
       const whyRetrieved = [
         'lexical:fts5-bm25',
         `section:${row.heading}`,
         ...(exactTitle ? ['title:exact'] : titlePrefix ? ['title:prefix'] : []),
         ...(exactAlias ? ['alias:exact'] : []),
+        ...(knowledgeTypes.length > 0 ? [`type:${row.knowledge_type}`] : []),
+        ...(lifecycle.staleReason === null ? [] : [`stale:${lifecycle.staleReason}`]),
+        ...(lifecycle.versionReason === null ? [] : [lifecycle.versionReason]),
+        ...(sectionIntentReason === null ? [] : [sectionIntentReason]),
       ];
       const hit: SearchHit = {
         entryId: row.entry_id,
         title: row.title,
+        knowledgeType: row.knowledge_type,
         snippet: row.snippet,
         score,
         status: row.status,
         confidence: row.confidence,
         volatility: row.volatility,
         verifiedAt: row.verified_at,
+        stale: lifecycle.stale,
+        staleReason: lifecycle.staleReason,
+        versionCompatible: lifecycle.versionCompatible,
+        versionReason: lifecycle.versionReason,
         whyRetrieved,
       };
       const current = bestByEntry.get(row.entry_id);
@@ -531,9 +584,11 @@ function toSearchRow(row: Record<string, unknown>): SearchRow {
     typeof row.entry_id !== 'string' ||
     typeof row.title !== 'string' ||
     typeof row.aliases_json !== 'string' ||
+    typeof row.knowledge_type !== 'string' ||
     typeof row.status !== 'string' ||
     typeof row.confidence !== 'string' ||
     typeof row.volatility !== 'string' ||
+    typeof row.updated_at !== 'string' ||
     (row.verified_at !== null && typeof row.verified_at !== 'string') ||
     typeof row.heading !== 'string' ||
     typeof row.snippet !== 'string' ||
@@ -542,6 +597,41 @@ function toSearchRow(row: Record<string, unknown>): SearchRow {
     throw new Error('The SQLite search index returned an invalid row.');
   }
   return row as unknown as SearchRow;
+}
+
+function loadVersionScopes(
+  database: DatabaseSync,
+  entryIds: readonly string[],
+): ReadonlyMap<string, readonly { readonly system: string; readonly constraint: string }[]> {
+  if (entryIds.length === 0) return new Map();
+  const rows = database
+    .prepare(
+      `SELECT entry_id, system, constraint_text
+       FROM versions
+       WHERE entry_id IN (${entryIds.map(() => '?').join(', ')})`,
+    )
+    .all(...(entryIds as readonly SQLInputValue[]))
+    .map((row): { readonly entry_id: string; readonly system: string; readonly constraint_text: string } => {
+      if (
+        typeof row.entry_id !== 'string' ||
+        typeof row.system !== 'string' ||
+        typeof row.constraint_text !== 'string'
+      ) {
+        throw new Error('The SQLite search index returned an invalid version row.');
+      }
+      return {
+        entry_id: row.entry_id,
+        system: row.system,
+        constraint_text: row.constraint_text,
+      };
+    });
+  const scopes = new Map<string, { readonly system: string; readonly constraint: string }[]>();
+  for (const row of rows) {
+    const current = scopes.get(row.entry_id) ?? [];
+    current.push({ system: row.system, constraint: row.constraint_text });
+    scopes.set(row.entry_id, current);
+  }
+  return scopes;
 }
 
 export function sqliteArtifactPaths(databasePath: string): {

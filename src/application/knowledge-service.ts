@@ -14,6 +14,9 @@ import type {
   RepositorySnapshot,
   RiskLevel,
   ScannableArtifact,
+  SearchIntent,
+  SearchHit,
+  SearchVersionContext,
   SourceContext,
 } from '../domain/types.js';
 import type { Clock } from '../ports/clock.js';
@@ -55,6 +58,17 @@ export interface ChallengeCommand {
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
+}
+
+export interface SearchCommand {
+  readonly query: string;
+  readonly limit?: number;
+  readonly statuses?: readonly KnowledgeStatus[];
+  readonly knowledgeTypes?: readonly KnowledgeEntry['frontmatter']['knowledge_type'][];
+  readonly versionContext?: readonly SearchVersionContext[];
+  readonly includeDeprecated?: boolean;
+  readonly intent?: SearchIntent;
+  readonly tokenBudget?: number;
 }
 
 interface MutationOptions {
@@ -103,11 +117,7 @@ export class KnowledgeService {
     return this.#initialization;
   }
 
-  public async search(input: {
-    readonly query: string;
-    readonly limit?: number;
-    readonly statuses?: readonly KnowledgeStatus[];
-  }): Promise<Record<string, unknown>> {
+  public async search(input: SearchCommand): Promise<Record<string, unknown>> {
     await this.initialize();
     const incrementalRepository = this.repository as Partial<IncrementalKnowledgeRepository>;
     if (typeof incrementalRepository.currentHead === 'function') {
@@ -121,21 +131,50 @@ export class KnowledgeService {
       query: input.query,
       limit: input.limit ?? 8,
       statuses: input.statuses ?? DEFAULT_STATUSES,
+      knowledgeTypes: input.knowledgeTypes ?? [],
+      versionContext: input.versionContext ?? [],
+      includeDeprecated: input.includeDeprecated ?? false,
+      intent: input.intent ?? 'explain',
+      tokenBudget: input.tokenBudget ?? 4_000,
+      asOf: this.clock.now().toISOString(),
     });
+    const budget = input.tokenBudget ?? 4_000;
+    const budgetedHits = withinTokenBudget(hits, budget);
+    const versionContext = input.versionContext ?? [];
+    const warnings = [
+      ...(versionContext.length === 0
+        ? []
+        : [
+            'Entries incompatible with the requested version context are excluded; verify an authoritative current source when no compatible result remains.',
+          ]),
+      ...(budgetedHits.some((hit) => hit.stale)
+        ? ['One or more results are stale under the built-in volatility window; re-verify before relying on them.']
+        : []),
+    ];
     return {
-      hits: hits.map((hit) => ({
+      hits: budgetedHits.map((hit) => ({
         entry_id: hit.entryId,
         title: hit.title,
+        knowledge_type: hit.knowledgeType,
         snippet: hit.snippet,
         score: hit.score,
         status: hit.status,
         confidence: hit.confidence,
         volatility: hit.volatility,
         verified_at: hit.verifiedAt,
+        stale: hit.stale,
+        stale_reason: hit.staleReason,
+        version_compatible: hit.versionCompatible,
+        version_reason: hit.versionReason,
         why_retrieved: hit.whyRetrieved,
       })),
-      result_count: hits.length,
-      meaning_of_empty: hits.length === 0 ? 'No related repository result; not evidence of absence.' : null,
+      result_count: budgetedHits.length,
+      token_budget: budget,
+      warnings,
+      meaning_of_empty:
+        budgetedHits.length === 0
+          ? 'No related repository result; not evidence of absence.'
+          : null,
     };
   }
 
@@ -750,6 +789,36 @@ export class KnowledgeService {
 
 function digestOf(value: unknown): string {
   return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+}
+
+function withinTokenBudget(hits: readonly SearchHit[], budget: number): readonly SearchHit[] {
+  const selected: SearchHit[] = [];
+  let used = 0;
+  for (const hit of hits) {
+    const fixed = estimateTokens(hit.title) + 12;
+    const estimated = fixed + estimateTokens(hit.snippet);
+    if (used + estimated <= budget) {
+      selected.push(hit);
+      used += estimated;
+      continue;
+    }
+    const remaining = budget - used - fixed;
+    if (selected.length === 0 && remaining > 0) {
+      selected.push({
+        ...hit,
+        snippet: hit.snippet.slice(0, remaining * 4),
+        whyRetrieved: [...hit.whyRetrieved, 'budget:snippet-truncated'],
+      });
+    }
+    break;
+  }
+  return selected;
+}
+
+function estimateTokens(value: string): number {
+  const compact = value.trim();
+  if (compact.length === 0) return 0;
+  return Math.max(1, Math.ceil(compact.length / 4));
 }
 
 function mutationInputDigest(

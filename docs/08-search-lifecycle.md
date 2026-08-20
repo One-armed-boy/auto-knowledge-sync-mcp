@@ -64,6 +64,14 @@ final = normalized_bm25
 
 점수 숫자만 반환하지 않고 `why_retrieved`를 제공한다.
 
+현재 lexical baseline은 다음 정책을 실제 검색 port에 적용한다.
+
+- `knowledge_types`는 `entries.knowledge_type`에서 필터링한다.
+- `intent`는 heading cue를 deterministic하게 보정한다. `explain`은 Summary/Definition/How it works,
+  `decide`는 When to use/Trade-offs, `troubleshoot`는 Failure/Diagnosis, `verify`는 Verification/Version을 우선한다.
+- `confidence`와 `status` multiplier 및 stale penalty는 동일한 도메인 policy를 SQLite와 in-memory adapter가 공유한다.
+- `token_budget`은 service 경계에서 제목·snippet·응답 envelope 비용을 포함해 상위 결과를 제한한다.
+
 ## 5. 상태와 최신성
 
 기본 재검증 간격:
@@ -75,6 +83,10 @@ final = normalized_bm25
 | high | 30일 |
 
 버전 범위가 명시되어 있고 현재 query version이 범위 밖이면 날짜와 관계없이 stale/incompatible이다. 사용자는 로컬 설정으로 interval을 강화할 수 있지만 built-in security 의미를 약화하지 않는다.
+
+버전 context가 주어지면 incompatible entry는 기본 결과에서 제외하고 응답 `warnings`에 제외 사실을 남긴다.
+호환 결과는 `version_compatible`, stale 결과는 `stale`과 `stale_reason`으로 표시한다. `include_deprecated=true`일
+때만 deprecated/superseded 상태를 후보에 추가하며, 이때도 큰 점수 감점을 유지한다.
 
 랭킹 기본값:
 
@@ -134,6 +146,10 @@ top result마다 제한된 1-hop 관계를 확장한다.
 - 현재 질문과 맞지 않는 version은 명시한다.
 - 외부 재검증이 필요한 이유를 반환한다.
 - 결과 없음에는 abstention 메시지를 사용한다.
+
+`npm run eval:retrieval`은 version-controlled synthetic corpus를 사용해 Recall@5, MRR, forbidden
+(deprecated/version-incompatible) silent return, stale flag를 매번 재현한다. 사용자의 실제 query나
+원격 telemetry는 corpus에 들어가지 않는다. 기준 결과는 [`retrieval-baseline.v1.json`](../evaluation/results/retrieval-baseline.v1.json)이다.
 
 ## 10. 포착 이벤트
 

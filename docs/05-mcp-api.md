@@ -90,21 +90,25 @@
 {
   "entry_id": "...",
   "title": "...",
-  "section": "How it works",
+  "knowledge_type": "mechanism",
   "snippet": "...",
   "score": 0.82,
-  "score_components": {"lexical": 0.8, "vector": null, "relation": 0.2},
   "status": "verified",
   "confidence": "high",
   "volatility": "medium",
   "verified_at": "2026-08-20T10:00:00Z",
   "stale": false,
-  "requires_external_verification": false,
-  "version_scope": [],
-  "contradiction_ids": [],
-  "why_retrieved": ["title match", "depends-on edge"]
+  "stale_reason": null,
+  "version_compatible": null,
+  "version_reason": null,
+  "why_retrieved": ["lexical:fts5-bm25", "section:How it works"]
 }
 ```
+
+현재 구현은 SQLite FTS5 lexical baseline이다. `version_context`가 주어지면 호환되지 않는 문서는
+결과에서 제외하고 `warnings`에 그 사실을 남긴다. 오래된 결과는 `stale`/`stale_reason`으로 표시되며,
+`include_deprecated=true`일 때만 deprecated/superseded 후보를 추가한다. vector, relation lane과
+`score_components`/`contradiction_ids`는 해당 adapter가 승격될 때 확장한다.
 
 검색 결과가 비어도 `ok: true`다. 응답은 “저장소에 관련 결과가 없음”만 뜻하며 사실의 부재를 뜻하지 않는다.
 

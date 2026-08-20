@@ -25,6 +25,12 @@
       "warm_query_p50_ms": 0.13,
       "warm_query_p95_ms": 0.22,
       "single_changed_document_ms": 27.27
+    },
+    {
+      "full_rebuild_ms": 828.03,
+      "warm_query_p50_ms": 0.14,
+      "warm_query_p95_ms": 0.74,
+      "single_changed_document_ms": 27.53
     }
   ],
   "scope": "SQLite adapter only; GitHub tree/blob/network and repository validation excluded",

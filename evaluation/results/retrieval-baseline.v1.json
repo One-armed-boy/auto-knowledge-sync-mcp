@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "retrieval.sqlite-fts5.v1",
+  "corpus_sha256": "2930867a0a477d54e0c5edfc5e6318def74d7c9c8dfbd62906fcc4697c448533",
+  "runtime": "v24.14.0-linux-arm64",
+  "cases": 8,
+  "metrics": {
+    "recall_at_5": 1,
+    "mrr": 1,
+    "deprecated_or_forbidden_silent_return": 0,
+    "stale_flag_failures": 0
+  },
+  "gate": {
+    "recall_at_5_at_least_0_85": true,
+    "mrr_at_least_0_70": true,
+    "forbidden_silent_return_zero": true,
+    "stale_flags_complete": true
+  },
+  "scope": "Synthetic SQLite FTS5 retrieval corpus only; excludes GitHub network latency and private user queries."
+}
