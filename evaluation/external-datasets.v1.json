@@ -16,12 +16,32 @@
       "upstream_revision": "7b844d16738527a04264f50214cb426a4cea0897",
       "license": "Apache-2.0",
       "origin": "synthetic",
-      "languages": ["en", "fr", "de", "nl", "es", "it"],
+      "languages": ["en", "fr", "de", "nl", "es", "it", "sv"],
       "annotation": "character-spans",
       "decision": "admit",
-      "decision_reason": "Apache-2.0 synthetic multilingual records expose explicit PII spans; a bounded shard still requires an independently recorded SHA-256 before execution.",
+      "decision_reason": "Apache-2.0 synthetic multilingual records expose explicit PII spans; the admitted execution path is limited to the checksum-pinned balanced snapshot declared below.",
       "payload_checked_in": false,
-      "evaluation_snapshot": null
+      "source_artifact": {
+        "upstream_repository_path": "data/combined_test-00000-of-00001.parquet",
+        "relative_artifact_path": "gretel/combined_test-00000-of-00001.parquet",
+        "format": "parquet",
+        "sha256": "3cd956d9955170af36ddf48a81b35d87141c306ee208f842ce62c9c3a150c0eb",
+        "size_bytes": 4998055
+      },
+      "evaluation_snapshot": {
+        "relative_artifact_path": "gretel/span-eval-350.v1.jsonl",
+        "sha256": "7ec92c6195e99944efcb9504ec2d20884c9edee3320e381a81a7441c04acfe26",
+        "size_bytes": 568116,
+        "record_count": 350,
+        "format": "jsonl",
+        "offset_unit": "unicode-code-point",
+        "selection": {
+          "strategy": "lowest-content-sha256-per-language",
+          "records_per_language": 50,
+          "languages": ["de", "en", "es", "fr", "it", "nl", "sv"],
+          "exclude_empty_spans": true
+        }
+      }
     },
     {
       "id": "dataiku-kiji-pii-training-data",

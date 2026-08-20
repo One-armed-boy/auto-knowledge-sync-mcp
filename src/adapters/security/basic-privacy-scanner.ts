@@ -12,6 +12,12 @@ interface Detector {
   readonly pattern: RegExp;
 }
 
+export interface BuiltInSensitiveSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly category: string;
+}
+
 export interface CustomDenyPattern {
   readonly id: string;
   readonly pattern: RegExp;
@@ -187,13 +193,57 @@ function isChallengeReview(artifact: ScannableArtifact): artifact is ChallengeRe
   return 'review_type' in artifact.frontmatter;
 }
 
-function containsHighEntropyToken(text: string, knownIds: ReadonlySet<string>): boolean {
-  const candidates = text.match(/[A-Za-z0-9+/_=-]{24,160}/gu) ?? [];
-  return candidates.some((candidate) => {
-    if (knownIds.has(candidate) || /^[0-9a-f-]{36}$/u.test(candidate)) return false;
-    if (!/[A-Za-z]/u.test(candidate) || !/\d/u.test(candidate)) return false;
-    return shannonEntropy(candidate) >= 4.2;
+export function detectBuiltInSensitiveSpans(text: string): readonly BuiltInSensitiveSpan[] {
+  const spans: BuiltInSensitiveSpan[] = [];
+  for (const detector of BLOCKED_PATTERNS) {
+    const flags = detector.pattern.flags.includes('g')
+      ? detector.pattern.flags
+      : `${detector.pattern.flags}g`;
+    const pattern = new RegExp(detector.pattern.source, flags);
+    for (const match of text.matchAll(pattern)) {
+      if (match[0].length === 0) continue;
+      const leadingWhitespace = /^\s*/u.exec(match[0])?.[0].length ?? 0;
+      const trailingWhitespace = /\s*$/u.exec(match[0])?.[0].length ?? 0;
+      spans.push({
+        start: match.index + leadingWhitespace,
+        end: match.index + match[0].length - trailingWhitespace,
+        category: detector.category,
+      });
+    }
+  }
+  for (const candidate of highEntropyTokenMatches(text, new Set())) {
+    spans.push({ start: candidate.start, end: candidate.end, category: 'high-entropy-token' });
+  }
+  const seen = new Set<string>();
+  return spans.filter((span) => {
+    const key = `${String(span.start)}:${String(span.end)}:${span.category}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
+}
+
+function containsHighEntropyToken(text: string, knownIds: ReadonlySet<string>): boolean {
+  return highEntropyTokenMatches(text, knownIds).length > 0;
+}
+
+function highEntropyTokenMatches(
+  text: string,
+  knownIds: ReadonlySet<string>,
+): readonly { readonly start: number; readonly end: number }[] {
+  const candidates = text.match(/[A-Za-z0-9+/_=-]{24,160}/gu) ?? [];
+  const matches: { start: number; end: number }[] = [];
+  let searchStart = 0;
+  for (const candidate of candidates) {
+    const start = text.indexOf(candidate, searchStart);
+    searchStart = start + candidate.length;
+    if (knownIds.has(candidate) || /^[0-9a-f-]{36}$/u.test(candidate)) continue;
+    if (!/[A-Za-z]/u.test(candidate) || !/\d/u.test(candidate)) continue;
+    if (shannonEntropy(candidate) >= 4.2) {
+      matches.push({ start, end: start + candidate.length });
+    }
+  }
+  return matches;
 }
 
 function shannonEntropy(value: string): number {

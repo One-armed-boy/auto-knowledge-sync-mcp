@@ -20,6 +20,8 @@
     "eval:detector-spike": "npm run build --silent && node dist/evaluation/run-secret-detector-spike.js",
     "eval:ast-spike": "npm run build --silent && node dist/evaluation/run-ast-detector-spike.js",
     "eval:ast-multilang": "npm run build --silent && node dist/evaluation/run-multilanguage-ast-evaluation.js",
+    "eval:span:prepare": "npm run build --silent && node dist/evaluation/prepare-gretel-span-snapshot.js",
+    "eval:span:external": "npm run build --silent && node dist/evaluation/run-external-span-evaluation.js",
     "lint": "eslint .",
     "pretest": "npm run build",
     "start": "node dist/cli.js serve --stdio",
@@ -37,6 +39,7 @@
     "@modelcontextprotocol/client": "2.0.0",
     "@types/node": "26.2.0",
     "eslint": "10.8.1",
+    "hyparquet": "1.29.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.67.0",
     "vitest": "4.1.11"

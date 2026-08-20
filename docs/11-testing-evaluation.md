@@ -115,6 +115,7 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 - `evaluation/results/privacy-baseline.v2.json`: 두 corpus 원문 길이와 바이트에 결합된 검토 결과
 - `evaluation/external-datasets.v1.json`: payload 없이 license·revision·snapshot 실행 자격을 고정하는 외부 dataset manifest
 - `evaluation/results/ast-multilanguage.arm64.2026-08-20.json`: 네 코드 언어의 AST 50/50 확대 결과
+- `evaluation/results/external-span-baseline.gretel.2026-08-20.json`: 7개 언어 350행 외부 span exploratory baseline
 - `src/evaluation/privacy-evaluation.ts`: 제품 `PrivacyScanner` port를 그대로 호출하는 evaluator
 
 `npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
@@ -139,6 +140,13 @@ clone 50건과 independent control 50건을 만든다. AST와 token baseline 모
 control false block 0/200이어서 품질 gate 자체는 통과했지만 AST의 추가 이득은 관찰되지 않았다.
 따라서 AST runtime은 기본 dependency가 아니다. 외부 span dataset도 manifest의 `decision: admit`만으로
 실행하지 않고 bounded artifact path, SHA-256, record count가 모두 있어야 evaluator 입력이 된다.
+
+Gretel snapshot은 고정 Parquet에서 span이 있는 행만 대상으로 언어별 stable content hash 최저
+50행씩 선택한다. payload는 저장소에 없고 source SHA-256, canonical JSONL SHA-256, 선택 규칙과
+집계 결과만 version control한다. 1,756 gold span 중 built-in policy와 직접 매핑되는 span은
+136개(7.74%)였고 mapped overlap recall은 113/136(83.09%), 전체 overlap recall은
+113/1,756(6.44%)였다. 이는 출시 hard gate가 아니라 semantic PII 후보 비교를 위한 baseline이다.
+upstream label 누락 가능성 때문에 unmatched detector span은 false positive로 자동 분류하지 않는다.
 
 ### 5.2 전체 sink leakage canary
 

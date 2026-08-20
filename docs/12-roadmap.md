@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security 수직 슬라이스, 정량 gate, detector 후보 spike, sink canary, v2 확장 corpus와 AST 50/50 승격 평가 완료; checksum-pinned 외부 span snapshot 실행 전 (2026-08-20)
+상태: admission/security 수직 슬라이스, 정량 gate, detector 후보 spike, sink canary, v2 확장 corpus, AST 50/50과 checksum-pinned 외부 span baseline 완료; local NER 후보 비교 전 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -162,6 +162,7 @@ Exit gate:
 - [x] JS/TS Tree-sitter AST clone detection의 크기·startup·parse·초기 corpus 비교
 - [x] Python·Go·Java·Rust 언어별 AST clone 50/control 50 확대 비교와 비승격 결정
 - [x] 외부 span dataset의 license·immutable revision·snapshot checksum 요구사항 admission manifest
+- [x] Gretel 7개 언어 350행 checksum-pinned snapshot importer와 built-in span baseline
 
 Spike 결과 외부 detector는 기본값으로 승격하지 않았다. Tree-sitter는 4개 언어 50/50 gate를
 통과했지만 token baseline과 결과가 같아 확대 평가 후에도 experimental로 유지한다. 초기 결정과
@@ -169,7 +170,7 @@ Spike 결과 외부 detector는 기본값으로 승격하지 않았다. Tree-sit
 [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md)에 기록한다. 특정 scanner 하나를 보안
 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner의 versioned 합성 suite 102건은 known secret 14/14, sensitive identifier 26/26, clone mutation 17/17, benign false block 0/45를 통과한다. 확장 lane은 contextual multilingual identifier 12/12, 네 코드 언어 token clone 12/12, expanded benign false block 0/21이다. 현재 구현된 필수 sink 9개는 canary 유출 0건이며 아직 writer가 없는 artifact cache/temp 2개는 pass가 아닌 명시적 N/A다. AST 확대 suite 400건은 언어별 clone 50/50과 control false block 0/50을 통과했지만 token baseline 대비 이득이 없어 비승격했다. 외부 span dataset은 license/revision manifest까지 완료했고 checksum-pinned bounded snapshot 실행은 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md), [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md), [ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md), [ADR-0013](adr/0013-contextual-multilingual-corpus-v2.md), [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner의 versioned 합성 suite 102건은 known secret 14/14, sensitive identifier 26/26, clone mutation 17/17, benign false block 0/45를 통과한다. 확장 lane은 contextual multilingual identifier 12/12, 네 코드 언어 token clone 12/12, expanded benign false block 0/21이다. 현재 구현된 필수 sink 9개는 canary 유출 0건이며 아직 writer가 없는 artifact cache/temp 2개는 pass가 아닌 명시적 N/A다. AST 확대 suite 400건은 언어별 clone 50/50과 control false block 0/50을 통과했지만 token baseline 대비 이득이 없어 비승격했다. 외부 Gretel span baseline은 7개 언어 350행·1,756 gold span에서 전체 overlap recall 6.44%, 현재 policy-mapped 범위 83.09%를 관찰해 일반 semantic PII coverage 부재를 정량화했다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md), [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md), [ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md), [ADR-0013](adr/0013-contextual-multilingual-corpus-v2.md), [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md), [ADR-0015](adr/0015-admit-checksum-pinned-external-span-snapshot.md)에 기록한다.
 
 Exit gate:
 

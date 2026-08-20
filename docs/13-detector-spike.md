@@ -123,15 +123,17 @@ npm run eval:ast-multilang
 
 ## 6. v2 확장 이후 남은 승격 gate
 
-- semantic PII: license·revision·snapshot checksum이 고정된 synthetic/public span gold set의 실제 bounded evaluation
+- semantic PII: 동일한 checksum-pinned snapshot에서 local multilingual NER 후보와 built-in baseline의 incremental recall·비용 비교
 - AST: token detector가 놓칠 수 있는 reorder, extraction/inlining, loop/recursion 변환의 독립 corpus
 - 비용: cold start, warm scan, RSS, image bytes를 동일 release 환경에서 재측정
 - 안전: 모델과 grammar는 checksum·license가 고정된 별도 image variant만 허용
 - 품질: 기존 hard gate recall을 낮추지 않고 false block 목표를 유지해야 함
 
 외부 dataset 후보는 [`external-datasets.v1.json`](../evaluation/external-datasets.v1.json)에
-license와 immutable upstream revision을 기록한다. Gretel과 Kiji는 Apache-2.0 합성 span 후보로
-admit했지만 snapshot SHA-256이 없으므로 아직 실행 불가다. Meddies는 CC BY-NC, AI4Privacy 400K는
+license와 immutable upstream revision을 기록한다. Gretel은 source와 7개 언어 350행 snapshot의
+SHA-256을 고정해 exploratory 실행 자격을 얻었고, Kiji는 Apache-2.0 후보지만 snapshot이 없어
+아직 실행 불가다. Meddies는 CC BY-NC, AI4Privacy 400K는
 custom redistribution/commercial restriction 때문에 기본 사내 경로에서 reject했다. KLUE NER는
 CC BY-SA와 일반 NER 범위 때문에 conditional external-only다. 이 manifest는 dataset payload를
-포함하지 않으며, 후보 검토와 실행 자격을 분리한다.
+포함하지 않으며, 후보 검토와 실행 자격을 분리한다. Gretel baseline과 해석은
+[ADR-0015](adr/0015-admit-checksum-pinned-external-span-snapshot.md)에 기록한다.

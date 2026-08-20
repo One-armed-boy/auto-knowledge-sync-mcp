@@ -58,7 +58,7 @@
 - M3 detector 후보 secret·PII/NER·AST spike: 완료, 기본값 승격 없음
 - M3 전체 현재 sink leakage canary gate: 완료, artifact cache/temp는 구현 전 N/A
 - M3 contextual multilingual identifier·multi-language clone corpus v2: 완료
-- 다음 단계: admitted 외부 span dataset의 checksum-pinned bounded snapshot evaluator
+- 다음 단계: 동일 외부 span snapshot에서 local multilingual NER 후보의 incremental recall·비용 비교
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

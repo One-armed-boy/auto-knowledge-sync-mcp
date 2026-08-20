@@ -13,6 +13,17 @@ const candidateSchema = z
     decision: z.enum(['admit', 'conditional', 'reject']),
     decision_reason: z.string().min(20).max(1_000),
     payload_checked_in: z.literal(false),
+    source_artifact: z
+      .object({
+        upstream_repository_path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/u),
+        relative_artifact_path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/u),
+        format: z.literal('parquet'),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+        size_bytes: z.number().int().positive().max(100 * 1024 * 1024),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     evaluation_snapshot: z
       .object({
         relative_artifact_path: z
@@ -21,7 +32,18 @@ const candidateSchema = z
           .max(500)
           .regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/u),
         sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+        size_bytes: z.number().int().positive().max(10 * 1024 * 1024),
         record_count: z.number().int().positive().max(10_000_000),
+        format: z.literal('jsonl'),
+        offset_unit: z.literal('unicode-code-point'),
+        selection: z
+          .object({
+            strategy: z.literal('lowest-content-sha256-per-language'),
+            records_per_language: z.number().int().positive().max(10_000),
+            languages: z.array(z.string().regex(/^[a-z]{2,12}$/u)).min(1).max(100),
+            exclude_empty_spans: z.literal(true),
+          })
+          .strict(),
       })
       .strict()
       .nullable(),
@@ -33,6 +55,13 @@ const candidateSchema = z
         code: 'custom',
         message: 'Only admitted datasets may declare an executable evaluation snapshot.',
         path: ['evaluation_snapshot'],
+      });
+    }
+    if (candidate.evaluation_snapshot !== null && candidate.source_artifact === null) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Executable snapshots require a checksum-pinned source artifact.',
+        path: ['source_artifact'],
       });
     }
   });

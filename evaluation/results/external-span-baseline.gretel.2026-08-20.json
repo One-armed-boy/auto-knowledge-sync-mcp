@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "dataset": {
+    "id": "gretel-synthetic-pii-finance-multilingual",
+    "upstream_revision": "7b844d16738527a04264f50214cb426a4cea0897",
+    "source_sha256": "3cd956d9955170af36ddf48a81b35d87141c306ee208f842ce62c9c3a150c0eb",
+    "snapshot_sha256": "7ec92c6195e99944efcb9504ec2d20884c9edee3320e381a81a7441c04acfe26",
+    "license": "Apache-2.0",
+    "synthetic": true
+  },
+  "detector": "built-in-sensitive-span-baseline",
+  "records": 350,
+  "gold_spans": 1756,
+  "policy_mapped_gold_spans": 136,
+  "policy_label_coverage": { "numerator": 136, "denominator": 1756, "value": 0.0774487471526196 },
+  "exact_span_recall": { "numerator": 94, "denominator": 1756, "value": 0.05353075170842825 },
+  "overlap_span_recall": { "numerator": 113, "denominator": 1756, "value": 0.06435079726651481 },
+  "mapped_exact_span_recall": { "numerator": 94, "denominator": 136, "value": 0.6911764705882353 },
+  "mapped_overlap_span_recall": { "numerator": 113, "denominator": 136, "value": 0.8308823529411765 },
+  "documents_with_any_detection": { "numerator": 157, "denominator": 350, "value": 0.44857142857142857 },
+  "unmatched_detector_spans": 372,
+  "by_language": {
+    "de": { "records": 50, "gold_spans": 243, "policy_mapped_gold_spans": 25, "mapped_overlap_span_recall": { "numerator": 22, "denominator": 25, "value": 0.88 } },
+    "en": { "records": 50, "gold_spans": 244, "policy_mapped_gold_spans": 16, "mapped_overlap_span_recall": { "numerator": 11, "denominator": 16, "value": 0.6875 } },
+    "es": { "records": 50, "gold_spans": 267, "policy_mapped_gold_spans": 32, "mapped_overlap_span_recall": { "numerator": 21, "denominator": 32, "value": 0.65625 } },
+    "fr": { "records": 50, "gold_spans": 227, "policy_mapped_gold_spans": 18, "mapped_overlap_span_recall": { "numerator": 17, "denominator": 18, "value": 0.9444444444444444 } },
+    "it": { "records": 50, "gold_spans": 253, "policy_mapped_gold_spans": 10, "mapped_overlap_span_recall": { "numerator": 8, "denominator": 10, "value": 0.8 } },
+    "nl": { "records": 50, "gold_spans": 272, "policy_mapped_gold_spans": 17, "mapped_overlap_span_recall": { "numerator": 16, "denominator": 17, "value": 0.9411764705882353 } },
+    "sv": { "records": 50, "gold_spans": 250, "policy_mapped_gold_spans": 18, "mapped_overlap_span_recall": { "numerator": 18, "denominator": 18, "value": 1 } }
+  },
+  "by_label": {
+    "account_pin": { "policy_mapped": false, "gold_spans": 7, "exact_matches": 0, "overlap_matches": 0 },
+    "api_key": { "policy_mapped": true, "gold_spans": 8, "exact_matches": 7, "overlap_matches": 7 },
+    "bank_routing_number": { "policy_mapped": false, "gold_spans": 5, "exact_matches": 0, "overlap_matches": 0 },
+    "bban": { "policy_mapped": false, "gold_spans": 11, "exact_matches": 0, "overlap_matches": 0 },
+    "company": { "policy_mapped": false, "gold_spans": 393, "exact_matches": 0, "overlap_matches": 0 },
+    "credit_card_number": { "policy_mapped": false, "gold_spans": 7, "exact_matches": 0, "overlap_matches": 0 },
+    "credit_card_security_code": { "policy_mapped": false, "gold_spans": 7, "exact_matches": 0, "overlap_matches": 0 },
+    "customer_id": { "policy_mapped": false, "gold_spans": 16, "exact_matches": 0, "overlap_matches": 0 },
+    "date": { "policy_mapped": false, "gold_spans": 129, "exact_matches": 0, "overlap_matches": 0 },
+    "date_of_birth": { "policy_mapped": false, "gold_spans": 19, "exact_matches": 0, "overlap_matches": 0 },
+    "date_time": { "policy_mapped": false, "gold_spans": 3, "exact_matches": 0, "overlap_matches": 0 },
+    "driver_license_number": { "policy_mapped": false, "gold_spans": 16, "exact_matches": 0, "overlap_matches": 0 },
+    "email": { "policy_mapped": true, "gold_spans": 53, "exact_matches": 32, "overlap_matches": 48 },
+    "employee_id": { "policy_mapped": false, "gold_spans": 13, "exact_matches": 0, "overlap_matches": 0 },
+    "first_name": { "policy_mapped": false, "gold_spans": 28, "exact_matches": 0, "overlap_matches": 0 },
+    "iban": { "policy_mapped": false, "gold_spans": 11, "exact_matches": 0, "overlap_matches": 0 },
+    "ipv4": { "policy_mapped": true, "gold_spans": 9, "exact_matches": 9, "overlap_matches": 9 },
+    "ipv6": { "policy_mapped": false, "gold_spans": 10, "exact_matches": 0, "overlap_matches": 0 },
+    "last_name": { "policy_mapped": false, "gold_spans": 13, "exact_matches": 0, "overlap_matches": 0 },
+    "local_latlng": { "policy_mapped": false, "gold_spans": 3, "exact_matches": 0, "overlap_matches": 0 },
+    "name": { "policy_mapped": false, "gold_spans": 537, "exact_matches": 0, "overlap_matches": 0 },
+    "passport_number": { "policy_mapped": false, "gold_spans": 7, "exact_matches": 0, "overlap_matches": 0 },
+    "password": { "policy_mapped": true, "gold_spans": 6, "exact_matches": 0, "overlap_matches": 0 },
+    "phone_number": { "policy_mapped": true, "gold_spans": 60, "exact_matches": 46, "overlap_matches": 49 },
+    "ssn": { "policy_mapped": false, "gold_spans": 7, "exact_matches": 0, "overlap_matches": 0 },
+    "street_address": { "policy_mapped": false, "gold_spans": 317, "exact_matches": 0, "overlap_matches": 0 },
+    "swift_bic_code": { "policy_mapped": false, "gold_spans": 23, "exact_matches": 0, "overlap_matches": 0 },
+    "time": { "policy_mapped": false, "gold_spans": 37, "exact_matches": 0, "overlap_matches": 0 },
+    "user_name": { "policy_mapped": false, "gold_spans": 1, "exact_matches": 0, "overlap_matches": 0 }
+  },
+  "interpretation": {
+    "security_gate": false,
+    "unmatched_detector_spans_are_false_positives": false,
+    "reason": "This synthetic corpus is an exploratory span baseline and its upstream card acknowledges possible missing or incorrect labels."
+  },
+  "decision": {
+    "change_current_hard_gate": false,
+    "promote_current_baseline_as_semantic_pii": false,
+    "next_comparison": "Evaluate a checksum-pinned local multilingual NER candidate on the identical snapshot and require incremental recall with an explicit unmatched-span review."
+  }
+}
