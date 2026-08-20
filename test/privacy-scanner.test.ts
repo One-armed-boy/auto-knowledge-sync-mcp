@@ -171,6 +171,63 @@ async function updateDocument(store: Store, id: string, expected: number) {
     );
   });
 
+  it('detects a clone after identifiers, literals, and independent statement order change', async () => {
+    const scanner = new BasicPrivacyScanner();
+    const candidate = {
+      ...validEntry(),
+      markdownBody: `${COMPLETE_BODY}\n\`\`\`ts
+function prepare(sample: Engine) {
+  sample.attach('synthetic-log');
+  sample.enable();
+  sample.start();
+  sample.setLimit(7);
+  return sample;
+}
+\`\`\``,
+    };
+    const source = `function configure(privateTarget: Engine) {
+  privateTarget.enable();
+  privateTarget.setLimit(25);
+  privateTarget.attach('audit-channel');
+  privateTarget.start();
+  return privateTarget;
+}`;
+    await expect(
+      scanner.scan(candidate, {
+        containedSourceCode: true,
+        privateComparisonFragments: [source],
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ category: 'source-code-clone' })]),
+    );
+  });
+
+  it('fails closed when supplied source comparison material is too short', async () => {
+    const scanner = new BasicPrivacyScanner();
+    const candidate = {
+      ...validEntry(),
+      markdownBody: `${COMPLETE_BODY}\n\`\`\`ts
+function syntheticUpdate(current: number, expected: number): number {
+  if (current !== expected) throw new Error('conflict');
+  return current + 1;
+}
+\`\`\``,
+    };
+    await expect(
+      scanner.scan(candidate, {
+        containedSourceCode: true,
+        privateComparisonFragments: ['const x = 1;'],
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'source-comparison-required',
+          category: 'source-comparison-insufficient',
+        }),
+      ]),
+    );
+  });
+
   it('allows an independently structured example and ordinary technical text', async () => {
     const scanner = new BasicPrivacyScanner();
     const entry = {

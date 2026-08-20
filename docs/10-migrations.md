@@ -122,6 +122,8 @@ semantic/destructive migration이 필요한 release는 자동 실행하지 않�
   - 어떤 경우에도 write하지 않음
 - downgrade migration과 history rewrite는 없음
 
+Knowledge document schema v2는 독립 예제의 의미 내용을 기계적으로 창작하지 않기 위해 repository 전체를 자동 rewrite하지 않는다. v1 reader compatibility를 유지하므로 이미지 업그레이드는 중단 없이 동작하고, v1 문서는 읽기·검색할 수 있다. 해당 문서를 다음에 수정할 때만 host가 완결된 v2 독립 예제를 작성해야 하며, v1 mutation은 `knowledge-schema-upgrade-required`로 차단한다. 이는 정보 손실 없는 자동 변환이 불가능한 semantic migration 경계다.
+
 지원 범위 정책:
 
 - 모든 v1.x release는 v1 repository schema에서 최신 v1로 직접 upgrade test
@@ -157,4 +159,3 @@ config는 read-only mount이므로 다음 순서로 처리한다.
 - cache deletion after migration
 
 release는 migration matrix가 전부 통과하지 않으면 publish하지 않는다.
-

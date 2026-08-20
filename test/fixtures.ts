@@ -41,6 +41,43 @@ This synthetic result does not measure distributed latency, storage failures, or
 Initial self-contained synthetic reproduction written independently for this knowledge repository.
 `;
 
+export const RUNNABLE_INDEPENDENT_EXAMPLE = `## Independent example
+Origin: independently-authored-synthetic
+Example kind: runnable-code
+
+### Synthetic scenario
+An isolated revision cell contains a synthetic value and accepts updates only for its current numeric revision.
+
+### Example
+\`\`\`ts
+class RevisionCell {
+  constructor(public revision = 7, public value = 'initial') {}
+  update(expected: number, next: string): boolean {
+    if (expected !== this.revision) return false;
+    this.value = next;
+    this.revision += 1;
+    return true;
+  }
+}
+const cell = new RevisionCell();
+console.log(cell.update(7, 'blue'), cell.update(7, 'green'), cell.revision);
+\`\`\`
+
+### Expected result
+The program prints true, false, and eight because only the first update observes the current synthetic revision.
+
+### How to verify
+Run: save the independently written snippet as synthetic-revision.ts and execute it with a TypeScript runner.
+Pass condition: the output is true false 8 and the final stored value remains the first synthetic value.
+`;
+
+export function withRunnableIndependentExample(body = COMPLETE_BODY): string {
+  return body.replace(
+    /## Independent example\n[\s\S]*?(?=\n## Failure modes and misconceptions)/u,
+    RUNNABLE_INDEPENDENT_EXAMPLE.trimEnd(),
+  );
+}
+
 export function validEvidence(
   overrides: Partial<EvidenceCard['frontmatter']> = {},
 ): EvidenceCard {
@@ -174,7 +211,21 @@ Avoid it when a single serialized writer already owns every mutation.
 Retries add complexity; pessimistic locking is an alternative when conflicts are frequent.
 
 ## Independent example
-A document store updates revision 7 only if the stored revision remains 7.
+Origin: independently-authored-synthetic
+Example kind: conceptual
+
+### Synthetic scenario
+A synthetic document store begins at revision seven and two imaginary writers independently observe that revision.
+
+### Example
+Writer Alpha proposes value blue while Writer Beta proposes value green, and both supply expected revision seven.
+
+### Expected result
+One proposal advances the document to revision eight while the other receives a conflict and changes nothing.
+
+### How to verify
+Procedure: apply both proposals sequentially to an isolated compare-and-swap model initialized at revision seven.
+Pass condition: exactly one proposal succeeds, the final revision is eight, and the rejected proposal leaves no change.
 
 ## Failure modes and misconceptions
 Retrying without rebuilding from the new version can repeat the lost-update bug.
@@ -192,7 +243,7 @@ Initial independently written explanation.
 export function validEntry(overrides: Partial<KnowledgeEntry['frontmatter']> = {}): KnowledgeEntry {
   return {
     frontmatter: {
-      schema_version: 1,
+      schema_version: 2,
       id: ENTRY_ID,
       title: 'Optimistic concurrency for repository writes',
       aliases: ['conditional write'],

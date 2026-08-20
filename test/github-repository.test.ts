@@ -18,6 +18,7 @@ import { KnowledgeService } from '../src/application/knowledge-service.js';
 import type { Clock } from '../src/ports/clock.js';
 import { FakeGitHub } from './fake-github.js';
 import {
+  COMPLETE_BODY,
   ENTRY_ID,
   REVIEW_ID,
   validChallengeReview,
@@ -261,6 +262,41 @@ describe('GitHub SSOT repository', () => {
     await expect(service(repository(fake)).get(ENTRY_ID)).rejects.toMatchObject({
       code: 'GITHUB_RESPONSE_INVALID',
     });
+  });
+
+  it('reads a legacy schema v1 repository after image upgrade but blocks legacy writes', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const legacyEntry = {
+      ...validEntry({ schema_version: 1 }),
+      markdownBody: COMPLETE_BODY.replace(
+        /## Independent example\n[\s\S]*?(?=\n## Failure modes and misconceptions)/u,
+        '## Independent example\nA legacy standalone scenario demonstrates one accepted update and one explicit conflict.',
+      ),
+    };
+    await repo.commitUpsert(
+      (await repo.snapshot()).head,
+      legacyEntry,
+      {
+        operationId: 'legacy-entry',
+        idempotencyKey: 'legacy-entry',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+
+    const upgradedService = service(repository(fake));
+    await expect(
+      upgradedService.search({ query: 'optimistic concurrency' }),
+    ).resolves.toMatchObject({ result_count: 1 });
+    await expect(
+      upgradedService.capture({
+        entry: legacyEntry,
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'legacy-write-attempt',
+      }),
+    ).rejects.toMatchObject({ code: 'INCOMPLETE_ENTRY' });
   });
 
   it('reports read-only permission and never attempts to bypass branch policy', async () => {

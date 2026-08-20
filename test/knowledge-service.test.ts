@@ -16,6 +16,7 @@ import {
   validChallengeReview,
   validEntry,
   validEvidence,
+  withRunnableIndependentExample,
 } from './fixtures.js';
 
 class FixedClock implements Clock {
@@ -176,7 +177,7 @@ describe('KnowledgeService', () => {
 
   it('requires ephemeral comparison material when private context and output both contain code', async () => {
     const service = await application();
-    const entry = { ...validEntry(), markdownBody: `${COMPLETE_BODY}\n\`\`\`ts\nconst revision = 7;\n\`\`\`` };
+    const entry = { ...validEntry(), markdownBody: withRunnableIndependentExample() };
 
     await expect(
       service.capture({
@@ -186,6 +187,32 @@ describe('KnowledgeService', () => {
         idempotencyKey: 'capture-code-1',
       }),
     ).rejects.toMatchObject({ code: 'SOURCE_COMPARISON_REQUIRED' });
+  });
+
+  it('hard-blocks a renamed synthetic example that retains private code structure', async () => {
+    const service = await application('never');
+    const privateFragment = `class PrivateRecord {
+  constructor(public version = 4, public payload = 'private') {}
+  persist(required: number, replacement: string): boolean {
+    if (required !== this.version) return false;
+    this.payload = replacement;
+    this.version += 1;
+    return true;
+  }
+}
+const record = new PrivateRecord();
+console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.version);`;
+    await expect(
+      service.capture({
+        entry: { ...validEntry(), markdownBody: withRunnableIndependentExample() },
+        evidenceCards: [validEvidence()],
+        sourceContext: {
+          containedSourceCode: true,
+          privateComparisonFragments: [privateFragment],
+        },
+        idempotencyKey: 'capture-structural-clone',
+      }),
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
   });
 
   it('hard-blocks incomplete entries before approval', async () => {

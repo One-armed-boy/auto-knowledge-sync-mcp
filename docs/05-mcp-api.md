@@ -168,6 +168,8 @@
 
 `evidence`는 URL 나열이 아니라 완결된 canonical evidence card 배열이다. 기존 카드 ID는 배열에 다시 보내지 않아도 되지만 현재 HEAD에 실제로 존재해야 한다. 새 카드와 수정 카드는 지식 문서가 참조해야 하며, 두 파일은 하나의 Git commit에 원자적으로 반영된다. 승인 proposal digest와 idempotency fingerprint에는 카드 전체 내용이 포함된다.
 
+새 `entry`와 수정본은 knowledge document `schema_version: 2`를 사용한다. 원격의 v1 문서는 읽기·검색할 수 있지만 mutation 입력으로 제출하면 완결된 v2 독립 예제로 갱신할 때까지 거부된다.
+
 `source_context`:
 
 - `contained_source_code`는 필수이며 호스트가 현재 작업 맥락을 기준으로 설정한다.

@@ -11,5 +11,6 @@
 | [0007](0007-call-driven-maintenance.md) | 상시 서버 없는 호출 기반 유지보수 | Accepted |
 | [0008](0008-versioned-automatic-migrations.md) | 순차·원자적 자동 migration | Accepted |
 | [0009](0009-layered-local-admission-baseline.md) | 결정적 로컬 admission baseline과 HEAD별 재검사 | Accepted |
+| [0010](0010-independent-example-schema-v2.md) | 독립 예제 schema v2와 v1 read-only 호환 | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

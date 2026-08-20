@@ -22,7 +22,7 @@ const statusSchema = z.enum([
 
 const frontmatterSchema = z
   .object({
-    schema_version: z.literal(1),
+    schema_version: z.union([z.literal(1), z.literal(2)]),
     id: uuidV7,
     title: z.string().min(8).max(160),
     aliases: z.array(z.string().min(2).max(120)).max(20),

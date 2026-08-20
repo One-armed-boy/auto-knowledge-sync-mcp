@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { AdmissionValidator } from '../src/domain/admission-validator.js';
 import { AppError } from '../src/domain/errors.js';
 import type { KnowledgeEntry, RepositorySnapshot } from '../src/domain/types.js';
-import { COMPLETE_BODY, ENTRY_ID, validEntry } from './fixtures.js';
+import {
+  COMPLETE_BODY,
+  ENTRY_ID,
+  validEntry,
+  withRunnableIndependentExample,
+} from './fixtures.js';
 
 const OTHER_ID = '018f1e50-7a2b-7c3d-8e4f-2123456789ab';
 
@@ -32,6 +37,35 @@ describe('AdmissionValidator', () => {
         operation: 'capture',
       }),
     ).not.toThrow();
+  });
+
+  it('reads legacy schema v1 entries but requires v2 before any mutation', () => {
+    const legacy: KnowledgeEntry = {
+      ...validEntry({ schema_version: 1 }),
+      markdownBody: COMPLETE_BODY.replace(
+        /## Independent example\n[\s\S]*?(?=\n## Failure modes and misconceptions)/u,
+        '## Independent example\nA legacy standalone scenario demonstrates one accepted update and one explicit conflict.',
+      ),
+    };
+    expect(() =>
+      validator.validate(legacy, {
+        snapshot: snapshot([legacy]),
+        existing: legacy,
+        operation: 'repository',
+      }),
+    ).not.toThrow();
+    expect(
+      admissionFindings(() =>
+        validator.validate(legacy, {
+          snapshot: snapshot(),
+          existing: undefined,
+          operation: 'capture',
+        }),
+      ),
+    ).toContainEqual({
+      category: 'knowledge-schema-upgrade-required',
+      path: 'schema_version',
+    });
   });
 
   it('rejects title, section, summary, and evidence mapping defects together', () => {
@@ -91,6 +125,81 @@ describe('AdmissionValidator', () => {
       }),
     );
     expect(brokenFindings).toContainEqual({ category: 'broken-relation', path: OTHER_ID });
+  });
+
+  it('requires a complete synthetic and verifiable independent example', () => {
+    const entry = {
+      ...validEntry(),
+      markdownBody: COMPLETE_BODY
+        .replace('Origin: independently-authored-synthetic', 'Origin: unspecified')
+        .replace('Procedure:', 'Method:'),
+    };
+    const findings = admissionFindings(() =>
+      validator.validate(entry, {
+        snapshot: snapshot(),
+        existing: undefined,
+        operation: 'capture',
+      }),
+    );
+    expect(findings.map((finding) => finding.category)).toEqual(
+      expect.arrayContaining([
+        'independent-example-origin-required',
+        'conceptual-verification-required',
+      ]),
+    );
+  });
+
+  it('accepts a runnable independently authored synthetic example', () => {
+    const runnable = withRunnableIndependentExample().replace(
+      'const cell = new RevisionCell();',
+      "const cell = new RevisionCell();\nconst metrics = new Map<string, number>();\nconst snapshot = { ...cell, metrics };",
+    );
+    expect(() =>
+      validator.validate(
+        { ...validEntry(), markdownBody: runnable },
+        {
+          snapshot: snapshot(),
+          existing: undefined,
+          operation: 'capture',
+        },
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects code outside the example and non-executable runnable placeholders', () => {
+    const outside = {
+      ...validEntry(),
+      markdownBody: `${COMPLETE_BODY}\n\`\`\`ts\nconst privateShape = true;\n\`\`\``,
+    };
+    expect(
+      admissionFindings(() =>
+        validator.validate(outside, {
+          snapshot: snapshot(),
+          existing: undefined,
+          operation: 'capture',
+        }),
+      ),
+    ).toContainEqual({ category: 'code-outside-independent-example', path: 'markdown_body' });
+
+    const placeholder = {
+      ...validEntry(),
+      markdownBody: withRunnableIndependentExample().replace(
+        'this.revision += 1;',
+        'this.revision = TODO;',
+      ),
+    };
+    expect(
+      admissionFindings(() =>
+        validator.validate(placeholder, {
+          snapshot: snapshot(),
+          existing: undefined,
+          operation: 'capture',
+        }),
+      ),
+    ).toContainEqual({
+      category: 'runnable-example-placeholder',
+      path: 'Independent example/Example',
+    });
   });
 
   it('enforces timestamp, status transition, and challenge boundaries', () => {

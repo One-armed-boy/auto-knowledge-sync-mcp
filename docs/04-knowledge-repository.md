@@ -65,7 +65,7 @@ private GitHub repository의 구성된 기본 브랜치 HEAD가 유일한 지식
 
 ```yaml
 ---
-schema_version: 1
+schema_version: 2
 id: "0198cafe-7b21-7a10-8f42-4a1d0ad22d91"
 title: "Optimistic concurrency with immutable base revisions"
 aliases:
@@ -132,11 +132,31 @@ superseded_by: []
 
 - `Summary`는 3~6문장으로 독립적인 핵심 설명을 제공한다.
 - `How it works`는 입력·상태·전이·출력을 설명한다.
-- 예제는 실행 가능하거나 실행 불가능한 이유를 명시한다.
+- schema v2의 `Independent example`은 아래의 결정적 계약을 따른다. 실행 가능하거나 실행 불가능한 이유와 검증 절차를 반드시 명시한다.
 - 예제의 조직명, 경로, 도메인, 식별자는 합성 값만 사용한다.
 - `Verification and evidence`는 근거 ID와 각 근거가 지지하는 주장을 연결한다.
 - 단순히 “공식 문서 참고”라고 쓰지 않는다.
 - 섹션을 채울 내용이 없다면 생략하지 말고 적용되지 않는 이유를 설명한다.
+
+`Independent example` 형식:
+
+```markdown
+## Independent example
+Origin: independently-authored-synthetic
+Example kind: runnable-code | illustrative-code | conceptual
+
+### Synthetic scenario
+### Example
+### Expected result
+### How to verify
+```
+
+- 코드 블록은 이 섹션 안에서만 허용하고 언어 식별자를 요구한다.
+- `runnable-code`는 placeholder 없는 완결 코드, `Run:`, `Pass condition:`을 요구한다.
+- `illustrative-code`는 `Non-runnable reason:`, `Pass condition:`을 요구한다.
+- `conceptual`은 코드 없이 `Procedure:`, `Pass condition:`을 요구한다.
+- 코드 맥락에서 private comparison material이 없거나 비교 가능한 토큰이 부족하면 저장하지 않는다.
+- schema v1 문서는 이미지 업그레이드 후 계속 읽을 수 있지만 읽기 전용이다. 다음 수정 시 호스트가 내용을 검토해 schema v2 계약으로 올려야 한다.
 
 ### 청크 경계
 
@@ -277,7 +297,7 @@ hard gate 실패는 커밋 불가다. 중복·충돌은 자동 거부가 아니�
 
 ```markdown
 ---
-schema_version: 1
+schema_version: 2
 id: "<uuid-v7>"
 title: "<specific technical title>"
 aliases: []
@@ -317,6 +337,20 @@ superseded_by: []
 ## Trade-offs and alternatives
 
 ## Independent example
+
+Origin: independently-authored-synthetic
+Example kind: conceptual
+
+### Synthetic scenario
+
+### Example
+
+### Expected result
+
+### How to verify
+
+Procedure: <independent verification steps>
+Pass condition: <observable success condition>
 
 ## Failure modes and misconceptions
 

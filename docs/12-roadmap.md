@@ -146,7 +146,7 @@ Exit gate:
 - [x] secret, entropy, URL/path/identifier deterministic detector baseline
 - [x] local custom deny rules
 - [~] source comparison normalization과 n-gram 구현, AST fingerprint spike 대기
-- independent-example admission rules
+- [x] independent-example schema v2 admission rules와 v1 read compatibility
 - [x] HEAD별 repository 재검사와 commit 직전 rescanning
 - [x] risk classification와 approval state machine
 - in-memory proposal store, TTL, digest
@@ -161,7 +161,7 @@ Exit gate:
 
 라이브러리는 spike 결과로 ADR을 추가해 선택한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. independent-example 세부 admission, NER/AST/외부 scanner 비교와 정량 corpus gate는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. NER/AST/외부 scanner 비교와 정량 corpus gate는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
 
 Exit gate:
 

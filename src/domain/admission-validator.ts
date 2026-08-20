@@ -22,6 +22,16 @@ export const REQUIRED_HEADINGS = [
   'Revision notes',
 ] as const;
 
+const REQUIRED_EXAMPLE_HEADINGS = [
+  'Synthetic scenario',
+  'Example',
+  'Expected result',
+  'How to verify',
+] as const;
+
+const EXAMPLE_ORIGIN = 'Origin: independently-authored-synthetic';
+const EXAMPLE_KIND_PATTERN = /^Example kind: (runnable-code|illustrative-code|conceptual)$/gmu;
+
 export type AdmissionOperation = 'capture' | 'challenge' | 'maintain' | 'repository';
 
 export interface AdmissionContext {
@@ -85,14 +95,19 @@ interface Finding {
 }
 
 function collectFindings(entry: KnowledgeEntry, context: AdmissionContext): Finding[] {
+  const hasExampleContract =
+    entry.markdownBody.includes(EXAMPLE_ORIGIN) || /^Example kind:/gmu.test(entry.markdownBody);
   return [
-    ...validateDocument(entry),
+    ...validateDocument(entry, entry.frontmatter.schema_version === 2 || hasExampleContract),
+    ...(entry.frontmatter.schema_version === 1 && context.operation !== 'repository'
+      ? [{ category: 'knowledge-schema-upgrade-required', path: 'schema_version' }]
+      : []),
     ...validateFrontmatter(entry, context),
     ...validateRepositoryGraph(entry, context.snapshot),
   ];
 }
 
-function validateDocument(entry: KnowledgeEntry): Finding[] {
+function validateDocument(entry: KnowledgeEntry, enforceExampleContract: boolean): Finding[] {
   const findings: Finding[] = [];
   if (entry.markdownBody.includes('\0') || entry.markdownBody.includes('\r')) {
     findings.push({ category: 'non-canonical-text', path: 'markdown_body' });
@@ -137,6 +152,11 @@ function validateDocument(entry: KnowledgeEntry): Finding[] {
     }
   }
 
+  if (enforceExampleContract) {
+    const independentExample = sections.get('Independent example')?.[0]?.content ?? '';
+    findings.push(...validateIndependentExample(entry.markdownBody, independentExample));
+  }
+
   if (/<\/?(?:script|iframe|object|embed|form|svg)\b/iu.test(entry.markdownBody)) {
     findings.push({ category: 'executable-markup', path: 'markdown_body' });
   }
@@ -144,6 +164,107 @@ function validateDocument(entry: KnowledgeEntry): Finding[] {
     findings.push({ category: 'remote-image', path: 'markdown_body' });
   }
   return findings;
+}
+
+function validateIndependentExample(markdown: string, section: string): Finding[] {
+  const findings: Finding[] = [];
+  const originCount = section.split(EXAMPLE_ORIGIN).length - 1;
+  if (originCount !== 1) {
+    findings.push({ category: 'independent-example-origin-required', path: 'Independent example' });
+  }
+  const kindMatches = [...section.matchAll(EXAMPLE_KIND_PATTERN)];
+  if (kindMatches.length !== 1) {
+    findings.push({ category: 'independent-example-kind-required', path: 'Independent example' });
+  }
+  const kind = kindMatches[0]?.[1];
+  const subsections = parseSubsections(section);
+  for (const [index, heading] of REQUIRED_EXAMPLE_HEADINGS.entries()) {
+    const occurrences = subsections.get(heading) ?? [];
+    if (occurrences.length === 0) {
+      findings.push({ category: 'missing-example-section', path: `Independent example/${heading}` });
+      continue;
+    }
+    if (occurrences.length > 1) {
+      findings.push({ category: 'duplicate-example-section', path: `Independent example/${heading}` });
+    }
+    if ((occurrences[0]?.content.length ?? 0) < 30) {
+      findings.push({
+        category: 'insufficient-example-section',
+        path: `Independent example/${heading}`,
+      });
+    }
+    if (occurrences[0]?.position !== index) {
+      findings.push({ category: 'example-section-order', path: `Independent example/${heading}` });
+    }
+  }
+
+  const allCodeBlocks = extractCodeBlocks(markdown);
+  const exampleCodeBlocks = extractCodeBlocks(section);
+  if (allCodeBlocks.length !== exampleCodeBlocks.length) {
+    findings.push({ category: 'code-outside-independent-example', path: 'markdown_body' });
+  }
+  if (/^~~~/gmu.test(markdown)) {
+    findings.push({ category: 'non-canonical-code-block', path: 'markdown_body' });
+  }
+  const fenceCount = markdown.match(/^```/gmu)?.length ?? 0;
+  if (fenceCount % 2 !== 0) {
+    findings.push({ category: 'unclosed-code-fence', path: 'markdown_body' });
+  }
+  if (exampleCodeBlocks.some((block) => block.language.length === 0)) {
+    findings.push({ category: 'code-language-required', path: 'Independent example/Example' });
+  }
+  if (
+    exampleCodeBlocks.some(
+      (block) =>
+        !/^[a-z0-9+#._-]{1,32}$/iu.test(block.language) ||
+        block.content.length < 60 ||
+        block.content.split('\n').filter((line) => line.trim().length > 0).length < 3,
+    )
+  ) {
+    findings.push({ category: 'insufficient-example-code', path: 'Independent example/Example' });
+  }
+
+  const verification = subsections.get('How to verify')?.[0]?.content ?? '';
+  if (kind === 'runnable-code') {
+    if (exampleCodeBlocks.length === 0) {
+      findings.push({ category: 'runnable-example-code-required', path: 'Independent example/Example' });
+    }
+    if (!/^Run:\s+\S/gmu.test(verification) || !/^Pass condition:\s+\S/gmu.test(verification)) {
+      findings.push({ category: 'runnable-verification-required', path: 'Independent example/How to verify' });
+    }
+    if (exampleCodeBlocks.some((block) => containsRunnablePlaceholder(block.content))) {
+      findings.push({ category: 'runnable-example-placeholder', path: 'Independent example/Example' });
+    }
+  } else if (kind === 'illustrative-code') {
+    if (exampleCodeBlocks.length === 0) {
+      findings.push({ category: 'illustrative-example-code-required', path: 'Independent example/Example' });
+    }
+    if (
+      !/^Non-runnable reason:\s+\S/gmu.test(verification) ||
+      !/^Pass condition:\s+\S/gmu.test(verification)
+    ) {
+      findings.push({ category: 'illustrative-verification-required', path: 'Independent example/How to verify' });
+    }
+  } else if (kind === 'conceptual') {
+    if (exampleCodeBlocks.length > 0) {
+      findings.push({ category: 'conceptual-example-cannot-contain-code', path: 'Independent example/Example' });
+    }
+    if (
+      !/^Procedure:\s+\S/gmu.test(verification) ||
+      !/^Pass condition:\s+\S/gmu.test(verification)
+    ) {
+      findings.push({ category: 'conceptual-verification-required', path: 'Independent example/How to verify' });
+    }
+  }
+  return findings;
+}
+
+function containsRunnablePlaceholder(code: string): boolean {
+  return (
+    /\b(?:TODO|FIXME)\b/u.test(code) ||
+    /(?:^|\n)\s*\.\.\.\s*(?:$|\n)/u.test(code) ||
+    /<(?:placeholder|replace[-_ ]?me|your[-_ ][^>]+|insert[-_ ][^>]+)>/iu.test(code)
+  );
 }
 
 function validateFrontmatter(entry: KnowledgeEntry, context: AdmissionContext): Finding[] {
@@ -262,6 +383,27 @@ function parseSections(markdown: string): ReadonlyMap<string, { content: string;
     sections.set(heading, [...(sections.get(heading) ?? []), occurrence]);
   }
   return sections;
+}
+
+function parseSubsections(markdown: string): ReadonlyMap<string, { content: string; position: number }[]> {
+  const matches = [...markdown.matchAll(/^### ([^\n]+)\s*$/gmu)];
+  const sections = new Map<string, { content: string; position: number }[]>();
+  for (const [position, match] of matches.entries()) {
+    const heading = match[1]?.trim();
+    if (heading === undefined) continue;
+    const contentStart = match.index + match[0].length;
+    const contentEnd = matches[position + 1]?.index ?? markdown.length;
+    const occurrence = { content: markdown.slice(contentStart, contentEnd).trim(), position };
+    sections.set(heading, [...(sections.get(heading) ?? []), occurrence]);
+  }
+  return sections;
+}
+
+function extractCodeBlocks(markdown: string): { readonly language: string; readonly content: string }[] {
+  return [...markdown.matchAll(/^```([^\n]*)\n([\s\S]*?)^```\s*$/gmu)].map((match) => ({
+    language: match[1]?.trim() ?? '',
+    content: match[2]?.trim() ?? '',
+  }));
 }
 
 function hasCycle(graph: ReadonlyMap<string, readonly string[]>): boolean {

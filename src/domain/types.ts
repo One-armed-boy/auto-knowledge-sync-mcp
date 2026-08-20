@@ -34,7 +34,7 @@ export interface KnowledgeRelation {
 }
 
 export interface KnowledgeFrontmatter {
-  readonly schema_version: 1;
+  readonly schema_version: 1 | 2;
   readonly id: string;
   readonly title: string;
   readonly aliases: readonly string[];

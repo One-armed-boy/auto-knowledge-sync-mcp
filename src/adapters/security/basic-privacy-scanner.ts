@@ -117,8 +117,19 @@ export class BasicPrivacyScanner implements PrivacyScanner {
           code: 'source-comparison-required',
           category: 'source-code-independence',
         });
-      } else if (containsSourceClone(candidateCode, sourceContext.privateComparisonFragments)) {
-        findings.push({ code: 'blocked-pattern', category: 'source-code-clone' });
+      } else {
+        const comparison = compareSourceCode(
+          candidateCode,
+          sourceContext.privateComparisonFragments,
+        );
+        if (comparison === 'insufficient') {
+          findings.push({
+            code: 'source-comparison-required',
+            category: 'source-comparison-insufficient',
+          });
+        } else if (comparison === 'clone') {
+          findings.push({ code: 'blocked-pattern', category: 'source-code-clone' });
+        }
       }
     }
 
@@ -189,27 +200,35 @@ function extractCodeBlocks(markdown: string): string[] {
     .filter((value) => value.length > 0);
 }
 
-function containsSourceClone(
+function compareSourceCode(
   candidateBlocks: readonly string[],
   comparisonFragments: readonly string[],
-): boolean {
-  for (const candidate of candidateBlocks) {
-    const candidateTokens = normalizeCode(candidate);
-    if (candidateTokens.length < 10) continue;
-    for (const fragment of comparisonFragments) {
-      const sourceBlocks = extractCodeBlocks(fragment);
-      for (const source of sourceBlocks.length === 0 ? [fragment] : sourceBlocks) {
-        const sourceTokens = normalizeCode(source);
-        if (sourceTokens.length < 10) continue;
+): 'clone' | 'independent' | 'insufficient' {
+  const candidateTokenSets = candidateBlocks.map(normalizeCode);
+  if (candidateTokenSets.some((tokens) => tokens.length < 10)) return 'insufficient';
+  const sourceTokenSets = comparisonFragments.flatMap((fragment) => {
+    const sourceBlocks = extractCodeBlocks(fragment);
+    return (sourceBlocks.length === 0 ? [fragment] : sourceBlocks)
+      .map(normalizeCode)
+      .filter((tokens) => tokens.length >= 10);
+  });
+  if (sourceTokenSets.length === 0) return 'insufficient';
+
+  for (const candidateTokens of candidateTokenSets) {
+    for (const sourceTokens of sourceTokenSets) {
         const denominator = Math.min(candidateTokens.length, sourceTokens.length);
         const contiguousRatio = longestCommonRun(candidateTokens, sourceTokens) / denominator;
-        if (contiguousRatio >= 0.7 || ngramJaccard(candidateTokens, sourceTokens, 4) >= 0.55) {
-          return true;
+        const lengthRatio = denominator / Math.max(candidateTokens.length, sourceTokens.length);
+        if (
+          contiguousRatio >= 0.7 ||
+          ngramJaccard(candidateTokens, sourceTokens, 4) >= 0.55 ||
+          (lengthRatio >= 0.8 && tokenMultisetDice(candidateTokens, sourceTokens) >= 0.92)
+        ) {
+          return 'clone';
         }
-      }
     }
   }
-  return false;
+  return 'independent';
 }
 
 function normalizeCode(source: string): string[] {
@@ -235,6 +254,20 @@ function ngramJaccard(left: readonly string[], right: readonly string[], size: n
   let intersection = 0;
   for (const value of leftNgrams) if (rightNgrams.has(value)) intersection += 1;
   return intersection / (leftNgrams.size + rightNgrams.size - intersection);
+}
+
+function tokenMultisetDice(left: readonly string[], right: readonly string[]): number {
+  const counts = new Map<string, number>();
+  for (const token of left) counts.set(token, (counts.get(token) ?? 0) + 1);
+  let intersection = 0;
+  for (const token of right) {
+    const remaining = counts.get(token) ?? 0;
+    if (remaining > 0) {
+      intersection += 1;
+      counts.set(token, remaining - 1);
+    }
+  }
+  return (2 * intersection) / (left.length + right.length);
 }
 
 function ngrams(tokens: readonly string[], size: number): ReadonlySet<string> {

@@ -100,8 +100,9 @@ secret의 실제 값은 오류에 포함하지 않고 category, detector ID, 안
 - literal을 category로 치환
 - token n-gram과 AST fingerprint 비교
 - 긴 공통 부분 문자열과 구조적 clone score 계산
+- identifier·literal 변경 후 statement 순서를 바꾼 clone을 token multiset으로 보조 비교
 
-코드 맥락이 아니어서 비교 자료가 없으면 secret·identifier 검사를 계속한다. 코드 맥락인데 비교 자료가 없으면 source independence를 추정하지 않고 저장을 차단한다.
+코드 맥락이 아니어서 비교 자료가 없으면 secret·identifier 검사를 계속한다. 코드 맥락인데 비교 자료가 없거나 candidate/source 중 비교 가능한 정규화 토큰이 부족하면 source independence를 추정하지 않고 저장을 차단한다.
 
 ### L5 의미 admission
 
