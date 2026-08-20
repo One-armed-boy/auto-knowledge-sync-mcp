@@ -19,6 +19,7 @@
     "eval:leakage": "npm run build --silent && vitest run test/leakage-canary.test.ts",
     "eval:detector-spike": "npm run build --silent && node dist/evaluation/run-secret-detector-spike.js",
     "eval:ast-spike": "npm run build --silent && node dist/evaluation/run-ast-detector-spike.js",
+    "eval:ast-multilang": "npm run build --silent && node dist/evaluation/run-multilanguage-ast-evaluation.js",
     "lint": "eslint .",
     "pretest": "npm run build",
     "start": "node dist/cli.js serve --stdio",

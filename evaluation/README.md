@@ -31,6 +31,9 @@ AST quality claim. The suite is not evidence of recall over unknown enterprise d
 
 Optional detector spike harnesses are available for reviewed local binaries and Tree-sitter packages:
 
+- `npm run eval:ast-multilang` evaluates Python, Go, Java, and Rust with 50 synthetic clone and 50 independent control cases per language.
+- `evaluation/external-datasets.v1.json` records dataset license and immutable revision decisions without checking payloads into this repository. A candidate is not executable until a bounded snapshot SHA-256 is recorded.
+
 ```bash
 BETTERLEAKS_BIN=/absolute/path/betterleaks \
 GITLEAKS_BIN=/absolute/path/gitleaks \

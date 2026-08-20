@@ -12,7 +12,7 @@ fingerprint로 교체하거나 기본 이미지에 추가해야 하는가?
 - built-in detector를 무설정 hard-gate 기본값으로 유지한다.
 - Betterleaks와 Gitleaks는 현재 policy corpus에서 recall gate를 통과하지 못했으므로 포함하지 않는다.
 - PII/NER 모델은 모델 크기와 multilingual·사내 식별자 gold corpus 부재 때문에 기본값으로 채택하지 않는다.
-- Tree-sitter JS/TS AST는 비용이 작고 초기 결과가 좋지만 표본이 5 clone/3 benign뿐이므로 실험 후보로만 유지한다.
+- Tree-sitter AST는 JS/TS 초기 결과에 이어 Python·Go·Java·Rust 언어별 50/50 확대 gate도 통과했지만 token baseline 대비 추가 이득이 없어 실험 후보로 유지한다.
 - 외부 detector는 향후에도 baseline을 대체하지 않고 검증된 경우에만 additive layer가 된다.
 
 Machine-readable 측정치는
@@ -77,7 +77,7 @@ release SLO가 아니며 후보 간 대략적인 비용 비교에만 사용한�
 hard-gate policy를 단독으로 대체할 수 없다는 뜻이다. 반대로 built-in 14/14도 작은 합성 corpus
 내부 결과일 뿐 알려지지 않은 credential 전체의 recall 주장이 아니다.
 
-Tree-sitter JS/TS 결과:
+초기 Tree-sitter JS/TS 결과:
 
 - 선택 runtime 2,179,582 bytes; npm 설치 tree 전체 56,111,559 bytes
 - runtime init 16.025ms, 두 grammar load 25.392ms
@@ -85,9 +85,21 @@ Tree-sitter JS/TS 결과:
 - clone 5/5, independent benign 0/3 false block
 - RSS 증가 관찰값 47,366,144 bytes
 
-AST 결과는 유망하지만 현재 threshold는 작은 corpus에 과적합될 수 있다. JavaScript/TypeScript 외
-언어, 작은 함수, boilerplate가 유사한 독립 예제, statement insertion/deletion/split/merge를 포함한
-확대 corpus 전에는 security hard gate로 승격하지 않는다.
+이후 Python·Go·Java·Rust를 대상으로 언어별 clone 50건/control 50건, 총 400건을 평가했다.
+10개 알고리즘 family와 5개 rename·literal·comment·format mutation을 조합했으며 모든 입력은
+이 프로젝트를 위해 새로 작성한 합성 코드다.
+
+| Detector | Clone block | Control false block |
+|---|---:|---:|
+| Tree-sitter AST | 200/200 | 0/200 |
+| built-in token baseline | 200/200 | 0/200 |
+
+네 grammar의 선택 runtime은 2,546,216 bytes, 관찰 RSS 증가는 32,808,960 bytes였다. 4,000 parse의
+p50은 0.084ms, p95는 0.150ms였고 runtime init 36.135ms와 grammar load 59.421ms가 관찰됐다.
+AST 자체 품질은 좋았지만 token baseline이 같은 결과를 냈으므로 incremental detection gain은 0이다.
+따라서 기본 이미지나 hard gate로 승격하지 않는다. 상세 결과와 결정은
+[`ast-multilanguage.arm64.2026-08-20.json`](../evaluation/results/ast-multilanguage.arm64.2026-08-20.json)과
+[ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md)에 기록한다.
 
 ## 5. 재현
 
@@ -101,6 +113,9 @@ npm run eval:detector-spike
 
 TREE_SITTER_MODULE_ROOT=/absolute/path/node_modules \
 npm run eval:ast-spike
+
+TREE_SITTER_MODULE_ROOT=/absolute/path/node_modules \
+npm run eval:ast-multilang
 ```
 
 두 명령은 payload를 report에 포함하지 않는다. 후보 실행 오류도 원문 오류를 출력하지 않고 실패
@@ -108,12 +123,15 @@ npm run eval:ast-spike
 
 ## 6. v2 확장 이후 남은 승격 gate
 
-- semantic PII: v2의 레이블 기반 영어·한국어·일본어 12건을 넘어 unlabelled span을 포함한 synthetic/public gold set
-- AST: 언어별 clone 50건과 independent control 50건 이상
+- semantic PII: license·revision·snapshot checksum이 고정된 synthetic/public span gold set의 실제 bounded evaluation
+- AST: token detector가 놓칠 수 있는 reorder, extraction/inlining, loop/recursion 변환의 독립 corpus
 - 비용: cold start, warm scan, RSS, image bytes를 동일 release 환경에서 재측정
 - 안전: 모델과 grammar는 checksum·license가 고정된 별도 image variant만 허용
 - 품질: 기존 hard gate recall을 낮추지 않고 false block 목표를 유지해야 함
 
-`privacy-baseline.v2`는 built-in token baseline에 Python·Go·Java·Rust clone 12건과 independent
-control 12건을 추가했지만, 이는 각 언어 50/50 gate가 아니며 grammar 기반 AST 후보를 재측정하지
-않았다. 따라서 이 문서의 Tree-sitter 후보 상태와 기본 이미지 결정은 바뀌지 않는다.
+외부 dataset 후보는 [`external-datasets.v1.json`](../evaluation/external-datasets.v1.json)에
+license와 immutable upstream revision을 기록한다. Gretel과 Kiji는 Apache-2.0 합성 span 후보로
+admit했지만 snapshot SHA-256이 없으므로 아직 실행 불가다. Meddies는 CC BY-NC, AI4Privacy 400K는
+custom redistribution/commercial restriction 때문에 기본 사내 경로에서 reject했다. KLUE NER는
+CC BY-SA와 일반 NER 범위 때문에 conditional external-only다. 이 manifest는 dataset payload를
+포함하지 않으며, 후보 검토와 실행 자격을 분리한다.

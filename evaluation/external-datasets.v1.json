@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-08-20",
+  "policy": {
+    "dataset_payload_location": "external-only",
+    "require_immutable_revision": true,
+    "require_snapshot_sha256_before_evaluation": true,
+    "require_synthetic_or_public_provenance": true,
+    "default_commercial_compatible_licenses": ["Apache-2.0", "MIT", "CC-BY-4.0"]
+  },
+  "candidates": [
+    {
+      "id": "gretel-synthetic-pii-finance-multilingual",
+      "title": "Synthetic PII Finance Multilingual",
+      "canonical_url": "https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual",
+      "upstream_revision": "7b844d16738527a04264f50214cb426a4cea0897",
+      "license": "Apache-2.0",
+      "origin": "synthetic",
+      "languages": ["en", "fr", "de", "nl", "es", "it"],
+      "annotation": "character-spans",
+      "decision": "admit",
+      "decision_reason": "Apache-2.0 synthetic multilingual records expose explicit PII spans; a bounded shard still requires an independently recorded SHA-256 before execution.",
+      "payload_checked_in": false,
+      "evaluation_snapshot": null
+    },
+    {
+      "id": "dataiku-kiji-pii-training-data",
+      "title": "Kiji PII Detection Training Data",
+      "canonical_url": "https://huggingface.co/datasets/DataikuNLP/kiji-pii-training-data",
+      "upstream_revision": "0275550f0b1f1b8f2dc9356fd31ac1c788b8228b",
+      "license": "Apache-2.0",
+      "origin": "synthetic",
+      "languages": ["da", "de", "en", "es", "fr", "nl"],
+      "annotation": "entity-values",
+      "decision": "admit",
+      "decision_reason": "Apache-2.0 synthetic records provide entity values and labels; offset normalization and a bounded snapshot checksum are required before evaluation.",
+      "payload_checked_in": false,
+      "evaluation_snapshot": null
+    },
+    {
+      "id": "meddies-pii",
+      "title": "Meddies PII",
+      "canonical_url": "https://huggingface.co/datasets/Meddies/meddies-pii",
+      "upstream_revision": "5ef42aa17e42103b8097d05c9a85046178c54627",
+      "license": "CC-BY-NC-4.0",
+      "origin": "mixed-or-unclear",
+      "languages": ["en", "zh", "ja", "ko", "vi", "th", "fr", "de", "es", "pt", "ru", "id", "tl", "ms", "my", "lo", "ta"],
+      "annotation": "character-spans",
+      "decision": "reject",
+      "decision_reason": "The non-commercial license conflicts with the default workplace and commercial-use path, and some derived views mix upstream sources; do not automate download or include payloads.",
+      "payload_checked_in": false,
+      "evaluation_snapshot": null
+    },
+    {
+      "id": "ai4privacy-pii-masking-400k",
+      "title": "PII Masking 400K",
+      "canonical_url": "https://huggingface.co/datasets/ai4privacy/pii-masking-400k",
+      "upstream_revision": "414d0a3b5798a152588a0828f1c08a5787de10f4",
+      "license": "LicenseRef-AI4Privacy-Restricted",
+      "origin": "mixed-or-unclear",
+      "languages": ["multilingual"],
+      "annotation": "character-spans",
+      "decision": "reject",
+      "decision_reason": "The custom terms restrict commercial use, redistribution, database upload, sharing, and derivative works without written permission; metadata is retained only as a rejected review record.",
+      "payload_checked_in": false,
+      "evaluation_snapshot": null
+    },
+    {
+      "id": "klue-ner",
+      "title": "KLUE Named Entity Recognition",
+      "canonical_url": "https://github.com/KLUE-benchmark/KLUE",
+      "upstream_revision": "3efd98708a40ff49251fddde35453f8fbb11f536",
+      "license": "CC-BY-SA-4.0",
+      "origin": "public-derived",
+      "languages": ["ko"],
+      "annotation": "generic-ner",
+      "decision": "conditional",
+      "decision_reason": "This is a Korean general NER benchmark rather than a PII span benchmark, and ShareAlike obligations require a separately attributed external evaluation boundary before use.",
+      "payload_checked_in": false,
+      "evaluation_snapshot": null
+    }
+  ]
+}

@@ -131,7 +131,7 @@ export class BasicPrivacyScanner implements PrivacyScanner {
           category: 'source-code-independence',
         });
       } else {
-        const comparison = compareSourceCode(
+        const comparison = classifySourceCodeIndependence(
           candidateCode,
           sourceContext.privateComparisonFragments,
         );
@@ -213,7 +213,7 @@ function extractCodeBlocks(markdown: string): string[] {
     .filter((value) => value.length > 0);
 }
 
-function compareSourceCode(
+export function classifySourceCodeIndependence(
   candidateBlocks: readonly string[],
   comparisonFragments: readonly string[],
 ): 'clone' | 'independent' | 'insufficient' {

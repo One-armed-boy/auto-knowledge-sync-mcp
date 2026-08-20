@@ -113,6 +113,8 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 - `evaluation/corpus/privacy.v1.json`: 57건의 base 합성 corpus
 - `evaluation/corpus/privacy-extension.v2.json`: 정확한 v1 SHA에 결합된 45건의 확장 corpus
 - `evaluation/results/privacy-baseline.v2.json`: 두 corpus 원문 길이와 바이트에 결합된 검토 결과
+- `evaluation/external-datasets.v1.json`: payload 없이 license·revision·snapshot 실행 자격을 고정하는 외부 dataset manifest
+- `evaluation/results/ast-multilanguage.arm64.2026-08-20.json`: 네 코드 언어의 AST 50/50 확대 결과
 - `src/evaluation/privacy-evaluation.ts`: 제품 `PrivacyScanner` port를 그대로 호출하는 evaluator
 
 `npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
@@ -131,6 +133,12 @@ v2 확장 결과는 누적 secret 14/14, identifier 26/26, clone 17/17, benign f
 확장 lane은 영어·한국어·일본어의 레이블 기반 contextual identifier 12/12, Python·Go·Java·Rust
 token clone 12/12, 새 multilingual/code benign false block 0/21이다. 이 수치는 unlabelled entity
 span NER과 언어별 AST 후보의 승격 근거로 사용하지 않는다.
+
+별도 AST 확대 corpus는 Python·Go·Java·Rust 언어마다 10개 구조 family × 5개 mutation으로
+clone 50건과 independent control 50건을 만든다. AST와 token baseline 모두 clone 200/200,
+control false block 0/200이어서 품질 gate 자체는 통과했지만 AST의 추가 이득은 관찰되지 않았다.
+따라서 AST runtime은 기본 dependency가 아니다. 외부 span dataset도 manifest의 `decision: admit`만으로
+실행하지 않고 bounded artifact path, SHA-256, record count가 모두 있어야 evaluator 입력이 된다.
 
 ### 5.2 전체 sink leakage canary
 
