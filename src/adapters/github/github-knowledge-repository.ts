@@ -1,0 +1,382 @@
+import { createHash } from 'node:crypto';
+
+import { AppError } from '../../domain/errors.js';
+import type {
+  CommitMetadata,
+  CommitResult,
+  KnowledgeEntry,
+  RepositorySnapshot,
+} from '../../domain/types.js';
+import type { Clock } from '../../ports/clock.js';
+import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
+import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
+import {
+  knowledgePath,
+  parseKnowledgeEntry,
+  renderIndex,
+  serializeKnowledgeEntry,
+} from './repository-codec.js';
+import {
+  createManifest,
+  parseManifest,
+  serializeManifest,
+} from './repository-manifest.js';
+import { repositoryMigrationRunner } from './repository-migrations.js';
+import { deriveCacheIdentity } from '../cache/cache-identity.js';
+
+const MANIFEST_PATH = '.knowledge-repo/manifest.yaml';
+const MIGRATION_LEDGER_PATH = '.knowledge-repo/migrations.jsonl';
+const BOOTSTRAP_PATH = '.knowledge-repo/bootstrap.lock';
+const MANAGED_PREFIXES = ['.knowledge-repo/', 'knowledge/', 'evidence/', 'reviews/', 'schemas/', 'policies/', 'evals/'];
+
+interface LoadedState {
+  readonly head: string;
+  readonly treeSha: string;
+  readonly tree: readonly GitHubTreeItem[];
+  readonly entries: readonly KnowledgeEntry[];
+  readonly pathsById: ReadonlyMap<string, string>;
+}
+
+export interface BootstrapResult {
+  readonly status: 'initialized' | 'already_initialized';
+  readonly branch: string;
+  readonly head: string;
+  readonly repositoryId: string;
+}
+
+export class GitHubKnowledgeRepository implements KnowledgeRepository {
+  public readonly adapterName = 'github-ssot';
+  #resolvedBranch: string | undefined;
+
+  public constructor(
+    private readonly client: GitHubRestClient,
+    private readonly configuredBranch: string | undefined,
+    private readonly clock: Clock,
+  ) {}
+
+  public async snapshot(): Promise<RepositorySnapshot> {
+    const state = await this.loadState();
+    return { head: state.head, entries: state.entries };
+  }
+
+  public async get(entryId: string): Promise<KnowledgeEntry | undefined> {
+    const state = await this.loadState();
+    return state.entries.find((entry) => entry.frontmatter.id === entryId);
+  }
+
+  public async commitUpsert(
+    expectedHead: string,
+    entry: KnowledgeEntry,
+    metadata: CommitMetadata,
+  ): Promise<CommitResult> {
+    const branch = await this.branch();
+    const currentHead = await this.client.getReference(branch);
+    if (currentHead === undefined) {
+      throw new AppError('REPOSITORY_EMPTY', 'The repository has not been initialized.');
+    }
+    const fingerprint = operationFingerprint(metadata.idempotencyKey, entry);
+    if (currentHead !== expectedHead) {
+      const currentCommit = await this.client.getCommit(currentHead);
+      if (currentCommit.message?.includes(`Operation-Fingerprint: ${fingerprint}`) === true) {
+        return { head: currentHead, changedEntryIds: [entry.frontmatter.id], duplicate: true };
+      }
+      throw headConflict();
+    }
+
+    const state = await this.loadStateAt(currentHead);
+    const nextEntries = [
+      ...state.entries.filter((candidate) => candidate.frontmatter.id !== entry.frontmatter.id),
+      entry,
+    ];
+    const newPath = knowledgePath(entry);
+    const oldPath = state.pathsById.get(entry.frontmatter.id);
+    const entryBlob = await this.client.createBlob(serializeKnowledgeEntry(entry));
+    const indexBlob = await this.client.createBlob(renderIndex(nextEntries));
+    const changes: {
+      path: string;
+      mode: '100644';
+      type: 'blob';
+      sha: string | null;
+    }[] = [
+      { path: newPath, mode: '100644', type: 'blob', sha: entryBlob },
+      { path: 'INDEX.md', mode: '100644', type: 'blob', sha: indexBlob },
+    ];
+    if (oldPath !== undefined && oldPath !== newPath) {
+      changes.push({ path: oldPath, mode: '100644', type: 'blob', sha: null });
+    }
+    const tree = await this.client.createTree(state.treeSha, changes);
+    const commit = await this.client.createCommit(
+      commitMessage(entry, metadata, fingerprint),
+      tree,
+      currentHead,
+    );
+
+    if ((await this.client.getReference(branch)) !== currentHead) throw headConflict();
+    try {
+      await this.client.updateReference(branch, commit);
+    } catch (error: unknown) {
+      if (error instanceof AppError && error.code === 'GITHUB_API_ERROR') {
+        if ((await this.client.getReference(branch)) === commit) {
+          return { head: commit, changedEntryIds: [entry.frontmatter.id], duplicate: false };
+        }
+      }
+      throw error;
+    }
+    if ((await this.client.getReference(branch)) !== commit) {
+      throw new AppError(
+        'GITHUB_API_ERROR',
+        'The branch did not point to the created commit after update.',
+        true,
+        'Inspect repository status before retrying the operation.',
+      );
+    }
+    return { head: commit, changedEntryIds: [entry.frontmatter.id], duplicate: false };
+  }
+
+  public async bootstrap(): Promise<BootstrapResult> {
+    const repository = await this.client.getRepository();
+    if (!repository.private) {
+      throw new AppError(
+        'CONFIG_INVALID',
+        'The knowledge repository must be private.',
+        false,
+        'Create or select a private repository.',
+      );
+    }
+    if (repository.archived || repository.disabled) {
+      throw new AppError('PERMISSION_DENIED', 'The repository is archived or disabled.');
+    }
+    const branch = this.configuredBranch ?? repository.default_branch;
+    this.#resolvedBranch = branch;
+    let head = await this.client.getReference(branch);
+    if (head === undefined) {
+      const lock = JSON.stringify({ repository_node_id: repository.node_id, plan: 1 });
+      head = await this.client.createBootstrapFile(branch, `${lock}\n`);
+    }
+
+    const state = await this.readTree(head);
+    const manifestItem = state.tree.find((item) => item.path === MANIFEST_PATH && item.type === 'blob');
+    if (manifestItem !== undefined) {
+      const manifest = parseManifest(await this.client.getBlob(manifestItem.sha));
+      return {
+        status: 'already_initialized',
+        branch,
+        head,
+        repositoryId: manifest.repository_id,
+      };
+    }
+
+    const conflicting = state.tree.find(
+      (item) => isManaged(item.path) && item.path !== BOOTSTRAP_PATH,
+    );
+    if (conflicting !== undefined) {
+      throw new AppError(
+        'REPOSITORY_UNINITIALIZED',
+        'A managed repository path already exists without a valid manifest.',
+        false,
+        'Move the conflicting content or repair the manifest before initialization.',
+        [{ category: 'managed-path-conflict', path: conflicting.path }],
+      );
+    }
+    const lockItem = state.tree.find((item) => item.path === BOOTSTRAP_PATH && item.type === 'blob');
+    if (lockItem !== undefined) {
+      const lock = await this.client.getBlob(lockItem.sha);
+      if (!lock.includes(repository.node_id)) {
+        throw new AppError('REPOSITORY_UNINITIALIZED', 'The bootstrap lock belongs to another plan.');
+      }
+    }
+
+    const manifest = createManifest(this.clock);
+    const initialFiles: Readonly<Record<string, string>> = {
+      [MANIFEST_PATH]: serializeManifest(manifest),
+      '.knowledge-repo/migrations.jsonl': '',
+      'INDEX.md': renderIndex([]),
+      'schemas/README.md': '# Repository Schemas\n\nSchema version 1 is managed by auto-knowledge-sync.\n',
+      'policies/admission.yaml': 'schema_version: 1\nfail_closed: true\n',
+      'policies/retrieval.yaml': 'schema_version: 1\nexternal_verification_required: true\n',
+      'evals/README.md': '# Evaluation Fixtures\n\nOnly synthetic, non-sensitive fixtures belong here.\n',
+    };
+    const changes: {
+      path: string;
+      mode: '100644';
+      type: 'blob';
+      sha: string | null;
+    }[] = [];
+    for (const [path, content] of Object.entries(initialFiles)) {
+      changes.push({ path, mode: '100644', type: 'blob', sha: await this.client.createBlob(content) });
+    }
+    if (lockItem !== undefined) {
+      changes.push({ path: BOOTSTRAP_PATH, mode: '100644', type: 'blob', sha: null });
+    }
+    const tree = await this.client.createTree(state.treeSha, changes);
+    const commit = await this.client.createCommit(
+      'knowledge(init): initialize repository schema\n\nSchema-Version: 1\nTool-Version: 0.2.0',
+      tree,
+      head,
+    );
+    if ((await this.client.getReference(branch)) !== head) throw headConflict();
+    await this.client.updateReference(branch, commit);
+    if ((await this.client.getReference(branch)) !== commit) {
+      throw new AppError('GITHUB_API_ERROR', 'Repository initialization could not be verified.');
+    }
+    return {
+      status: 'initialized',
+      branch,
+      head: commit,
+      repositoryId: manifest.repository_id,
+    };
+  }
+
+  public async diagnostics(): Promise<Record<string, unknown>> {
+    const repository = await this.client.getRepository();
+    const branch = await this.branch();
+    const head = await this.client.getReference(branch);
+    const initialized = head === undefined ? false : await this.hasManifest(head);
+    let compatibility: Record<string, unknown> = { state: 'not_initialized' };
+    if (head !== undefined && initialized) {
+      const state = await this.readTree(head);
+      const manifestItem = state.tree.find((item) => item.path === MANIFEST_PATH && item.type === 'blob');
+      const ledgerItem = state.tree.find((item) => item.path === MIGRATION_LEDGER_PATH && item.type === 'blob');
+      if (manifestItem !== undefined && ledgerItem !== undefined) {
+        const manifest = parseManifest(await this.client.getBlob(manifestItem.sha));
+        repositoryMigrationRunner.assertCompatible(manifest, await this.client.getBlob(ledgerItem.sha));
+        compatibility = {
+          state: 'ready',
+          repository_schema: manifest.repository_schema_version,
+          cache_identity: deriveCacheIdentity({
+            repositoryNodeId: repository.node_id,
+            branch,
+            commitSha: head,
+            repositorySchema: manifest.repository_schema_version,
+            indexerVersion: 'memory-lexical-v1',
+            embeddingModelVersion: 'disabled',
+          }),
+        };
+      }
+    }
+    return {
+      repository_node_id: repository.node_id,
+      private: repository.private,
+      branch,
+      head: head ?? null,
+      readable: true,
+      write_permission_reported: repository.permissions?.push ?? null,
+      initialized,
+      compatibility,
+    };
+  }
+
+  private async loadState(): Promise<LoadedState> {
+    const branch = await this.branch();
+    const head = await this.client.getReference(branch);
+    if (head === undefined) {
+      throw new AppError(
+        'REPOSITORY_EMPTY',
+        'The repository is empty.',
+        false,
+        'Run the init command once to bootstrap the repository.',
+      );
+    }
+    return this.loadStateAt(head);
+  }
+
+  private async loadStateAt(head: string): Promise<LoadedState> {
+    const state = await this.readTree(head);
+    const manifestItem = state.tree.find((item) => item.path === MANIFEST_PATH && item.type === 'blob');
+    if (manifestItem === undefined) {
+      throw new AppError(
+        'REPOSITORY_UNINITIALIZED',
+        'The repository does not contain a knowledge manifest.',
+        false,
+        'Run init after confirming the target repository.',
+      );
+    }
+    const ledgerItem = state.tree.find(
+      (item) => item.path === MIGRATION_LEDGER_PATH && item.type === 'blob',
+    );
+    if (ledgerItem === undefined) {
+      throw new AppError('MIGRATION_FAILED', 'The repository migration ledger is missing.');
+    }
+    const manifest = parseManifest(await this.client.getBlob(manifestItem.sha));
+    repositoryMigrationRunner.assertCompatible(manifest, await this.client.getBlob(ledgerItem.sha));
+    const knowledgeItems = state.tree.filter(
+      (item) => item.type === 'blob' && /^knowledge\/.+\.md$/u.test(item.path),
+    );
+    const entries: KnowledgeEntry[] = [];
+    const pathsById = new Map<string, string>();
+    for (const item of knowledgeItems) {
+      const entry = parseKnowledgeEntry(await this.client.getBlob(item.sha), item.path);
+      if (pathsById.has(entry.frontmatter.id)) {
+        throw new AppError(
+          'GITHUB_RESPONSE_INVALID',
+          'The repository contains duplicate knowledge IDs.',
+          false,
+          'Resolve the duplicate documents before allowing writes.',
+          [{ category: 'duplicate-id', path: item.path }],
+        );
+      }
+      entries.push(entry);
+      pathsById.set(entry.frontmatter.id, item.path);
+    }
+    return { head, treeSha: state.treeSha, tree: state.tree, entries, pathsById };
+  }
+
+  private async readTree(head: string): Promise<{
+    readonly treeSha: string;
+    readonly tree: readonly GitHubTreeItem[];
+  }> {
+    const commit = await this.client.getCommit(head);
+    return {
+      treeSha: commit.tree.sha,
+      tree: await this.client.getCompleteTree(commit.tree.sha),
+    };
+  }
+
+  private async hasManifest(head: string): Promise<boolean> {
+    const tree = await this.readTree(head);
+    return tree.tree.some((item) => item.path === MANIFEST_PATH && item.type === 'blob');
+  }
+
+  private async branch(): Promise<string> {
+    if (this.#resolvedBranch !== undefined) return this.#resolvedBranch;
+    const repository = await this.client.getRepository();
+    this.#resolvedBranch = this.configuredBranch ?? repository.default_branch;
+    return this.#resolvedBranch;
+  }
+}
+
+function isManaged(path: string): boolean {
+  return path === 'INDEX.md' || MANAGED_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function operationFingerprint(idempotencyKey: string, entry: KnowledgeEntry): string {
+  return `sha256:${createHash('sha256')
+    .update(JSON.stringify({ idempotencyKey, entry }))
+    .digest('hex')}`;
+}
+
+function commitMessage(
+  entry: KnowledgeEntry,
+  metadata: CommitMetadata,
+  fingerprint: string,
+): string {
+  return [
+    `knowledge(capture): upsert ${entry.frontmatter.knowledge_type}`,
+    '',
+    `Entry-IDs: ${entry.frontmatter.id}`,
+    `Operation-ID: ${metadata.operationId}`,
+    'Schema-Version: 1',
+    'Tool-Version: 0.2.0',
+    `Risk-Level: ${metadata.riskLevel}`,
+    `Operation-Fingerprint: ${fingerprint}`,
+  ].join('\n');
+}
+
+function headConflict(): AppError {
+  return new AppError(
+    'HEAD_CONFLICT',
+    'The repository head changed before the atomic commit.',
+    true,
+    'Reload the latest repository state and regenerate the proposal.',
+  );
+}

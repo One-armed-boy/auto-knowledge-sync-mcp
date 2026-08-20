@@ -15,7 +15,7 @@ M0 Specification freeze      [완료]
   ↓
 M1 Executable skeleton         [완료]
   ↓
-M2 GitHub SSOT vertical slice
+M2 GitHub SSOT vertical slice  [구현 완료·외부 검증 대기]
   ↓
 M3 Secure capture alpha
   ↓
@@ -92,6 +92,8 @@ M1 구현은 의도적으로 인메모리 adapter만 사용한다. GitHub SSOT�
 
 ## 5. M2 — GitHub SSOT vertical slice
 
+상태: 로컬 구현 및 fake 계약 gate 완료, 실제 private repository gate 대기 (2026-08-20)
+
 예상 노력: 2~3 engineer-weeks
 
 작업:
@@ -109,11 +111,25 @@ M1 구현은 의도적으로 인메모리 adapter만 사용한다. GitHub SSOT�
 
 Exit gate:
 
-- 실제 private test repo에서 bootstrap/capture/read
-- 경쟁 writer 100회에서 lost update 0건
-- 모든 fault point에서 invalid HEAD 0건
-- cache 삭제 후 동일 snapshot 복구
-- PAT에 Contents 외 추가 권한 불필요
+- [ ] 실제 private test repo에서 bootstrap/capture/read
+- [x] 경쟁 writer 100회에서 lost update 0건
+- [x] blob/tree/commit/ref fault injection에서 invalid HEAD 0건
+- [x] 로컬 상태를 버리고 GitHub snapshot만으로 동일 ID와 검색 문서 복구
+- [ ] 실제 fine-grained PAT에서 Metadata read + Contents read/write 외 권한 불필요 확인
+
+구현 결과:
+
+- 현재 GitHub REST API version header와 PAT file provider
+- empty repository bootstrap lock과 중단 후 재개
+- canonical YAML frontmatter/manifest parser
+- blob → tree → commit → non-force ref update 원자적 writer
+- HEAD 재검증, idempotency fingerprint, 불확실한 ref 성공 복구
+- truncated recursive tree의 subtree fallback
+- repository schema/ledger compatibility runner v1
+- remote identity 기반 disposable cache namespace
+- branch protection·공개/archived repository fail-closed 진단
+
+미완료된 두 exit gate는 코드 작업이 아니라 실제 private repository와 fine-grained PAT가 필요한 외부 검증이다. 자격 증명을 코드·로그·테스트 fixture에 추가해서는 안 된다.
 
 ## 6. M3 — 안전한 포착 alpha
 

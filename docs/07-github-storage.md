@@ -15,7 +15,7 @@ fine-grained PAT 설정:
   - `Metadata: Read`는 GitHub가 제공하는 기본 read 권한
 - 필요하지 않음: Administration, Actions, Issues, Pull requests, Workflows, Secrets
 
-GitHub는 fine-grained token에서 필요한 최소 repository를 선택하도록 안내하며, Git tree 생성에는 `Contents: write`가 필요하다. [PAT 지침](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [Git tree 권한](https://docs.github.com/en/rest/git/trees)
+GitHub는 fine-grained token에서 필요한 최소 repository를 선택하도록 안내하며, Git tree 생성에는 `Contents: write`가 필요하다. REST 요청은 `X-GitHub-Api-Version: 2026-03-10`을 명시한다. [PAT 지침](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [Git tree 권한](https://docs.github.com/en/rest/git/trees)
 
 init은 실제 API 호출로 다음을 검증한다.
 

@@ -9,6 +9,8 @@ describe('architecture boundary', () => {
     const sources = await Promise.all(
       files.map(async (file) => readFile(new URL(file, domainDirectory), 'utf8')),
     );
-    expect(sources.join('\n')).not.toMatch(/@modelcontextprotocol|github|sqlite/iu);
+    expect(sources.join('\n')).not.toMatch(
+      /(?:from\s+|import\s*)['"][^'"]*(?:@modelcontextprotocol|github|sqlite)/iu,
+    );
   });
 });

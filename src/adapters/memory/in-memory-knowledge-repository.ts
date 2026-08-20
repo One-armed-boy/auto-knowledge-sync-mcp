@@ -8,6 +8,7 @@ import type {
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
 
 export class InMemoryKnowledgeRepository implements KnowledgeRepository {
+  public readonly adapterName = 'in-memory-m1';
   readonly #entries = new Map<string, KnowledgeEntry>();
   readonly #operationResults = new Map<string, { digest: string; result: CommitResult }>();
   #revision = 0;
@@ -21,6 +22,10 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
 
   public get(entryId: string): Promise<KnowledgeEntry | undefined> {
     return Promise.resolve(this.#entries.get(entryId));
+  }
+
+  public diagnostics(): Promise<Record<string, unknown>> {
+    return Promise.resolve({ initialized: true, writable: true, persistent: false });
   }
 
   public commitUpsert(

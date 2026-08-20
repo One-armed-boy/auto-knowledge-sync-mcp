@@ -27,7 +27,7 @@ export const TOOL_NAMES = [
 ] as const;
 
 export function createMcpServer(service: KnowledgeService): McpServer {
-  const server = new McpServer({ name: 'auto-knowledge-sync', version: '0.1.0' });
+  const server = new McpServer({ name: 'auto-knowledge-sync', version: '0.2.0' });
 
   server.registerTool(
     'search_knowledge',

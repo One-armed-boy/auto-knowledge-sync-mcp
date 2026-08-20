@@ -315,20 +315,35 @@ export class KnowledgeService {
   }
 
   public async repositoryStatus(): Promise<Record<string, unknown>> {
+    const diagnostics = await this.repository.diagnostics();
+    if (diagnostics.initialized === false) {
+      return {
+        server_version: '0.2.0',
+        repository: this.config.repositorySlug,
+        repository_schema: null,
+        index: this.searchIndex.state(),
+        approval_mode: this.config.approvalMode,
+        storage_adapter: this.repository.adapterName,
+        health: 'needs_initialization',
+        migration: { state: 'not_initialized', pending: [] },
+        diagnostics,
+      };
+    }
     await this.initialize();
     const snapshot = await this.repository.snapshot();
     const index = this.searchIndex.state();
     return {
-      server_version: '0.1.0',
+      server_version: '0.2.0',
       repository: this.config.repositorySlug,
       repository_head: snapshot.head,
       repository_schema: 1,
       entries: snapshot.entries.length,
       index,
       approval_mode: this.config.approvalMode,
-      storage_adapter: 'in-memory-m1',
+      storage_adapter: this.repository.adapterName,
       health: index.head === snapshot.head ? 'healthy' : 'degraded',
       migration: { state: 'ready', pending: [] },
+      diagnostics,
     };
   }
 

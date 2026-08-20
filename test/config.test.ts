@@ -38,4 +38,11 @@ describe('configuration', () => {
     await writeFile(secretPath, 'test-token\n', { mode: 0o644 });
     await expect(readSecretFile(secretPath)).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
   });
+
+  it('maps a missing secret file to a safe configuration error', async () => {
+    await expect(readSecretFile('/tmp/auto-knowledge-sync-missing-token')).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      message: 'The configured secret file cannot be read.',
+    });
+  });
 });

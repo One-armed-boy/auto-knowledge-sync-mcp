@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+
+import { createDefaultConfig } from '../src/adapters/config/config.js';
+import { GitHubKnowledgeRepository } from '../src/adapters/github/github-knowledge-repository.js';
+import { GitHubRestClient, GITHUB_API_VERSION } from '../src/adapters/github/github-rest-client.js';
+import { parseKnowledgeEntry, serializeKnowledgeEntry } from '../src/adapters/github/repository-codec.js';
+import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal-store.js';
+import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
+import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
+import { KnowledgeService } from '../src/application/knowledge-service.js';
+import type { Clock } from '../src/ports/clock.js';
+import { FakeGitHub } from './fake-github.js';
+import { ENTRY_ID, validEntry } from './fixtures.js';
+
+class TestClock implements Clock {
+  public now(): Date {
+    return new Date('2026-08-20T12:00:00.000Z');
+  }
+}
+
+function repository(fake: FakeGitHub): GitHubKnowledgeRepository {
+  return new GitHubKnowledgeRepository(
+    new GitHubRestClient(
+      'owner/knowledge',
+      () => Promise.resolve('github_pat_test_secret_1234567890'),
+      fake.fetch,
+    ),
+    undefined,
+    new TestClock(),
+  );
+}
+
+function service(repo: GitHubKnowledgeRepository): KnowledgeService {
+  const clock = new TestClock();
+  return new KnowledgeService(
+    repo,
+    new InMemorySearchIndex(),
+    new BasicPrivacyScanner(),
+    new InMemoryProposalStore(clock),
+    clock,
+    createDefaultConfig('owner/knowledge'),
+  );
+}
+
+describe('GitHub SSOT repository', () => {
+  it('bootstraps an empty private repository atomically and resumes idempotently', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    const result = await repo.bootstrap();
+    expect(result).toMatchObject({ status: 'initialized', branch: 'main' });
+    const files = fake.files();
+    expect(files.has('.knowledge-repo/bootstrap.lock')).toBe(false);
+    expect(files.has('.knowledge-repo/manifest.yaml')).toBe(true);
+    expect(files.has('.knowledge-repo/migrations.jsonl')).toBe(true);
+    expect(files.has('INDEX.md')).toBe(true);
+    await expect(repo.bootstrap()).resolves.toMatchObject({
+      status: 'already_initialized',
+      head: result.head,
+    });
+  });
+
+  it('persists capture/apply to GitHub and rebuilds search from only the remote SSOT', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const firstService = service(repo);
+    const proposal = await firstService.capture({
+      entry: validEntry(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'github-capture-operation',
+    });
+    await firstService.applyProposal({
+      proposalId: String(proposal.proposal_id),
+      proposalDigest: String(proposal.proposal_digest),
+      idempotencyKey: 'github-apply-operation',
+      expectedHead: String(proposal.base_head),
+    });
+
+    expect([...fake.files().keys()].some((path) => path.startsWith('knowledge/mechanisms/'))).toBe(true);
+    expect(fake.files().get('INDEX.md')).toContain('Optimistic concurrency');
+
+    const rebuiltService = service(repository(fake));
+    const search = await rebuiltService.search({ query: 'optimistic concurrency' });
+    expect(search).toMatchObject({ result_count: 1 });
+    expect(JSON.stringify(search)).toContain(ENTRY_ID);
+  });
+
+  it('allows one of 100 competing writers without a lost update', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const head = (await repo.snapshot()).head;
+    const writes = await Promise.allSettled(
+      Array.from({ length: 100 }, async (_, index) =>
+        repo.commitUpsert(head, validEntry(), {
+          operationId: `operation-${String(index)}`,
+          idempotencyKey: `idempotency-${String(index)}`,
+          riskLevel: 'low',
+        }),
+      ),
+    );
+    expect(writes.filter((write) => write.status === 'fulfilled')).toHaveLength(1);
+    expect(writes.filter((write) => write.status === 'rejected')).toHaveLength(99);
+    expect((await repo.snapshot()).entries).toHaveLength(1);
+  });
+
+  it('never changes visible HEAD when blob, tree, or commit creation fails', async () => {
+    for (const fault of ['blob', 'tree', 'commit'] as const) {
+      const fake = new FakeGitHub();
+      const repo = repository(fake);
+      await repo.bootstrap();
+      const head = (await repo.snapshot()).head;
+      fake.failAt = fault;
+      await expect(
+        repo.commitUpsert(head, validEntry(), {
+          operationId: `fault-${fault}`,
+          idempotencyKey: `fault-key-${fault}`,
+          riskLevel: 'low',
+        }),
+      ).rejects.toMatchObject({ code: 'GITHUB_API_ERROR' });
+      expect(fake.ref).toBe(head);
+    }
+  });
+
+  it('recovers an ambiguous successful ref update without duplicating the commit', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const head = (await repo.snapshot()).head;
+    fake.failAt = 'ref-after-update';
+    await expect(
+      repo.commitUpsert(head, validEntry(), {
+        operationId: 'ambiguous-operation',
+        idempotencyKey: 'ambiguous-idempotency',
+        riskLevel: 'low',
+      }),
+    ).resolves.toMatchObject({ changedEntryIds: [ENTRY_ID] });
+    expect((await repo.snapshot()).entries).toHaveLength(1);
+  });
+
+  it('round-trips canonical YAML frontmatter and uses required GitHub headers', async () => {
+    const entry = validEntry();
+    expect(parseKnowledgeEntry(serializeKnowledgeEntry(entry), 'entry.md')).toEqual({
+      ...entry,
+      markdownBody: `# ${entry.frontmatter.title}\n\n${entry.markdownBody.trim()}`,
+    });
+
+    const fake = new FakeGitHub();
+    await repository(fake).bootstrap();
+    expect(fake.requests.every((request) => request.authorized)).toBe(true);
+    expect(fake.requests.every((request) => request.apiVersion === GITHUB_API_VERSION)).toBe(true);
+    expect(GITHUB_API_VERSION).toBe('2026-03-10');
+    expect(JSON.stringify(fake.requests)).not.toContain('github_pat_test_secret_1234567890');
+  });
+
+  it('reports read-only permission and never attempts to bypass branch policy', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const head = (await repo.snapshot()).head;
+    fake.pushPermission = false;
+    await expect(
+      repo.commitUpsert(head, validEntry(), {
+        operationId: 'protected-operation',
+        idempotencyKey: 'protected-idempotency',
+        riskLevel: 'low',
+      }),
+    ).rejects.toMatchObject({ code: 'BRANCH_PROTECTED' });
+    expect(fake.ref).toBe(head);
+  });
+});

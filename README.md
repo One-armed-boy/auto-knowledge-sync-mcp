@@ -2,9 +2,9 @@
 
 개발 세션에서 얻은 일반화 가능한 기술 지식을 안전하고 완결된 문서로 정리해 private GitHub 저장소에 축적하고, 이후 검색·검증·보강·재구성할 수 있게 하는 로컬 MCP 서버입니다.
 
-이 저장소는 현재 **M1 실행 골격 완료 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
+이 저장소는 현재 **M2 GitHub SSOT 구현 완료·실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
 
-> 현재 실행 코드는 GitHub에 연결하지 않는 인메모리 M1 구현입니다. 프로세스를 종료하면 포착한 데이터가 사라지므로 실제 지식 저장 용도로 사용하면 안 됩니다. GitHub SSOT, PAT 진단, 원자적 커밋과 마이그레이션은 M2에서 구현합니다.
+> GitHub REST 경로와 원자적 writer는 구현됐지만 이 checkout에는 사용자의 private test repository와 PAT가 없으므로 실제 GitHub 통합 gate는 아직 실행되지 않았습니다. 이 gate 전에는 production-ready로 간주하지 않습니다. `--memory`는 테스트 전용이며 프로세스 종료 시 데이터가 사라집니다.
 
 ## 핵심 원칙
 
@@ -47,10 +47,12 @@
 - 요구사항 인터뷰: 완료
 - 상세 설계: 완료
 - M1 실행 가능한 골격: 완료
-- 다음 단계: M2 GitHub SSOT vertical slice
+- M2 GitHub SSOT 구현과 fake 계약 gate: 완료
+- M2 실제 private repository gate: 자격 증명 대기
+- 다음 단계: 실제 저장소 gate 후 M3 안전한 포착 alpha
 - 라이선스 목표: Apache-2.0
 
-## M1 개발 및 검증
+## 개발 및 검증
 
 요구 사항은 Node.js 24 이상입니다.
 
@@ -59,13 +61,33 @@ npm ci
 npm run check
 ```
 
-빌드된 stdio MCP를 직접 실행하려면 다음 명령을 사용합니다.
+처음 한 번 private repository를 초기화합니다. PAT 파일은 regular file, `0600`, 16KiB 이하이어야 합니다.
 
 ```bash
 npm run build
-node dist/cli.js serve --stdio --repository owner/repository
+node dist/cli.js init \
+  --repository owner/private-knowledge \
+  --token-file /absolute/path/to/github_pat
+```
+
+진단 후 stdio MCP를 실행합니다.
+
+```bash
+node dist/cli.js doctor \
+  --repository owner/private-knowledge \
+  --token-file /absolute/path/to/github_pat
+
+node dist/cli.js serve --stdio \
+  --repository owner/private-knowledge \
+  --token-file /absolute/path/to/github_pat
+```
+
+GitHub 없이 M1 fake를 실행하는 개발 전용 명령은 다음과 같습니다.
+
+```bash
+node dist/cli.js serve --stdio --memory
 ```
 
 현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
 
-`npm run check`는 lint, strict typecheck, 13개 단위·MCP 계약 테스트, 프로덕션 빌드를 실행합니다. 계약 테스트에는 공식 MCP client를 사용한 전체 fake vertical slice와 실제 stdio transport의 protocol-only 출력 검사가 포함됩니다.
+`npm run check`는 lint, strict typecheck, 25개 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드를 실행합니다. GitHub 계약 테스트는 원자적 commit/ref 흐름, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.

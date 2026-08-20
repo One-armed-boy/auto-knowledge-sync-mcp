@@ -28,7 +28,17 @@ export function createDefaultConfig(repositorySlug = 'memory/local-specification
 }
 
 export async function readSecretFile(path: string): Promise<string> {
-  const metadata = await lstat(path);
+  let metadata;
+  try {
+    metadata = await lstat(path);
+  } catch {
+    throw new AppError(
+      'CONFIG_INVALID',
+      'The configured secret file cannot be read.',
+      false,
+      'Create the PAT file at the configured absolute path with permission 0600.',
+    );
+  }
   if (!metadata.isFile() || metadata.isSymbolicLink()) {
     throw new AppError(
       'CONFIG_INVALID',
