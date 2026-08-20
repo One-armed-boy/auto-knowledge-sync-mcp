@@ -25,6 +25,9 @@ ledger에는 사용하지 않는다.
 - 파일과 디렉터리는 각각 `0600`, `0700`으로 제한하고 extension loading을 금지한다.
 - query는 Unicode token으로 다시 구성해 prepared parameter로 전달하며 FTS 문법을 직접 수용하지 않는다.
 - vector search는 계속 비활성 기본값이다.
+- 평상시 검색은 remote HEAD만 확인하고, HEAD가 바뀌면 Git tree changed-path delta를 계산한다.
+- knowledge 문서 변경은 entry 단위 incremental transaction으로 반영한다. evidence·manifest·policy·review
+  변경은 전체 snapshot validation과 full rebuild로 안전하게 축소한다.
 
 ## 결과
 
@@ -33,4 +36,6 @@ ledger에는 사용하지 않는다.
 - 동기 API는 MCP process의 event loop를 점유한다. 10k-document SLO에서 cold build와 query latency를
   측정하고, 예산을 넘을 때 worker 분리나 다른 adapter를 재검토한다.
 - Node 24 module 안정성 위험은 고정 image version, 작은 adapter 경계, 손상 시 rebuild로 제한한다.
-- 현재 구현은 full snapshot transaction이다. Git changed-path incremental sync는 다음 단계다.
+- 10,000문서·50,000 section synthetic baseline 세 차례에서 full rebuild 798.45~869.20ms,
+  warm query p95 0.22~0.44ms, single-document incremental update 27.27~29.62ms를 관찰했다.
+  remote-inclusive SLO 측정은 별도 gate다.

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "search-performance.sqlite-fts5.v1",
+  "runtime": "v24.14.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "documents": 10000,
+  "sections": 50000,
+  "query_runs_per_observation": 50,
+  "observations": [
+    {
+      "full_rebuild_ms": 852.64,
+      "warm_query_p50_ms": 0.13,
+      "warm_query_p95_ms": 0.44,
+      "single_changed_document_ms": 29.01
+    },
+    {
+      "full_rebuild_ms": 869.2,
+      "warm_query_p50_ms": 0.14,
+      "warm_query_p95_ms": 0.25,
+      "single_changed_document_ms": 29.62
+    },
+    {
+      "full_rebuild_ms": 798.45,
+      "warm_query_p50_ms": 0.13,
+      "warm_query_p95_ms": 0.22,
+      "single_changed_document_ms": 27.27
+    }
+  ],
+  "scope": "SQLite adapter only; GitHub tree/blob/network and repository validation excluded",
+  "slo": {
+    "full_rebuild_under_60s": true,
+    "warm_query_p95_under_500ms": true,
+    "single_change_under_2s": true
+  }
+}

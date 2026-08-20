@@ -6,6 +6,7 @@ import type {
   KnowledgeEntry,
   RepositorySnapshot,
 } from '../domain/types.js';
+import type { SearchIndexChange } from './search-index.js';
 
 export interface KnowledgeRepository {
   readonly adapterName: string;
@@ -19,4 +20,16 @@ export interface KnowledgeRepository {
     evidenceCards?: readonly EvidenceCard[],
     challengeReview?: ChallengeReview,
   ): Promise<CommitResult>;
+}
+
+export interface IndexSnapshot {
+  readonly snapshot: RepositorySnapshot;
+  readonly changedPaths: readonly string[];
+  readonly changes: readonly SearchIndexChange[];
+  readonly requiresFullSync: boolean;
+}
+
+export interface IncrementalKnowledgeRepository extends KnowledgeRepository {
+  currentHead(): Promise<string | undefined>;
+  snapshotForIndex(previousHead: string): Promise<IndexSnapshot>;
 }

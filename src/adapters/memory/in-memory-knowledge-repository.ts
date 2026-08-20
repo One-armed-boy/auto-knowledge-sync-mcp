@@ -19,11 +19,15 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
 
   public snapshot(): Promise<RepositorySnapshot> {
     return Promise.resolve({
-      head: this.currentHead(),
+      head: this.revisionHead(),
       entries: [...this.#entries.values()],
       evidence: [...this.#evidence.values()],
       reviews: [...this.#reviews.values()],
     });
+  }
+
+  public currentHead(): Promise<string> {
+    return Promise.resolve(this.revisionHead());
   }
 
   public get(entryId: string): Promise<KnowledgeEntry | undefined> {
@@ -55,7 +59,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       return Promise.resolve({ ...previous.result, duplicate: true });
     }
 
-    if (expectedHead !== this.currentHead()) {
+    if (expectedHead !== this.revisionHead()) {
       throw new AppError(
         'HEAD_CONFLICT',
         'The repository head changed before the commit.',
@@ -71,7 +75,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     }
     this.#revision += 1;
     const result: CommitResult = {
-      head: this.currentHead(),
+      head: this.revisionHead(),
       changedEntryIds: [entry.frontmatter.id],
       changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
       changedReviewIds:
@@ -82,7 +86,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     return Promise.resolve(result);
   }
 
-  private currentHead(): string {
+  private revisionHead(): string {
     return `memory-head-${String(this.#revision)}`;
   }
 }

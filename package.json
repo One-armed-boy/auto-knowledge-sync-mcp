@@ -17,6 +17,7 @@
     "eval:privacy": "npm run build --silent && npm run eval:privacy:built",
     "eval:privacy:built": "node dist/evaluation/run-privacy-evaluation.js",
     "eval:leakage": "npm run build --silent && vitest run test/leakage-canary.test.ts",
+    "eval:search": "npm run build --silent && node dist/evaluation/run-search-performance.js",
     "eval:detector-spike": "npm run build --silent && node dist/evaluation/run-secret-detector-spike.js",
     "eval:ast-spike": "npm run build --silent && node dist/evaluation/run-ast-detector-spike.js",
     "eval:ast-multilang": "npm run build --silent && node dist/evaluation/run-multilanguage-ast-evaluation.js",

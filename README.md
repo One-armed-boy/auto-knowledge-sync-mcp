@@ -60,7 +60,8 @@
 - M3 contextual multilingual identifier·multi-language clone corpus v2: 완료
 - M3 checksum-pinned local multilingual NER 350문서 비교: 완료, 기본값 비승격
 - M4 SQLite FTS5 section index·원자적 full-sync·lexical search: 완료
-- 다음 단계: M4 Git changed-path incremental sync와 10k-document 성능 baseline
+- M4 Git changed-path delta·SQLite incremental update·10k index baseline: 완료
+- 다음 단계: M4 retrieval quality/staleness evaluation과 remote-inclusive performance measurement
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

@@ -17,10 +17,13 @@ import type {
   SourceContext,
 } from '../domain/types.js';
 import type { Clock } from '../ports/clock.js';
-import type { KnowledgeRepository } from '../ports/knowledge-repository.js';
+import type {
+  IncrementalKnowledgeRepository,
+  KnowledgeRepository,
+} from '../ports/knowledge-repository.js';
 import type { PrivacyScanner } from '../ports/privacy-scanner.js';
 import type { ProposalStore } from '../ports/proposal-store.js';
-import type { SearchIndex } from '../ports/search-index.js';
+import type { IncrementalSearchIndex, SearchIndex } from '../ports/search-index.js';
 
 const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
   'verified',
@@ -106,9 +109,13 @@ export class KnowledgeService {
     readonly statuses?: readonly KnowledgeStatus[];
   }): Promise<Record<string, unknown>> {
     await this.initialize();
-    const snapshot = await this.safeSnapshot();
-    if (this.searchIndex.state().head !== snapshot.head) {
-      await this.searchIndex.sync(snapshot.head, snapshot.entries);
+    const incrementalRepository = this.repository as Partial<IncrementalKnowledgeRepository>;
+    if (typeof incrementalRepository.currentHead === 'function') {
+      const currentHead = await incrementalRepository.currentHead();
+      const index = this.searchIndex.state();
+      if (!index.fresh || currentHead !== index.head) await this.refreshIndex();
+    } else {
+      await this.refreshIndex();
     }
     const hits = await this.searchIndex.search({
       query: input.query,
@@ -666,8 +673,43 @@ export class KnowledgeService {
   }
 
   private async refreshIndex(): Promise<void> {
-    const snapshot = await this.safeSnapshot();
     const index = this.searchIndex.state();
+    const incrementalRepository = this.repository as Partial<IncrementalKnowledgeRepository>;
+    const incrementalIndex = this.searchIndex as Partial<IncrementalSearchIndex>;
+    if (
+      index.fresh &&
+      index.head !== 'uninitialized' &&
+      typeof incrementalRepository.currentHead === 'function'
+    ) {
+      const currentHead = await incrementalRepository.currentHead();
+      if (currentHead === index.head) return;
+    }
+    if (
+      typeof incrementalRepository.snapshotForIndex === 'function' &&
+      index.head !== 'uninitialized'
+    ) {
+      const indexed = await incrementalRepository.snapshotForIndex(index.head);
+      await this.assertSnapshotSafe(indexed.snapshot);
+      if (index.head === indexed.snapshot.head && index.documents === indexed.snapshot.entries.length) {
+        return;
+      }
+      if (
+        !indexed.requiresFullSync &&
+        index.documents === indexed.snapshot.entries.length &&
+        typeof incrementalIndex.syncIncremental === 'function'
+      ) {
+        await incrementalIndex.syncIncremental(
+          indexed.snapshot.head,
+          indexed.snapshot.entries,
+          indexed.changedPaths,
+          indexed.changes,
+        );
+        return;
+      }
+      await this.searchIndex.sync(indexed.snapshot.head, indexed.snapshot.entries);
+      return;
+    }
+    const snapshot = await this.safeSnapshot();
     if (index.head !== snapshot.head || index.documents !== snapshot.entries.length) {
       await this.searchIndex.sync(snapshot.head, snapshot.entries);
     }

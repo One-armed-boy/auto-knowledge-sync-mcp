@@ -3,7 +3,12 @@ import { chmodSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join } from 'node:path';
 
-import type { DatabaseSync, DatabaseSyncOptions, SQLInputValue } from 'node:sqlite';
+import type {
+  DatabaseSync,
+  DatabaseSyncOptions,
+  SQLInputValue,
+  StatementSync,
+} from 'node:sqlite';
 
 import type {
   Confidence,
@@ -13,7 +18,11 @@ import type {
   SearchQuery,
   Volatility,
 } from '../../domain/types.js';
-import type { SearchIndex, SearchIndexState } from '../../ports/search-index.js';
+import type {
+  IncrementalSearchIndex,
+  SearchIndexState,
+  SearchIndexChange,
+} from '../../ports/search-index.js';
 
 const require = createRequire(import.meta.url);
 
@@ -22,7 +31,7 @@ type DatabaseSyncConstructor = new (
   options?: DatabaseSyncOptions,
 ) => DatabaseSync;
 
-export const SQLITE_INDEXER_VERSION = 'sqlite-fts5-v1';
+export const SQLITE_INDEXER_VERSION = 'sqlite-fts5-v2';
 export const SQLITE_SEARCH_SCHEMA_VERSION = 1;
 export const DEFAULT_CACHE_DIRECTORY = '/var/lib/auto-knowledge-sync';
 
@@ -61,7 +70,7 @@ export function sqliteCachePath(
   return join(cacheDirectory, `knowledge-${namespace}.sqlite`);
 }
 
-export class SqliteSearchIndex implements SearchIndex {
+export class SqliteSearchIndex implements IncrementalSearchIndex {
   #database: DatabaseSync | undefined;
 
   public constructor(public readonly databasePath: string) {
@@ -99,37 +108,77 @@ export class SqliteSearchIndex implements SearchIndex {
         DELETE FROM entries;
       `);
       for (const entry of entries) {
-        const { frontmatter } = entry;
-        insertEntry.run(
-          frontmatter.id,
-          frontmatter.title,
-          JSON.stringify(frontmatter.aliases),
-          JSON.stringify(frontmatter.tags),
-          frontmatter.knowledge_type,
-          frontmatter.status,
-          frontmatter.confidence,
-          frontmatter.volatility,
-          frontmatter.created_at,
-          frontmatter.updated_at,
-          frontmatter.verified_at,
+        insertIndexedEntry(
+          entry,
+          insertEntry,
+          insertSection,
+          insertRelation,
+          insertVersion,
         );
-        for (const section of markdownSections(entry.markdownBody, frontmatter.title)) {
-          insertSection.run(
-            frontmatter.id,
-            section.ordinal,
-            frontmatter.title,
-            frontmatter.aliases.join(' '),
-            frontmatter.tags.join(' '),
-            section.heading,
-            section.context,
-            section.body,
-          );
-        }
-        for (const relation of frontmatter.relations) {
-          insertRelation.run(frontmatter.id, relation.type, relation.target_id);
-        }
-        for (const version of frontmatter.version_scope) {
-          insertVersion.run(frontmatter.id, version.system, version.constraint);
+      }
+      database
+        .prepare(`
+          UPDATE index_state
+          SET head = ?, documents = ?, indexed_at = ?
+          WHERE singleton = 1
+        `)
+        .run(head, entries.length, new Date().toISOString());
+      database.exec('COMMIT');
+    } catch (error: unknown) {
+      if (database.isTransaction) database.exec('ROLLBACK');
+      throw error;
+    }
+    return Promise.resolve();
+  }
+
+  public syncIncremental(
+    head: string,
+    entries: readonly KnowledgeEntry[],
+    changedPaths: readonly string[],
+    changes: readonly SearchIndexChange[],
+  ): Promise<void> {
+    const database = this.database();
+    const deleteSections = database.prepare('DELETE FROM sections_fts WHERE entry_id = ?');
+    const deleteRelations = database.prepare('DELETE FROM relations WHERE source_id = ?');
+    const deleteVersions = database.prepare('DELETE FROM versions WHERE entry_id = ?');
+    const deleteEntry = database.prepare('DELETE FROM entries WHERE id = ?');
+    const insertEntry = database.prepare(`
+      INSERT INTO entries (
+        id, title, aliases_json, tags_json, knowledge_type, status, confidence,
+        volatility, created_at, updated_at, verified_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const insertSection = database.prepare(`
+      INSERT INTO sections_fts (
+        entry_id, section_ordinal, title, aliases, tags, heading, context, body
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const insertRelation = database.prepare(
+      'INSERT INTO relations (source_id, relation_type, target_id) VALUES (?, ?, ?)',
+    );
+    const insertVersion = database.prepare(
+      'INSERT INTO versions (entry_id, system, constraint_text) VALUES (?, ?, ?)',
+    );
+
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      if (changedPaths.some(isKnowledgePath)) {
+        const uniqueChanges = new Map<string, KnowledgeEntry | null>();
+        for (const change of changes) uniqueChanges.set(change.entryId, change.entry);
+        for (const [entryId, entry] of uniqueChanges) {
+          deleteSections.run(entryId);
+          deleteRelations.run(entryId);
+          deleteVersions.run(entryId);
+          deleteEntry.run(entryId);
+          if (entry !== null) {
+            insertIndexedEntry(
+              entry,
+              insertEntry,
+              insertSection,
+              insertRelation,
+              insertVersion,
+            );
+          }
         }
       }
       database
@@ -220,12 +269,19 @@ export class SqliteSearchIndex implements SearchIndex {
   }
 
   public state(): SearchIndexState {
-    const row = this.database()
+    const database = this.database();
+    const row = database
       .prepare('SELECT head, documents FROM index_state WHERE singleton = 1')
       .get();
     const head = typeof row?.head === 'string' ? row.head : 'uninitialized';
     const documents = typeof row?.documents === 'number' ? row.documents : 0;
-    return { head, documents, fresh: head !== 'uninitialized' };
+    const actualDocuments = database.prepare('SELECT COUNT(*) AS count FROM entries').get();
+    const actualCount = typeof actualDocuments?.count === 'number' ? actualDocuments.count : -1;
+    return {
+      head,
+      documents,
+      fresh: head !== 'uninitialized' && actualCount === documents,
+    };
   }
 
   public close(): void {
@@ -290,6 +346,47 @@ function prepareCacheDirectory(databasePath: string): void {
 function removeDatabaseArtifacts(databasePath: string): void {
   for (const path of [databasePath, `${databasePath}-wal`, `${databasePath}-shm`, `${databasePath}-journal`]) {
     rmSync(path, { force: true });
+  }
+}
+
+function insertIndexedEntry(
+  entry: KnowledgeEntry,
+  insertEntry: StatementSync,
+  insertSection: StatementSync,
+  insertRelation: StatementSync,
+  insertVersion: StatementSync,
+): void {
+  const { frontmatter } = entry;
+  insertEntry.run(
+    frontmatter.id,
+    frontmatter.title,
+    JSON.stringify(frontmatter.aliases),
+    JSON.stringify(frontmatter.tags),
+    frontmatter.knowledge_type,
+    frontmatter.status,
+    frontmatter.confidence,
+    frontmatter.volatility,
+    frontmatter.created_at,
+    frontmatter.updated_at,
+    frontmatter.verified_at,
+  );
+  for (const section of markdownSections(entry.markdownBody, frontmatter.title)) {
+    insertSection.run(
+      frontmatter.id,
+      section.ordinal,
+      frontmatter.title,
+      frontmatter.aliases.join(' '),
+      frontmatter.tags.join(' '),
+      section.heading,
+      section.context,
+      section.body,
+    );
+  }
+  for (const relation of frontmatter.relations) {
+    insertRelation.run(frontmatter.id, relation.type, relation.target_id);
+  }
+  for (const version of frontmatter.version_scope) {
+    insertVersion.run(frontmatter.id, version.system, version.constraint);
   }
 }
 
@@ -403,6 +500,10 @@ function markdownSections(markdown: string, title: string): readonly MarkdownSec
   return sections.length > 0
     ? sections
     : [{ ordinal: 0, heading: 'Overview', context: title, body: markdown }];
+}
+
+function isKnowledgePath(path: string): boolean {
+  return /^knowledge\/.+\.md$/u.test(path);
 }
 
 function ftsMatchExpression(query: string): string | null {

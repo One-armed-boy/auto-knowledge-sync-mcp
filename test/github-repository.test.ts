@@ -126,6 +126,75 @@ describe('GitHub SSOT repository', () => {
     expect(JSON.stringify(rebuilt)).toContain(REVIEW_ID);
   });
 
+  it('derives a knowledge-only changed-path delta between GitHub heads', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const baseHead = (await repo.snapshot()).head;
+    const committed = await repo.commitUpsert(
+      baseHead,
+      validEntry(),
+      {
+        operationId: 'delta-operation-1',
+        idempotencyKey: 'delta-idempotency-1',
+        riskLevel: 'low',
+      },
+    );
+
+    const added = await repo.snapshotForIndex(baseHead);
+    expect(added).toMatchObject({
+      snapshot: { head: committed.head },
+      requiresFullSync: false,
+      changedPaths: ['INDEX.md', expect.stringMatching(/^knowledge\/.+\.md$/u)],
+    });
+    expect(added.changes).toHaveLength(1);
+    expect(added.changes[0]).toMatchObject({ entryId: ENTRY_ID, entry: { frontmatter: validEntry().frontmatter } });
+
+    const revised = validEntry({ title: 'Optimistic concurrency revised' });
+    const revisedCommit = await repo.commitUpsert(
+      committed.head,
+      revised,
+      {
+        operationId: 'delta-operation-2',
+        idempotencyKey: 'delta-idempotency-2',
+        riskLevel: 'low',
+      },
+    );
+    const changed = await repo.snapshotForIndex(committed.head);
+    expect(changed.snapshot.head).toBe(revisedCommit.head);
+    expect(changed.requiresFullSync).toBe(false);
+    expect(changed.changes).toHaveLength(2);
+    expect(changed.changes[0]).toEqual({ entryId: ENTRY_ID, entry: null });
+    expect(changed.changes[1]).toMatchObject({
+      entryId: ENTRY_ID,
+      entry: { frontmatter: revised.frontmatter },
+    });
+  });
+
+  it('requires full index validation when an evidence artifact changes with a knowledge entry', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const baseHead = (await repo.snapshot()).head;
+    const committed = await repo.commitUpsert(
+      baseHead,
+      validEntry(),
+      {
+        operationId: 'delta-evidence-operation',
+        idempotencyKey: 'delta-evidence-idempotency',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+
+    const delta = await repo.snapshotForIndex(baseHead);
+
+    expect(delta.snapshot.head).toBe(committed.head);
+    expect(delta.requiresFullSync).toBe(true);
+    expect(delta.changedPaths.some((path) => path.startsWith('evidence/'))).toBe(true);
+    expect(delta.changes).toEqual([]);
+  });
+
   it('allows one of 100 competing writers without a lost update', async () => {
     const fake = new FakeGitHub();
     const repo = repository(fake);

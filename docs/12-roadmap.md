@@ -189,12 +189,13 @@ Exit gate:
 작업:
 
 - [x] SQLite FTS5 schema와 transaction full-snapshot indexer
-- Git changed-path incremental sync
+- [x] Git changed-path delta와 SQLite entry incremental sync (evidence/manifest 변경은 full-sync fallback)
 - [x] Markdown H2 section chunking과 context prefix
 - [x] BM25와 title/alias boost, status filter
 - status/confidence/version/stale ranking
 - typed relation projection와 contradiction lane
 - [x] `search_knowledge`, `get_knowledge`
+- [x] 10k-document SQLite index benchmark harness와 초기 baseline
 - query intent와 token budget
 - deterministic INDEX.md generation
 - retrieval eval dataset와 harness

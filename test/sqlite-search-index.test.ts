@@ -90,6 +90,87 @@ describe('SQLite FTS5 search index', () => {
     ).resolves.toMatchObject([{ entryId: original.frontmatter.id }]);
   });
 
+  it('updates only changed entries and preserves unrelated sections', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const original = validEntry();
+    const unrelated = entryWith({
+      id: '018f1e50-7a2b-7c3d-8e4f-6123456789ab',
+      title: 'Independent queue mechanics',
+      status: 'verified',
+    });
+    await index.sync('head-before', [original, unrelated]);
+    const revised = {
+      ...original,
+      markdownBody: COMPLETE_BODY.replace(
+        'Optimistic concurrency for repository writes',
+        'Conditional write reconciliation',
+      ),
+    };
+
+    await index.syncIncremental(
+      'head-after',
+      [revised, unrelated],
+      ['knowledge/mechanisms/optimistic-concurrency.md'],
+      [
+        { entryId: original.frontmatter.id, entry: null },
+        { entryId: revised.frontmatter.id, entry: revised },
+      ],
+    );
+
+    const revisedHits = await index.search({
+      query: 'conditional write reconciliation',
+      limit: 5,
+      statuses: ['verified'],
+    });
+    expect(revisedHits.some((hit) => hit.entryId === original.frontmatter.id)).toBe(true);
+    const unrelatedHits = await index.search({
+      query: 'independent queue mechanics',
+      limit: 5,
+      statuses: ['verified'],
+    });
+    expect(unrelatedHits.some((hit) => hit.entryId === unrelated.frontmatter.id)).toBe(true);
+    expect(index.state()).toEqual({ head: 'head-after', documents: 2, fresh: true });
+  });
+
+  it('advances the index head for non-knowledge changes without rewriting documents', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const entry = validEntry();
+    await index.sync('head-before', [entry]);
+
+    await index.syncIncremental('head-after', [entry], ['INDEX.md'], []);
+
+    expect(index.state()).toEqual({ head: 'head-after', documents: 1, fresh: true });
+    await expect(
+      index.search({ query: 'optimistic concurrency', limit: 5, statuses: ['verified'] }),
+    ).resolves.toMatchObject([{ entryId: entry.frontmatter.id }]);
+  });
+
+  it('rolls back an incremental replacement when the new entry is invalid', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const original = validEntry();
+    await index.sync('head-before', [original]);
+    const invalid = validEntry({
+      relations: [
+        { type: 'related-to', target_id: '018f1e50-7a2b-7c3d-8e4f-7123456789ab' },
+        { type: 'related-to', target_id: '018f1e50-7a2b-7c3d-8e4f-7123456789ab' },
+      ],
+    });
+
+    expect(() =>
+      index.syncIncremental(
+        'head-after',
+        [invalid],
+        ['knowledge/mechanisms/optimistic-concurrency.md'],
+        [{ entryId: original.frontmatter.id, entry: invalid }],
+      ),
+    ).toThrow();
+
+    expect(index.state()).toEqual({ head: 'head-before', documents: 1, fresh: true });
+    await expect(
+      index.search({ query: 'optimistic concurrency', limit: 5, statuses: ['verified'] }),
+    ).resolves.toMatchObject([{ entryId: original.frontmatter.id }]);
+  });
+
   it('rebuilds a corrupt disposable cache and derives stable repository namespaces', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-sqlite-'));
     const path = sqliteCachePath(directory, 'owner/knowledge', 'main');
@@ -117,6 +198,20 @@ describe('SQLite FTS5 search index', () => {
     const rebuilt = track(new SqliteSearchIndex(path));
 
     expect(rebuilt.state()).toEqual({ head: 'uninitialized', documents: 0, fresh: false });
+  });
+
+  it('marks a semantically incomplete cache stale before HEAD reuse', async () => {
+    const path = await temporaryDatabasePath();
+    const index = track(new SqliteSearchIndex(path));
+    await index.sync('head-before', [validEntry()]);
+    index.close();
+    const database = new DatabaseSync(path);
+    database.exec('DELETE FROM entries');
+    database.close();
+
+    const reopened = track(new SqliteSearchIndex(path));
+
+    expect(reopened.state()).toEqual({ head: 'head-before', documents: 1, fresh: false });
   });
 
   it('is the default GitHub application index without adding mandatory setup', async () => {

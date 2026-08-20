@@ -11,6 +11,8 @@ import type {
 } from '../../domain/types.js';
 import type { Clock } from '../../ports/clock.js';
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
+import type { IndexSnapshot } from '../../ports/knowledge-repository.js';
+import type { SearchIndexChange } from '../../ports/search-index.js';
 import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
 import {
   challengeReviewPath,
@@ -74,6 +76,61 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       evidence: state.evidence,
       reviews: state.reviews,
     };
+  }
+
+  public async currentHead(): Promise<string | undefined> {
+    return this.client.getReference(await this.branch());
+  }
+
+  public async snapshotForIndex(previousHead: string): Promise<IndexSnapshot> {
+    const state = await this.loadState();
+    const snapshot: RepositorySnapshot = {
+      head: state.head,
+      entries: state.entries,
+      evidence: state.evidence,
+      reviews: state.reviews,
+    };
+    if (previousHead === 'uninitialized' || previousHead === state.head) {
+      return { snapshot, changedPaths: [], changes: [], requiresFullSync: false };
+    }
+
+    let previousTree: readonly GitHubTreeItem[];
+    try {
+      previousTree = (await this.readTree(previousHead)).tree;
+    } catch {
+      return { snapshot, changedPaths: [], changes: [], requiresFullSync: true };
+    }
+    const changedPaths = changedManagedPaths(previousTree, state.tree);
+    const requiresFullSync = changedPaths.some(
+      (path) => path !== 'INDEX.md' && !isKnowledgeDocumentPath(path),
+    );
+    if (requiresFullSync) {
+      return { snapshot, changedPaths, changes: [], requiresFullSync: true };
+    }
+
+    const beforeByPath = new Map(previousTree.map((item) => [item.path, item]));
+    const afterByPath = new Map(state.tree.map((item) => [item.path, item]));
+    const currentEntriesByPath = new Map<string, KnowledgeEntry>();
+    for (const entry of state.entries) {
+      const path = state.pathsById.get(entry.frontmatter.id);
+      if (path !== undefined) currentEntriesByPath.set(path, entry);
+    }
+    const changes: SearchIndexChange[] = [];
+    for (const path of changedPaths.filter(isKnowledgeDocumentPath)) {
+      const before = beforeByPath.get(path);
+      if (before?.type === 'blob') {
+        const oldEntry = parseKnowledgeEntry(await this.client.getBlob(before.sha), path);
+        changes.push({ entryId: oldEntry.frontmatter.id, entry: null });
+      }
+      const after = afterByPath.get(path);
+      if (after?.type === 'blob') {
+        const newEntry = currentEntriesByPath.get(path);
+        if (newEntry !== undefined) {
+          changes.push({ entryId: newEntry.frontmatter.id, entry: newEntry });
+        }
+      }
+    }
+    return { snapshot, changedPaths, changes, requiresFullSync: false };
   }
 
   public async get(entryId: string): Promise<KnowledgeEntry | undefined> {
@@ -319,7 +376,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
             branch,
             commitSha: head,
             repositorySchema: manifest.repository_schema_version,
-            indexerVersion: 'sqlite-fts5-v1',
+            indexerVersion: 'sqlite-fts5-v2',
             embeddingModelVersion: 'disabled',
           }),
         };
@@ -466,6 +523,27 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
 
 function isManaged(path: string): boolean {
   return path === 'INDEX.md' || MANAGED_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function isKnowledgeDocumentPath(path: string): boolean {
+  return /^knowledge\/.+\.md$/u.test(path);
+}
+
+function changedManagedPaths(
+  before: readonly GitHubTreeItem[],
+  after: readonly GitHubTreeItem[],
+): readonly string[] {
+  const beforeByPath = new Map(before.map((item) => [item.path, item]));
+  const afterByPath = new Map(after.map((item) => [item.path, item]));
+  const paths = new Set<string>([...beforeByPath.keys(), ...afterByPath.keys()]);
+  return [...paths]
+    .filter((path) => {
+      if (!isManaged(path)) return false;
+      const previous = beforeByPath.get(path);
+      const current = afterByPath.get(path);
+      return previous?.type !== current?.type || previous?.sha !== current?.sha;
+    })
+    .sort((left, right) => left.localeCompare(right));
 }
 
 function operationFingerprint(
