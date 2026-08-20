@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "leakage-canary.v1",
+  "operation_count": 8,
+  "representations_checked": [
+    "plain",
+    "base64",
+    "uri-component"
+  ],
+  "sinks": [
+    {
+      "sink": "stdout",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "stderr",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "mcp-content",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "mcp-structured-content",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "application-error",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "proposal-store",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "github-request",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "github-blob",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "github-commit-message",
+      "status": "passed",
+      "leak_count": 0
+    },
+    {
+      "sink": "local-artifact-cache",
+      "status": "not-applicable",
+      "leak_count": 0,
+      "reason": "M3 has only a cache identity function and no artifact cache writer."
+    },
+    {
+      "sink": "local-artifact-temp",
+      "status": "not-applicable",
+      "leak_count": 0,
+      "reason": "The production mutation path does not create local artifact temporary files."
+    }
+  ],
+  "summary": {
+    "required": 9,
+    "passed": 9,
+    "failed": 0,
+    "not_applicable": 2
+  },
+  "passed": true
+}

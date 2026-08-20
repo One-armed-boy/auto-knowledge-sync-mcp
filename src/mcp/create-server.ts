@@ -127,6 +127,9 @@ export function createMcpServer(service: KnowledgeService): McpServer {
           proposalDigest: input.proposal_digest,
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
+          ...(input.source_context === undefined
+            ? {}
+            : { sourceContext: toSourceContext(input.source_context) }),
         }),
       ),
   );

@@ -124,13 +124,23 @@ fragment는 포함하지 않는다. 현재 결과는 체크인된 합성 case에
 않은 기업 데이터 전체에 대한 recall 추정치가 아니다. 외부 benchmark와 red-team corpus는 별도
 provenance 및 license 검토 후 새 corpus version으로 추가한다.
 
-canary는 다음 sink 전체에서 검색한다.
+### 5.2 전체 sink leakage canary
 
-- stdout/stderr
-- cache and temp
-- proposal response
-- error object
-- GitHub blobs/commit messages
+`npm run eval:leakage`는 후보 본문의 secret canary가 세 승인 모드 모두에서 차단되는지,
+scanner가 canary를 포함한 예외를 던져도 안전한 오류로 치환되는지, 일회성 source comparison
+fragment가 승인·최종 재검사 사이에 저장되지 않는지를 함께 실행한다. 검사 sink는 다음과 같다.
+
+- MCP stdout과 stderr
+- MCP text content와 structured content
+- application error object와 proposal store
+- GitHub request body/path, blob, commit message
+- local artifact cache와 temp writer
+
+`evaluation/results/leakage-canary-baseline.v1.json`은 값이나 관찰 원문 없이 sink별 상태와
+유출 개수만 저장한다. 필수 sink는 누락하거나 `not-applicable`로 표시할 수 없다. 현재 local
+artifact cache는 identity 함수만 있고 writer가 없으며 production mutation용 temp writer도
+없으므로 두 sink는 명시적 N/A다. N/A는 pass가 아니고 별도 집계되며, 해당 writer 도입 시
+[ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md)에 따라 실제 관찰로 교체해야 한다.
 
 ## 6. 완결성 평가
 

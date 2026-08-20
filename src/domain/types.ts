@@ -193,6 +193,6 @@ export interface Proposal {
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;
   readonly operation: 'capture' | 'challenge' | 'maintain';
-  readonly sourceContext: SourceContext;
+  readonly containedSourceCode: boolean;
   readonly expiresAt: string;
 }

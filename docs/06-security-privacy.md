@@ -117,9 +117,9 @@ secret의 실제 값은 오류에 포함하지 않고 category, detector ID, 안
 
 자동 수정이나 reconciliation 후 생성된 최종 tree를 처음부터 다시 검사한다. 입력 초안 통과를 최종 파일 통과로 간주하지 않는다.
 
-현재 baseline 구현은 새로운 Git HEAD를 처음 읽을 때 전체 canonical entry를 다시 검사하고, 같은 immutable HEAD에서는 검증 결과를 재사용한다. HEAD가 바뀌면 캐시는 무효화된다. 승인 제안은 적용 직전에 동일한 구조·privacy gate를 다시 통과해야 한다.
+현재 baseline 구현은 새로운 Git HEAD를 처음 읽을 때 전체 canonical entry를 다시 검사하고, 같은 immutable HEAD에서는 검증 결과를 재사용한다. HEAD가 바뀌면 캐시는 무효화된다. 승인 제안은 적용 직전에 동일한 구조·privacy gate를 다시 통과해야 한다. 코드 맥락의 승인 제안은 원본 비교 fragment를 보관하지 않고 `contained_source_code` 사실만 보관한다. 호스트가 apply 때 fragment를 다시 일회성 제출하지 않으면 최종 재검사를 fail-closed한다.
 
-선택적 로컬 deny file은 `schema_version: 1`, `deny_exact`, `deny_regex`를 지원한다. regex는 길이와 개수를 제한하고 backreference·nested repetition을 거부한다. 이 파일과 일시적인 source comparison fragment는 GitHub에 기록하지 않는다.
+선택적 로컬 deny file은 `schema_version: 1`, `deny_exact`, `deny_regex`를 지원한다. regex는 길이와 개수를 제한하고 backreference·nested repetition을 거부한다. 이 파일과 일시적인 source comparison fragment는 proposal, idempotency state, 응답, 오류, 로그, cache, 임시 파일, GitHub에 기록하지 않는다.
 
 ## 6. fail-closed 결정
 
@@ -231,3 +231,10 @@ stdio의 stdout은 MCP 프로토콜 전용이다. 로그는 stderr지만, 금지
 `npm run eval:privacy`로 평가한다. corpus SHA-256, 분모·분자, 임계값과 실패 case ID만
 결정적 report로 남기며 payload는 출력하지 않는다. CI는 임계값뿐 아니라 검토된 baseline
 report와의 차이도 실패시켜 detector나 corpus 변경을 명시적으로 검토하게 한다.
+
+`npm run eval:leakage`는 후보 secret과 일회성 source-comparison canary를 실제 MCP stdio,
+세 승인 모드, scanner 예외, proposal store, GitHub REST fake의 request/blob/commit 경로에
+통과시킨다. plain, base64, URI-component 표현의 유출을 검사하며 report에는 canary 값이나
+관찰 원문을 넣지 않는다. artifact cache와 artifact temp writer는 현재 제품 mutation 경로에
+없으므로 `not-applicable`이며 통과 수에 포함하지 않는다. 이 sink 중 하나를 구현하면 N/A를
+유지할 수 없고 같은 gate에 실제 관찰을 추가해야 한다.

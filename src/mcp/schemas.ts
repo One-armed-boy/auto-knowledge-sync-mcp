@@ -248,6 +248,7 @@ export const applyProposalInputSchema = z
     proposal_digest: z.string().regex(/^sha256:[0-9a-f]{64}$/u),
     idempotency_key: mutationId,
     expected_head: z.string().min(1).max(200),
+    source_context: sourceContextSchema.optional(),
   })
   .strict();
 

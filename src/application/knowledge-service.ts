@@ -41,6 +41,7 @@ export interface ApplyProposalCommand {
   readonly proposalDigest: string;
   readonly idempotencyKey: string;
   readonly expectedHead: string;
+  readonly sourceContext?: SourceContext;
 }
 
 export interface ChallengeCommand {
@@ -313,12 +314,18 @@ export class KnowledgeService {
         existing,
       );
     }
-    await this.assertSafe(proposal.entry, proposal.sourceContext);
+    const sourceContext: SourceContext = {
+      containedSourceCode: proposal.containedSourceCode,
+      privateComparisonFragments: proposal.containedSourceCode
+        ? (command.sourceContext?.privateComparisonFragments ?? [])
+        : [],
+    };
+    await this.assertSafe(proposal.entry, sourceContext);
     for (const card of proposal.evidenceCards) {
-      await this.assertSafe(card, proposal.sourceContext);
+      await this.assertSafe(card, sourceContext);
     }
     if (proposal.challengeReview !== undefined) {
-      await this.assertSafe(proposal.challengeReview, proposal.sourceContext);
+      await this.assertSafe(proposal.challengeReview, sourceContext);
     }
 
     const result = await this.repository.commitUpsert(
@@ -553,10 +560,7 @@ export class KnowledgeService {
         idempotencyKey: command.idempotencyKey,
         riskLevel,
         operation: options.operation,
-        sourceContext: {
-          containedSourceCode: command.sourceContext.containedSourceCode,
-          privateComparisonFragments: [...command.sourceContext.privateComparisonFragments],
-        },
+        containedSourceCode: command.sourceContext.containedSourceCode,
         expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
       } as const;
       this.proposalStore.put(proposal);
@@ -594,6 +598,7 @@ export class KnowledgeService {
     readonly entry: KnowledgeEntry;
     readonly challengeReview?: ChallengeReview;
     readonly riskLevel: RiskLevel;
+    readonly containedSourceCode: boolean;
     readonly expiresAt: string;
   }): Record<string, unknown> {
     return {
@@ -610,6 +615,7 @@ export class KnowledgeService {
         review_id: proposal.challengeReview?.frontmatter.id ?? null,
         title: proposal.entry.frontmatter.title,
         status: proposal.entry.frontmatter.status,
+        source_comparison_required_on_apply: proposal.containedSourceCode,
       },
     };
   }

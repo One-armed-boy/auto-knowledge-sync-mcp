@@ -245,7 +245,12 @@
   "proposal_id": "opaque-id",
   "proposal_digest": "sha256:...",
   "idempotency_key": "uuid",
-  "expected_head": "sha"
+  "expected_head": "sha",
+  "source_context": {
+    "contained_source_code": true,
+    "private_comparison_fragments": ["ephemeral original-context excerpt"],
+    "purpose": "source-independence-check"
+  }
 }
 ```
 
@@ -255,6 +260,8 @@
 - digest가 다르거나 TTL이 지나면 거부한다.
 - 원격 HEAD가 바뀌면 기존 proposal을 적용하지 않고 재생성하도록 한다.
 - 제안에는 정제된 결과와 diff만 남는다. private comparison material은 남지 않는다.
+- 최초 요청이 코드 맥락이었다면 `safe_diff.source_comparison_required_on_apply`가 `true`다. 이 경우 호스트는 `source_context`를 apply에 다시 제출해야 하며 누락하면 fail-closed한다.
+- apply의 `source_context`는 일회성 최종 재검사 입력이다. proposal digest, idempotency state, 응답, 로그, cache, GitHub에 넣지 않는다. 코드 맥락이 아니면 필드를 생략한다.
 - 사용자 승인의 진위는 호스트의 도구 승인 UX와 두 단계 호출로 확보한다. MCP는 사람을 가장한 호출을 암호학적으로 구분할 수 없음을 문서화한다.
 
 ## 7. `maintain_knowledge`

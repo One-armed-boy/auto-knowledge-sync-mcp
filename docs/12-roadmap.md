@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security 수직 슬라이스, 정량 gate와 detector 후보 spike 완료; 확대 corpus·전체 sink canary 진행 전 (2026-08-20)
+상태: admission/security 수직 슬라이스, 정량 gate, detector 후보 spike와 현재 sink canary 완료; 확대 corpus 진행 전 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -152,7 +152,7 @@ Exit gate:
 - in-memory proposal store, TTL, digest
 - [x] `capture_knowledge`, `apply_proposal` production path hard gate 통합
 - [x] versioned synthetic privacy·clone mutation corpus와 결정적 baseline report
-- [~] leakage canary baseline; 전체 sink·대규모 평가 대기
+- [x] 전체 현재 sink leakage canary baseline; artifact cache/temp는 writer 도입 전 명시적 N/A
 
 필수 spike:
 
@@ -162,7 +162,7 @@ Exit gate:
 
 Spike 결과 외부 detector는 기본값으로 승격하지 않았고 Tree-sitter는 확대 평가 후보로만 유지한다. 결정과 재평가 gate는 [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md)에 기록한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner는 versioned 합성 corpus 57건에서 known secret 14/14, sensitive identifier 14/14, clone mutation 5/5, benign false block 0/24를 통과한다. 후보 spike는 완료했지만 이 결과는 합성 case 내부 회귀 수치이며 multilingual semantic PII, multi-language AST, 전체 sink canary와 외부·대규모 corpus 평가는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)과 [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner는 versioned 합성 corpus 57건에서 known secret 14/14, sensitive identifier 14/14, clone mutation 5/5, benign false block 0/24를 통과한다. 현재 구현된 필수 sink 9개는 canary 유출 0건이며 아직 writer가 없는 artifact cache/temp 2개는 pass가 아닌 명시적 N/A다. 후보 spike와 현재 sink gate는 완료했지만 이 결과는 합성 case 내부 회귀 수치이며 multilingual semantic PII, multi-language AST와 외부·대규모 corpus 평가는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md), [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md), [ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md)에 기록한다.
 
 Exit gate:
 

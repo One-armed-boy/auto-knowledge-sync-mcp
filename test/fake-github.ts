@@ -14,6 +14,7 @@ export class FakeGitHub {
   readonly requests: {
     readonly method: string;
     readonly path: string;
+    readonly body: string | undefined;
     readonly authorized: boolean;
     readonly apiVersion: string | null;
   }[] = [];
@@ -30,6 +31,7 @@ export class FakeGitHub {
     this.requests.push({
       method,
       path: `${url.pathname}${url.search}`,
+      body: typeof init.body === 'string' ? init.body : undefined,
       authorized: headers.get('authorization')?.startsWith('Bearer ') === true,
       apiVersion: headers.get('x-github-api-version'),
     });
