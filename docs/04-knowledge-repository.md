@@ -151,6 +151,8 @@ superseded_by: []
 ## 6. 근거 카드
 
 원본 사내 자료는 근거가 될 수 없다. 허용되는 근거는 다음 두 종류다.
+기계 계약의 정본은 [`spec/schemas/evidence-card.schema.json`](../spec/schemas/evidence-card.schema.json)이다.
+모든 카드는 UUIDv7 ID, 제목, 생성·수정 시각, 버전 범위, 지지하는 완전한 주장 목록과 독립적으로 읽을 수 있는 Markdown 본문을 가진다. 지식 문서의 모든 `evidence_ids`는 같은 HEAD에 실제 카드로 존재해야 한다.
 
 ### 공개 자료
 
@@ -168,6 +170,8 @@ superseded_by: []
 
 웹페이지 전체 사본은 저장하지 않는다.
 
+필수 본문 순서는 `Source`, `Claims supported`, `Scope and limitations`, `Independent summary`, `Revision notes`다. `canonical_url`은 자격 증명이 없는 공개 HTTPS URL이어야 하며 사내·localhost·IP 주소와 민감한 query key를 거부한다. `Claims supported`에는 frontmatter의 각 주장을 명시적으로 연결한다.
+
 ### 독립 합성 재현
 
 필수 내용:
@@ -180,6 +184,17 @@ superseded_by: []
 - 재현 한계
 
 실험 결과가 원래 사내 시스템을 역추론하게 만들면 저장하지 않는다.
+
+필수 본문 순서는 `Problem`, `Claims supported`, `Synthetic setup`, `Procedure`, `Expected result`, `Observed result`, `Interpretation`, `Limitations`, `Revision notes`다. 코드가 필요하면 업무 코드를 변형하지 않고 합성 환경을 위해 새로 작성한다.
+
+공통 불변식:
+
+- 카드 ID, `created_at`, `evidence_type`은 생성 후 변경하지 않는다.
+- `updated_at`은 역행할 수 없다.
+- 제출된 카드는 같은 mutation의 지식 문서가 참조해야 한다.
+- 지식 문서와 새·수정 근거 카드는 같은 Git tree와 commit으로 반영한다.
+- privacy·코드 독립성 검사는 지식 본문과 근거 카드 모두에 동일하게 적용한다.
+- 원격 GitHub HEAD만 정본이며 로컬 인덱스나 승인 제안은 카드의 대체 저장소가 아니다.
 
 ## 7. 관계 모델
 

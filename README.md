@@ -50,7 +50,8 @@
 - M2 GitHub SSOT 구현과 fake 계약 gate: 완료
 - M2 실제 private repository gate: 자격 증명 대기
 - M3 admission·privacy·approval 기반 수직 슬라이스: 완료
-- 다음 단계: evidence card 원격 저장과 detector spike
+- M3 canonical evidence card 원자적 저장·복구·존재 invariant: 완료
+- 다음 단계: disputed review invariant와 detector spike
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { createInMemoryApplication } from '../src/composition-root.js';
 import { createMcpServer, TOOL_NAMES } from '../src/mcp/create-server.js';
-import { COMPLETE_BODY, mcpEntry, validEntry } from './fixtures.js';
+import {
+  COMPLETE_BODY,
+  EVIDENCE_ID,
+  mcpEntry,
+  mcpEvidence,
+  validEntry,
+} from './fixtures.js';
 
 describe('MCP contract', () => {
   const closers: (() => Promise<void>)[] = [];
@@ -31,6 +37,7 @@ describe('MCP contract', () => {
       arguments: {
         idempotency_key: 'mcp-capture-operation',
         entry: mcpEntry(),
+        evidence: [mcpEvidence()],
         source_context: {
           contained_source_code: false,
           private_comparison_fragments: [],
@@ -51,6 +58,14 @@ describe('MCP contract', () => {
       },
     });
     expect(apply.structuredContent).toMatchObject({ ok: true, status: 'committed' });
+
+    const get = await client.callTool({
+      name: 'get_knowledge',
+      arguments: { entry_id: validEntry().frontmatter.id, include: ['body', 'evidence'] },
+    });
+    expect(get.structuredContent).toMatchObject({ ok: true });
+    expect(JSON.stringify(get.structuredContent)).toContain(EVIDENCE_ID);
+    expect(JSON.stringify(get.structuredContent)).toContain('markdown_body');
 
     const search = await client.callTool({
       name: 'search_knowledge',
@@ -128,6 +143,7 @@ describe('MCP contract', () => {
       arguments: {
         idempotency_key: 'mcp-secret-canary',
         entry: mcpEntry({ ...entry, markdownBody: `${COMPLETE_BODY}\n${canary}` }),
+        evidence: [mcpEvidence()],
         source_context: {
           contained_source_code: false,
           private_comparison_fragments: [],

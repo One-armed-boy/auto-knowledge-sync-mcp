@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { FilePrivacyScanner } from '../src/adapters/security/file-privacy-scanner.js';
-import { COMPLETE_BODY, validEntry } from './fixtures.js';
+import {
+  COMPLETE_BODY,
+  COMPLETE_EVIDENCE_BODY,
+  validEntry,
+  validEvidence,
+  validPublicEvidence,
+} from './fixtures.js';
 
 describe('BasicPrivacyScanner', () => {
   const temporaryDirectories: string[] = [];
@@ -60,6 +66,52 @@ describe('BasicPrivacyScanner', () => {
     );
     expect(findings.map((finding) => finding.category)).toEqual(
       expect.arrayContaining(['custom-exact-token', 'custom-rule:tenant-names']),
+    );
+  });
+
+  it('applies the same privacy gate to evidence metadata and bodies', async () => {
+    const scanner = new BasicPrivacyScanner();
+    const evidence = {
+      ...validEvidence(),
+      markdownBody: `${COMPLETE_EVIDENCE_BODY}\npassword = "synthetic-sensitive-value"`,
+    };
+    await expect(
+      scanner.scan(evidence, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ category: 'credential-assignment' })]),
+    );
+  });
+
+  it('allows a public source URL while scanning it for secrets and local deny rules', async () => {
+    const safeCard = validPublicEvidence();
+    await expect(
+      new BasicPrivacyScanner().scan(safeCard, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      }),
+    ).resolves.toEqual([]);
+
+    const secretCard = {
+      ...safeCard,
+      frontmatter: {
+        ...safeCard.frontmatter,
+        canonical_url:
+          'https://standards.example.org/spec?x=github_pat_abcdefghijklmnopqrstuvwxyz0123456789',
+      },
+    };
+    await expect(
+      new BasicPrivacyScanner({ exactTokens: ['standards.example.org'] }).scan(secretCard, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      }),
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: 'github-token' }),
+        expect.objectContaining({ category: 'custom-exact-token' }),
+      ]),
     );
   });
 

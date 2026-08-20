@@ -1,7 +1,104 @@
-import type { KnowledgeEntry } from '../src/domain/types.js';
+import type {
+  EvidenceCard,
+  KnowledgeEntry,
+  PublicSourceEvidenceFrontmatter,
+} from '../src/domain/types.js';
 
 export const ENTRY_ID = '018f1e50-7a2b-7c3d-8e4f-0123456789ab';
 export const EVIDENCE_ID = '018f1e50-7a2b-7c3d-8e4f-1123456789ab';
+export const EVIDENCE_CLAIM =
+  'A conditional write rejects a stale expected revision instead of replacing newer state.';
+
+export const COMPLETE_EVIDENCE_BODY = `# Two-writer conditional update experiment
+
+## Problem
+Two independently prepared updates can silently overwrite one another without a revision precondition.
+
+## Claims supported
+${EVIDENCE_CLAIM}
+
+## Synthetic setup
+An isolated in-memory document begins at revision seven and two synthetic writers read that same revision.
+
+## Procedure
+Each writer submits a different value with expected revision seven through a compare-and-swap operation.
+
+## Expected result
+Exactly one update succeeds and the other reports a revision conflict without changing the stored value.
+
+## Observed result
+The first update advanced the revision to eight and the second update was rejected as stale.
+
+## Interpretation
+The exercise demonstrates that an expected-version condition converts a lost update into an explicit conflict.
+
+## Limitations
+This synthetic result does not measure distributed latency, storage failures, or retry behavior under contention.
+
+## Revision notes
+Initial self-contained synthetic reproduction written independently for this knowledge repository.
+`;
+
+export function validEvidence(
+  overrides: Partial<EvidenceCard['frontmatter']> = {},
+): EvidenceCard {
+  return {
+    frontmatter: {
+      schema_version: 1,
+      id: EVIDENCE_ID,
+      title: 'Two-writer conditional update experiment',
+      evidence_type: 'reproducible-experiment',
+      created_at: '2026-08-20T10:00:00.000Z',
+      updated_at: '2026-08-20T10:00:00.000Z',
+      version_scope: [{ system: 'generic', constraint: 'all versions' }],
+      supports_claims: [EVIDENCE_CLAIM],
+      environment: [{ system: 'synthetic document store', constraint: 'single-process model' }],
+      result: 'passed',
+      ...overrides,
+    },
+    markdownBody: COMPLETE_EVIDENCE_BODY,
+  } as EvidenceCard;
+}
+
+export function validPublicEvidence(): EvidenceCard & {
+  readonly frontmatter: PublicSourceEvidenceFrontmatter;
+} {
+  return {
+    frontmatter: {
+      schema_version: 1,
+      id: EVIDENCE_ID,
+      title: 'Public conditional write specification',
+      evidence_type: 'public-source',
+      created_at: '2026-08-20T10:00:00.000Z',
+      updated_at: '2026-08-20T10:00:00.000Z',
+      version_scope: [{ system: 'example protocol', constraint: 'revision 1' }],
+      supports_claims: [EVIDENCE_CLAIM],
+      canonical_url: 'https://standards.example.org/conditional-writes',
+      publisher: 'Example Standards Group',
+      authors: ['Example Technical Committee'],
+      published_at: '2026-08-01T00:00:00.000Z',
+      accessed_at: '2026-08-20T10:00:00.000Z',
+      source_class: 'standard',
+    },
+    markdownBody: `# Public conditional write specification
+
+## Source
+This card records independently summarized metadata for the public Example Standards Group specification.
+
+## Claims supported
+${EVIDENCE_CLAIM}
+
+## Scope and limitations
+The source defines protocol behavior but does not establish performance under distributed contention.
+
+## Independent summary
+A client supplies its observed revision and the server accepts the update only while that revision remains current.
+
+## Revision notes
+Initial concise evidence card containing no copied source passage or private implementation detail.
+`,
+  };
+}
 
 export const COMPLETE_BODY = `# Optimistic concurrency for repository writes
 
@@ -77,4 +174,11 @@ export function mcpEntry(entry = validEntry()): {
   markdown_body: string;
 } {
   return { frontmatter: entry.frontmatter, markdown_body: entry.markdownBody };
+}
+
+export function mcpEvidence(card = validEvidence()): {
+  frontmatter: EvidenceCard['frontmatter'];
+  markdown_body: string;
+} {
+  return { frontmatter: card.frontmatter, markdown_body: card.markdownBody };
 }

@@ -2,6 +2,7 @@ import { AppError } from '../../domain/errors.js';
 import type {
   CommitMetadata,
   CommitResult,
+  EvidenceCard,
   KnowledgeEntry,
   RepositorySnapshot,
 } from '../../domain/types.js';
@@ -10,6 +11,7 @@ import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
 export class InMemoryKnowledgeRepository implements KnowledgeRepository {
   public readonly adapterName = 'in-memory-m1';
   readonly #entries = new Map<string, KnowledgeEntry>();
+  readonly #evidence = new Map<string, EvidenceCard>();
   readonly #operationResults = new Map<string, { digest: string; result: CommitResult }>();
   #revision = 0;
 
@@ -17,6 +19,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     return Promise.resolve({
       head: this.currentHead(),
       entries: [...this.#entries.values()],
+      evidence: [...this.#evidence.values()],
     });
   }
 
@@ -32,8 +35,9 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     expectedHead: string,
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
+    evidenceCards: readonly EvidenceCard[] = [],
   ): Promise<CommitResult> {
-    const digest = JSON.stringify(entry);
+    const digest = JSON.stringify({ entry, evidenceCards });
     const previous = this.#operationResults.get(metadata.idempotencyKey);
     if (previous !== undefined) {
       if (previous.digest !== digest) {
@@ -57,10 +61,12 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     }
 
     this.#entries.set(entry.frontmatter.id, entry);
+    for (const card of evidenceCards) this.#evidence.set(card.frontmatter.id, card);
     this.#revision += 1;
     const result: CommitResult = {
       head: this.currentHead(),
       changedEntryIds: [entry.frontmatter.id],
+      changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
       duplicate: false,
     };
     this.#operationResults.set(metadata.idempotencyKey, { digest, result });

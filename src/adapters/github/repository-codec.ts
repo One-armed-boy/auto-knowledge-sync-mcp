@@ -1,8 +1,8 @@
 import { parse, stringify } from 'yaml';
 
 import { AppError } from '../../domain/errors.js';
-import type { KnowledgeEntry, KnowledgeType } from '../../domain/types.js';
-import { knowledgeEntrySchema } from '../../mcp/schemas.js';
+import type { EvidenceCard, KnowledgeEntry, KnowledgeType } from '../../domain/types.js';
+import { evidenceCardSchema, knowledgeEntrySchema } from '../../mcp/schemas.js';
 
 const TYPE_DIRECTORIES: Readonly<Record<KnowledgeType, string>> = {
   concept: 'concepts',
@@ -15,6 +15,14 @@ const TYPE_DIRECTORIES: Readonly<Record<KnowledgeType, string>> = {
 export function knowledgePath(entry: KnowledgeEntry): string {
   const slug = slugify(entry.frontmatter.title);
   return `knowledge/${TYPE_DIRECTORIES[entry.frontmatter.knowledge_type]}/${slug}--${entry.frontmatter.id.slice(0, 8)}.md`;
+}
+
+export function evidencePath(card: EvidenceCard): string {
+  const directory =
+    card.frontmatter.evidence_type === 'public-source'
+      ? 'public-sources'
+      : 'reproducible-experiments';
+  return `evidence/${directory}/${slugify(card.frontmatter.title)}--${card.frontmatter.id.slice(0, 8)}.md`;
 }
 
 export function serializeKnowledgeEntry(entry: KnowledgeEntry): string {
@@ -41,6 +49,23 @@ export function parseKnowledgeEntry(source: string, path: string): KnowledgeEntr
     return { frontmatter: parsed.frontmatter, markdownBody: parsed.markdown_body };
   } catch {
     throw invalidEntry(path, 'schema-validation');
+  }
+}
+
+export function serializeEvidenceCard(card: EvidenceCard): string {
+  return serializeDocument(card.frontmatter, card.markdownBody, card.frontmatter.title);
+}
+
+export function parseEvidenceCard(source: string, path: string): EvidenceCard {
+  const parts = parseDocument(source, path, 'evidence');
+  try {
+    const parsed = evidenceCardSchema.parse({
+      frontmatter: parse(parts.frontmatter) as unknown,
+      markdown_body: parts.body,
+    });
+    return { frontmatter: parsed.frontmatter, markdownBody: parsed.markdown_body };
+  } catch {
+    throw invalidEntry(path, 'evidence-schema-validation');
   }
 }
 
@@ -71,6 +96,28 @@ function slugify(value: string): string {
     .slice(0, 80)
     .replace(/-+$/u, '');
   return slug.length === 0 ? 'knowledge-entry' : slug;
+}
+
+function serializeDocument(frontmatterValue: unknown, bodyValue: string, title: string): string {
+  const frontmatter = stringify(frontmatterValue, {
+    lineWidth: 0,
+    sortMapEntries: true,
+  }).trimEnd();
+  const body = bodyValue.trim();
+  const titledBody = /^#\s+/u.test(body) ? body : `# ${title}\n\n${body}`;
+  return `---\n${frontmatter}\n---\n\n${titledBody}\n`;
+}
+
+function parseDocument(
+  source: string,
+  path: string,
+  category: string,
+): { readonly frontmatter: string; readonly body: string } {
+  const match = /^---\n([\s\S]*?)\n---\n+([\s\S]*)$/u.exec(source);
+  if (match?.[1] === undefined || match[2] === undefined) {
+    throw invalidEntry(path, `${category}-frontmatter-boundary`);
+  }
+  return { frontmatter: match[1], body: match[2].trimEnd() };
 }
 
 function invalidEntry(path: string, category: string): AppError {

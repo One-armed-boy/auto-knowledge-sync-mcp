@@ -63,6 +63,48 @@ export interface KnowledgeEntry {
   readonly markdownBody: string;
 }
 
+interface EvidenceFrontmatterBase {
+  readonly schema_version: 1;
+  readonly id: string;
+  readonly title: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly version_scope: readonly VersionScope[];
+  readonly supports_claims: readonly string[];
+}
+
+export interface PublicSourceEvidenceFrontmatter extends EvidenceFrontmatterBase {
+  readonly evidence_type: 'public-source';
+  readonly canonical_url: string;
+  readonly publisher: string;
+  readonly authors: readonly string[];
+  readonly published_at: string | null;
+  readonly accessed_at: string;
+  readonly source_class:
+    | 'official-docs'
+    | 'standard'
+    | 'paper'
+    | 'source-code'
+    | 'advisory';
+}
+
+export interface ReproducibleExperimentEvidenceFrontmatter extends EvidenceFrontmatterBase {
+  readonly evidence_type: 'reproducible-experiment';
+  readonly environment: readonly VersionScope[];
+  readonly result: 'passed' | 'failed' | 'inconclusive';
+}
+
+export type EvidenceFrontmatter =
+  | PublicSourceEvidenceFrontmatter
+  | ReproducibleExperimentEvidenceFrontmatter;
+
+export interface EvidenceCard {
+  readonly frontmatter: EvidenceFrontmatter;
+  readonly markdownBody: string;
+}
+
+export type ScannableArtifact = KnowledgeEntry | EvidenceCard;
+
 export interface SourceContext {
   readonly containedSourceCode: boolean;
   readonly privateComparisonFragments: readonly string[];
@@ -83,12 +125,14 @@ export interface CommitMetadata {
 export interface CommitResult {
   readonly head: string;
   readonly changedEntryIds: readonly string[];
+  readonly changedEvidenceIds: readonly string[];
   readonly duplicate: boolean;
 }
 
 export interface RepositorySnapshot {
   readonly head: string;
   readonly entries: readonly KnowledgeEntry[];
+  readonly evidence: readonly EvidenceCard[];
 }
 
 export interface SearchQuery {
@@ -114,6 +158,7 @@ export interface Proposal {
   readonly digest: string;
   readonly baseHead: string;
   readonly entry: KnowledgeEntry;
+  readonly evidenceCards: readonly EvidenceCard[];
   readonly operationId: string;
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;

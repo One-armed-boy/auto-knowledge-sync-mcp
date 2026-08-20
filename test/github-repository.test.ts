@@ -3,14 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { GitHubKnowledgeRepository } from '../src/adapters/github/github-knowledge-repository.js';
 import { GitHubRestClient, GITHUB_API_VERSION } from '../src/adapters/github/github-rest-client.js';
-import { parseKnowledgeEntry, serializeKnowledgeEntry } from '../src/adapters/github/repository-codec.js';
+import {
+  parseEvidenceCard,
+  parseKnowledgeEntry,
+  serializeEvidenceCard,
+  serializeKnowledgeEntry,
+} from '../src/adapters/github/repository-codec.js';
 import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal-store.js';
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
 import type { Clock } from '../src/ports/clock.js';
 import { FakeGitHub } from './fake-github.js';
-import { ENTRY_ID, validEntry } from './fixtures.js';
+import { ENTRY_ID, validEntry, validEvidence } from './fixtures.js';
 
 class TestClock implements Clock {
   public now(): Date {
@@ -66,6 +71,7 @@ describe('GitHub SSOT repository', () => {
     const firstService = service(repo);
     const proposal = await firstService.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'github-capture-operation',
     });
@@ -77,6 +83,9 @@ describe('GitHub SSOT repository', () => {
     });
 
     expect([...fake.files().keys()].some((path) => path.startsWith('knowledge/mechanisms/'))).toBe(true);
+    expect(
+      [...fake.files().keys()].some((path) => path.startsWith('evidence/reproducible-experiments/')),
+    ).toBe(true);
     expect(fake.files().get('INDEX.md')).toContain('Optimistic concurrency');
 
     const rebuiltService = service(repository(fake));
@@ -92,11 +101,16 @@ describe('GitHub SSOT repository', () => {
     const head = (await repo.snapshot()).head;
     const writes = await Promise.allSettled(
       Array.from({ length: 100 }, async (_, index) =>
-        repo.commitUpsert(head, validEntry(), {
-          operationId: `operation-${String(index)}`,
-          idempotencyKey: `idempotency-${String(index)}`,
-          riskLevel: 'low',
-        }),
+        repo.commitUpsert(
+          head,
+          validEntry(),
+          {
+            operationId: `operation-${String(index)}`,
+            idempotencyKey: `idempotency-${String(index)}`,
+            riskLevel: 'low',
+          },
+          [validEvidence()],
+        ),
       ),
     );
     expect(writes.filter((write) => write.status === 'fulfilled')).toHaveLength(1);
@@ -112,13 +126,19 @@ describe('GitHub SSOT repository', () => {
       const head = (await repo.snapshot()).head;
       fake.failAt = fault;
       await expect(
-        repo.commitUpsert(head, validEntry(), {
-          operationId: `fault-${fault}`,
-          idempotencyKey: `fault-key-${fault}`,
-          riskLevel: 'low',
-        }),
+        repo.commitUpsert(
+          head,
+          validEntry(),
+          {
+            operationId: `fault-${fault}`,
+            idempotencyKey: `fault-key-${fault}`,
+            riskLevel: 'low',
+          },
+          [validEvidence()],
+        ),
       ).rejects.toMatchObject({ code: 'GITHUB_API_ERROR' });
       expect(fake.ref).toBe(head);
+      await expect(repo.snapshot()).resolves.toMatchObject({ entries: [], evidence: [] });
     }
   });
 
@@ -129,13 +149,21 @@ describe('GitHub SSOT repository', () => {
     const head = (await repo.snapshot()).head;
     fake.failAt = 'ref-after-update';
     await expect(
-      repo.commitUpsert(head, validEntry(), {
-        operationId: 'ambiguous-operation',
-        idempotencyKey: 'ambiguous-idempotency',
-        riskLevel: 'low',
-      }),
+      repo.commitUpsert(
+        head,
+        validEntry(),
+        {
+          operationId: 'ambiguous-operation',
+          idempotencyKey: 'ambiguous-idempotency',
+          riskLevel: 'low',
+        },
+        [validEvidence()],
+      ),
     ).resolves.toMatchObject({ changedEntryIds: [ENTRY_ID] });
-    expect((await repo.snapshot()).entries).toHaveLength(1);
+    await expect(repo.snapshot()).resolves.toMatchObject({
+      entries: [expect.any(Object)],
+      evidence: [expect.any(Object)],
+    });
   });
 
   it('round-trips canonical YAML frontmatter and uses required GitHub headers', async () => {
@@ -143,6 +171,11 @@ describe('GitHub SSOT repository', () => {
     expect(parseKnowledgeEntry(serializeKnowledgeEntry(entry), 'entry.md')).toEqual({
       ...entry,
       markdownBody: entry.markdownBody.trim(),
+    });
+    const evidence = validEvidence();
+    expect(parseEvidenceCard(serializeEvidenceCard(evidence), 'evidence.md')).toEqual({
+      ...evidence,
+      markdownBody: evidence.markdownBody.trim(),
     });
 
     const fake = new FakeGitHub();
@@ -160,11 +193,16 @@ describe('GitHub SSOT repository', () => {
     const head = (await repo.snapshot()).head;
     fake.pushPermission = false;
     await expect(
-      repo.commitUpsert(head, validEntry(), {
-        operationId: 'protected-operation',
-        idempotencyKey: 'protected-idempotency',
-        riskLevel: 'low',
-      }),
+      repo.commitUpsert(
+        head,
+        validEntry(),
+        {
+          operationId: 'protected-operation',
+          idempotencyKey: 'protected-idempotency',
+          riskLevel: 'low',
+        },
+        [validEvidence()],
+      ),
     ).rejects.toMatchObject({ code: 'BRANCH_PROTECTED' });
     expect(fake.ref).toBe(head);
   });

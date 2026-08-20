@@ -4,6 +4,7 @@ import { AppError } from '../../domain/errors.js';
 import type {
   CommitMetadata,
   CommitResult,
+  EvidenceCard,
   KnowledgeEntry,
   RepositorySnapshot,
 } from '../../domain/types.js';
@@ -12,9 +13,12 @@ import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
 import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
 import {
   knowledgePath,
+  evidencePath,
+  parseEvidenceCard,
   parseKnowledgeEntry,
   renderIndex,
   serializeKnowledgeEntry,
+  serializeEvidenceCard,
 } from './repository-codec.js';
 import {
   createManifest,
@@ -34,7 +38,9 @@ interface LoadedState {
   readonly treeSha: string;
   readonly tree: readonly GitHubTreeItem[];
   readonly entries: readonly KnowledgeEntry[];
+  readonly evidence: readonly EvidenceCard[];
   readonly pathsById: ReadonlyMap<string, string>;
+  readonly evidencePathsById: ReadonlyMap<string, string>;
 }
 
 export interface BootstrapResult {
@@ -56,7 +62,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
 
   public async snapshot(): Promise<RepositorySnapshot> {
     const state = await this.loadState();
-    return { head: state.head, entries: state.entries };
+    return { head: state.head, entries: state.entries, evidence: state.evidence };
   }
 
   public async get(entryId: string): Promise<KnowledgeEntry | undefined> {
@@ -68,17 +74,23 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     expectedHead: string,
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
+    evidenceCards: readonly EvidenceCard[] = [],
   ): Promise<CommitResult> {
     const branch = await this.branch();
     const currentHead = await this.client.getReference(branch);
     if (currentHead === undefined) {
       throw new AppError('REPOSITORY_EMPTY', 'The repository has not been initialized.');
     }
-    const fingerprint = operationFingerprint(metadata.idempotencyKey, entry);
+    const fingerprint = operationFingerprint(metadata.idempotencyKey, entry, evidenceCards);
     if (currentHead !== expectedHead) {
       const currentCommit = await this.client.getCommit(currentHead);
       if (currentCommit.message?.includes(`Operation-Fingerprint: ${fingerprint}`) === true) {
-        return { head: currentHead, changedEntryIds: [entry.frontmatter.id], duplicate: true };
+        return {
+          head: currentHead,
+          changedEntryIds: [entry.frontmatter.id],
+          changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+          duplicate: true,
+        };
       }
       throw headConflict();
     }
@@ -104,9 +116,22 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     if (oldPath !== undefined && oldPath !== newPath) {
       changes.push({ path: oldPath, mode: '100644', type: 'blob', sha: null });
     }
+    for (const card of evidenceCards) {
+      const newEvidencePath = evidencePath(card);
+      const oldEvidencePath = state.evidencePathsById.get(card.frontmatter.id);
+      changes.push({
+        path: newEvidencePath,
+        mode: '100644',
+        type: 'blob',
+        sha: await this.client.createBlob(serializeEvidenceCard(card)),
+      });
+      if (oldEvidencePath !== undefined && oldEvidencePath !== newEvidencePath) {
+        changes.push({ path: oldEvidencePath, mode: '100644', type: 'blob', sha: null });
+      }
+    }
     const tree = await this.client.createTree(state.treeSha, changes);
     const commit = await this.client.createCommit(
-      commitMessage(entry, metadata, fingerprint),
+      commitMessage(entry, evidenceCards, metadata, fingerprint),
       tree,
       currentHead,
     );
@@ -117,7 +142,12 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     } catch (error: unknown) {
       if (error instanceof AppError && error.code === 'GITHUB_API_ERROR') {
         if ((await this.client.getReference(branch)) === commit) {
-          return { head: commit, changedEntryIds: [entry.frontmatter.id], duplicate: false };
+          return {
+            head: commit,
+            changedEntryIds: [entry.frontmatter.id],
+            changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+            duplicate: false,
+          };
         }
       }
       throw error;
@@ -130,7 +160,12 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         'Inspect repository status before retrying the operation.',
       );
     }
-    return { head: commit, changedEntryIds: [entry.frontmatter.id], duplicate: false };
+    return {
+      head: commit,
+      changedEntryIds: [entry.frontmatter.id],
+      changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+      duplicate: false,
+    };
   }
 
   public async bootstrap(): Promise<BootstrapResult> {
@@ -318,7 +353,34 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       entries.push(entry);
       pathsById.set(entry.frontmatter.id, item.path);
     }
-    return { head, treeSha: state.treeSha, tree: state.tree, entries, pathsById };
+    const evidenceItems = state.tree.filter(
+      (item) => item.type === 'blob' && /^evidence\/.+\.md$/u.test(item.path),
+    );
+    const evidence: EvidenceCard[] = [];
+    const evidencePathsById = new Map<string, string>();
+    for (const item of evidenceItems) {
+      const card = parseEvidenceCard(await this.client.getBlob(item.sha), item.path);
+      if (evidencePathsById.has(card.frontmatter.id)) {
+        throw new AppError(
+          'GITHUB_RESPONSE_INVALID',
+          'The repository contains duplicate evidence IDs.',
+          false,
+          'Resolve the duplicate evidence cards before allowing writes.',
+          [{ category: 'duplicate-evidence-id', path: item.path }],
+        );
+      }
+      evidence.push(card);
+      evidencePathsById.set(card.frontmatter.id, item.path);
+    }
+    return {
+      head,
+      treeSha: state.treeSha,
+      tree: state.tree,
+      entries,
+      evidence,
+      pathsById,
+      evidencePathsById,
+    };
   }
 
   private async readTree(head: string): Promise<{
@@ -349,14 +411,19 @@ function isManaged(path: string): boolean {
   return path === 'INDEX.md' || MANAGED_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
-function operationFingerprint(idempotencyKey: string, entry: KnowledgeEntry): string {
+function operationFingerprint(
+  idempotencyKey: string,
+  entry: KnowledgeEntry,
+  evidenceCards: readonly EvidenceCard[],
+): string {
   return `sha256:${createHash('sha256')
-    .update(JSON.stringify({ idempotencyKey, entry }))
+    .update(JSON.stringify({ idempotencyKey, entry, evidenceCards }))
     .digest('hex')}`;
 }
 
 function commitMessage(
   entry: KnowledgeEntry,
+  evidenceCards: readonly EvidenceCard[],
   metadata: CommitMetadata,
   fingerprint: string,
 ): string {
@@ -364,6 +431,7 @@ function commitMessage(
     `knowledge(capture): upsert ${entry.frontmatter.knowledge_type}`,
     '',
     `Entry-IDs: ${entry.frontmatter.id}`,
+    `Evidence-IDs: ${evidenceCards.map((card) => card.frontmatter.id).join(',') || 'none'}`,
     `Operation-ID: ${metadata.operationId}`,
     'Schema-Version: 1',
     'Tool-Version: 0.2.0',

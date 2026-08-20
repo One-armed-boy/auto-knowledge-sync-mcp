@@ -5,6 +5,12 @@ const uuidV7 = z
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
 const mutationId = z.string().min(8).max(200);
 const dateTime = z.iso.datetime({ offset: true });
+const versionScopeSchema = z
+  .object({
+    system: z.string().min(1).max(100),
+    constraint: z.string().min(1).max(160),
+  })
+  .strict();
 
 const statusSchema = z.enum([
   'verified',
@@ -28,14 +34,7 @@ const frontmatterSchema = z
     updated_at: dateTime,
     verified_at: dateTime.nullable(),
     version_scope: z
-      .array(
-        z
-          .object({
-            system: z.string().min(1).max(100),
-            constraint: z.string().min(1).max(160),
-          })
-          .strict(),
-      )
+      .array(versionScopeSchema)
       .max(30),
     derivation: z.enum([
       'public-source',
@@ -92,6 +91,48 @@ export const knowledgeEntrySchema = z
   })
   .strict();
 
+const evidenceBaseShape = {
+  schema_version: z.literal(1),
+  id: uuidV7,
+  title: z.string().min(8).max(200),
+  created_at: dateTime,
+  updated_at: dateTime,
+  version_scope: z.array(versionScopeSchema).max(30),
+  supports_claims: z.array(z.string().min(8).max(500)).min(1).max(50),
+} as const;
+
+const publicEvidenceFrontmatterSchema = z
+  .object({
+    ...evidenceBaseShape,
+    evidence_type: z.literal('public-source'),
+    canonical_url: z.url().max(2_000),
+    publisher: z.string().min(2).max(200),
+    authors: z.array(z.string().min(2).max(200)).max(30),
+    published_at: dateTime.nullable(),
+    accessed_at: dateTime,
+    source_class: z.enum(['official-docs', 'standard', 'paper', 'source-code', 'advisory']),
+  })
+  .strict();
+
+const experimentEvidenceFrontmatterSchema = z
+  .object({
+    ...evidenceBaseShape,
+    evidence_type: z.literal('reproducible-experiment'),
+    environment: z.array(versionScopeSchema).min(1).max(30),
+    result: z.enum(['passed', 'failed', 'inconclusive']),
+  })
+  .strict();
+
+export const evidenceCardSchema = z
+  .object({
+    frontmatter: z.discriminatedUnion('evidence_type', [
+      publicEvidenceFrontmatterSchema,
+      experimentEvidenceFrontmatterSchema,
+    ]),
+    markdown_body: z.string().min(1).max(200_000),
+  })
+  .strict();
+
 export const sourceContextSchema = z
   .object({
     contained_source_code: z.boolean(),
@@ -143,7 +184,7 @@ export const captureKnowledgeInputSchema = z
     request_id: z.string().max(200).optional(),
     idempotency_key: mutationId,
     entry: knowledgeEntrySchema,
-    evidence: z.array(z.record(z.string(), z.unknown())).default([]),
+    evidence: z.array(evidenceCardSchema).max(100).default([]),
     source_context: sourceContextSchema,
     capture_reason: z.string().max(1_000).optional(),
     expected_head: z.string().min(1).max(200).nullable().default(null),
@@ -159,7 +200,7 @@ export const challengeKnowledgeInputSchema = z
       .object({
         summary: z.string().min(1).max(2_000),
         affected_sections: z.array(z.string().min(1).max(160)).max(30),
-        evidence: z.array(z.record(z.string(), z.unknown())),
+        evidence: z.array(evidenceCardSchema).max(100),
         proposed_resolution: z.enum([
           'confirm-existing',
           'revise',
@@ -205,7 +246,14 @@ export const maintainKnowledgeInputSchema = z
       .array(z.enum(['stale', 'duplicate', 'broken-relations', 'taxonomy']))
       .default(['stale', 'duplicate', 'broken-relations', 'taxonomy']),
     budget_ms: z.number().int().min(10).max(5_000).default(200),
-    transformation: z.object({ entry: knowledgeEntrySchema }).strict().nullable().default(null),
+    transformation: z
+      .object({
+        entry: knowledgeEntrySchema,
+        evidence: z.array(evidenceCardSchema).max(100).default([]),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     source_context: sourceContextSchema.optional(),
     idempotency_key: mutationId.nullable().default(null),
     expected_head: z.string().min(1).max(200).nullable().default(null),

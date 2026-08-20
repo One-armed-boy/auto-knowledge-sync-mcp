@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 
 import type {
-  KnowledgeEntry,
+  ScannableArtifact,
   SecurityFinding,
   SourceContext,
 } from '../../domain/types.js';
@@ -43,10 +43,10 @@ export class FilePrivacyScanner implements PrivacyScanner {
   }
 
   public async scan(
-    entry: KnowledgeEntry,
+    artifact: ScannableArtifact,
     sourceContext: SourceContext,
   ): Promise<readonly SecurityFinding[]> {
-    return (await this.scanner()).scan(entry, sourceContext);
+    return (await this.scanner()).scan(artifact, sourceContext);
   }
 
   private async scanner(): Promise<BasicPrivacyScanner> {

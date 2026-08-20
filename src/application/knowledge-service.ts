@@ -3,12 +3,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AppConfig } from '../adapters/config/config.js';
 import { AdmissionValidator } from '../domain/admission-validator.js';
 import type { AdmissionOperation } from '../domain/admission-validator.js';
+import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
+  EvidenceCard,
   KnowledgeEntry,
   KnowledgeStatus,
   RepositorySnapshot,
   RiskLevel,
+  ScannableArtifact,
   SourceContext,
 } from '../domain/types.js';
 import type { Clock } from '../ports/clock.js';
@@ -25,6 +28,7 @@ const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
 
 export interface CaptureCommand {
   readonly entry: KnowledgeEntry;
+  readonly evidenceCards?: readonly EvidenceCard[];
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
@@ -40,6 +44,7 @@ export interface ApplyProposalCommand {
 export interface ChallengeCommand {
   readonly targetEntryId: string;
   readonly revisedEntry?: KnowledgeEntry | null;
+  readonly evidenceCards?: readonly EvidenceCard[];
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
@@ -75,6 +80,7 @@ export class KnowledgeService {
     private readonly clock: Clock,
     private readonly config: AppConfig,
     private readonly admissionValidator = new AdmissionValidator(),
+    private readonly evidenceValidator = new EvidenceValidator(),
   ) {}
 
   public initialize(): Promise<void> {
@@ -117,7 +123,7 @@ export class KnowledgeService {
     };
   }
 
-  public async get(entryId: string): Promise<Record<string, unknown>> {
+  public async get(entryId: string, includeEvidence = true): Promise<Record<string, unknown>> {
     await this.initialize();
     const snapshot = await this.safeSnapshot();
     const entry = snapshot.entries.find((candidate) => candidate.frontmatter.id === entryId);
@@ -134,6 +140,14 @@ export class KnowledgeService {
         frontmatter: entry.frontmatter,
         markdown_body: entry.markdownBody,
       },
+      evidence: includeEvidence
+        ? snapshot.evidence
+            .filter((card) => entry.frontmatter.evidence_ids.includes(card.frontmatter.id))
+            .map((card) => ({
+              frontmatter: card.frontmatter,
+              markdown_body: card.markdownBody,
+            }))
+        : [],
     };
   }
 
@@ -177,6 +191,7 @@ export class KnowledgeService {
     return this.prepareOrCommit(
       {
         entry: command.revisedEntry,
+        evidenceCards: command.evidenceCards ?? [],
         sourceContext: command.sourceContext,
         idempotencyKey: command.idempotencyKey,
         ...(command.expectedHead === undefined ? {} : { expectedHead: command.expectedHead }),
@@ -249,21 +264,30 @@ export class KnowledgeService {
       existing,
       operation: proposal.operation,
     });
+    this.evidenceValidator.validateSubmission(
+      proposal.entry,
+      proposal.evidenceCards,
+      snapshot,
+    );
     await this.assertSafe(proposal.entry, proposal.sourceContext);
+    for (const card of proposal.evidenceCards) {
+      await this.assertSafe(card, proposal.sourceContext);
+    }
 
     const result = await this.repository.commitUpsert(command.expectedHead, proposal.entry, {
       operationId: proposal.operationId,
       idempotencyKey: command.idempotencyKey,
       riskLevel: proposal.riskLevel,
-    });
+    }, proposal.evidenceCards);
     const response: Record<string, unknown> = {
       status: 'committed',
       head: result.head,
       changed_entry_ids: result.changedEntryIds,
+      changed_evidence_ids: result.changedEvidenceIds,
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
-      inputDigest: mutationInputDigest(proposal.entry),
+      inputDigest: mutationInputDigest(proposal.entry, proposal.evidenceCards),
       result: response,
     });
     this.#appliedProposals.set(proposal.id, {
@@ -281,6 +305,7 @@ export class KnowledgeService {
     readonly mode: 'scan' | 'propose';
     readonly budgetMs?: number;
     readonly transformationEntry?: KnowledgeEntry | null;
+    readonly evidenceCards?: readonly EvidenceCard[];
     readonly sourceContext?: SourceContext;
     readonly idempotencyKey?: string | null;
     readonly expectedHead?: string | null;
@@ -321,6 +346,7 @@ export class KnowledgeService {
     return this.prepareOrCommit(
       {
         entry: input.transformationEntry,
+        evidenceCards: input.evidenceCards ?? [],
         sourceContext: input.sourceContext ?? {
           containedSourceCode: false,
           privateComparisonFragments: [],
@@ -356,6 +382,7 @@ export class KnowledgeService {
       repository_head: snapshot.head,
       repository_schema: 1,
       entries: snapshot.entries.length,
+      evidence_cards: snapshot.evidence.length,
       index,
       approval_mode: this.config.approvalMode,
       storage_adapter: this.repository.adapterName,
@@ -387,10 +414,13 @@ export class KnowledgeService {
       existing,
       operation: options.operation,
     });
+    const evidenceCards = command.evidenceCards ?? [];
+    this.evidenceValidator.validateSubmission(command.entry, evidenceCards, snapshot);
     await this.assertSafe(command.entry, command.sourceContext);
-    const riskLevel = classifyRisk(command.entry, existing, options);
+    for (const card of evidenceCards) await this.assertSafe(card, command.sourceContext);
+    const riskLevel = classifyRisk(command.entry, evidenceCards, existing, snapshot, options);
 
-    const inputDigest = mutationInputDigest(command.entry);
+    const inputDigest = mutationInputDigest(command.entry, evidenceCards);
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
     if (completed !== undefined) {
       if (completed.inputDigest !== inputDigest) {
@@ -407,11 +437,12 @@ export class KnowledgeService {
     const digest = digestOf({
       baseHead: expectedHead,
       entry: command.entry,
+      evidenceCards,
       riskLevel,
     });
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
-      if (mutationInputDigest(prior.entry) !== inputDigest) {
+      if (mutationInputDigest(prior.entry, prior.evidenceCards) !== inputDigest) {
         throw new AppError(
           'IDEMPOTENCY_CONFLICT',
           'The idempotency key was already used with different content.',
@@ -428,6 +459,7 @@ export class KnowledgeService {
         digest,
         baseHead: expectedHead,
         entry: command.entry,
+        evidenceCards,
         operationId: randomUUID(),
         idempotencyKey: command.idempotencyKey,
         riskLevel,
@@ -446,11 +478,12 @@ export class KnowledgeService {
       operationId: randomUUID(),
       idempotencyKey: command.idempotencyKey,
       riskLevel,
-    });
+    }, evidenceCards);
     const response: Record<string, unknown> = {
       status: 'committed',
       head: result.head,
       changed_entry_ids: result.changedEntryIds,
+      changed_evidence_ids: result.changedEvidenceIds,
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(command.idempotencyKey, { inputDigest, result: response });
@@ -476,6 +509,7 @@ export class KnowledgeService {
       safe_diff: {
         operation: 'upsert',
         entry_id: proposal.entry.frontmatter.id,
+        evidence_ids: proposal.entry.frontmatter.evidence_ids,
         title: proposal.entry.frontmatter.title,
         status: proposal.entry.frontmatter.status,
       },
@@ -491,10 +525,13 @@ export class KnowledgeService {
     return false;
   }
 
-  private async assertSafe(entry: KnowledgeEntry, sourceContext: SourceContext): Promise<void> {
+  private async assertSafe(
+    artifact: ScannableArtifact,
+    sourceContext: SourceContext,
+  ): Promise<void> {
     let findings;
     try {
-      findings = await this.privacyScanner.scan(entry, sourceContext);
+      findings = await this.privacyScanner.scan(artifact, sourceContext);
     } catch {
       throw new AppError(
         'PRIVACY_REJECTED',
@@ -535,14 +572,18 @@ export class KnowledgeService {
     return snapshot;
   }
 
-  private async assertSnapshotSafe(snapshot: {
-    readonly head: string;
-    readonly entries: readonly KnowledgeEntry[];
-  }): Promise<void> {
+  private async assertSnapshotSafe(snapshot: RepositorySnapshot): Promise<void> {
     if (this.#validatedRepositoryHead === snapshot.head) return;
     this.admissionValidator.validateSnapshot(snapshot);
+    this.evidenceValidator.validateSnapshot(snapshot);
     for (const entry of snapshot.entries) {
       await this.assertSafe(entry, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      });
+    }
+    for (const card of snapshot.evidence) {
+      await this.assertSafe(card, {
         containedSourceCode: false,
         privateComparisonFragments: [],
       });
@@ -555,16 +596,32 @@ function digestOf(value: unknown): string {
   return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 }
 
-function mutationInputDigest(entry: KnowledgeEntry): string {
-  return digestOf(entry);
+function mutationInputDigest(
+  entry: KnowledgeEntry,
+  evidenceCards: readonly EvidenceCard[],
+): string {
+  return digestOf({ entry, evidenceCards });
 }
 
 function classifyRisk(
   entry: KnowledgeEntry,
+  evidenceCards: readonly EvidenceCard[],
   existing: KnowledgeEntry | undefined,
+  snapshot: RepositorySnapshot,
   options: MutationOptions,
 ): RiskLevel {
   if (options.forceApproval) return 'high';
+  const existingEvidence = new Map(
+    snapshot.evidence.map((card) => [card.frontmatter.id, card] as const),
+  );
+  if (
+    evidenceCards.some((card) => {
+      const current = existingEvidence.get(card.frontmatter.id);
+      return current !== undefined && JSON.stringify(current) !== JSON.stringify(card);
+    })
+  ) {
+    return 'high';
+  }
   if (existing === undefined) {
     return entry.frontmatter.status === 'provisional' ||
       entry.frontmatter.confidence === 'low' ||

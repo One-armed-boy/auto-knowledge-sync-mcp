@@ -139,7 +139,23 @@
     "frontmatter": {},
     "markdown_body": "..."
   },
-  "evidence": [],
+  "evidence": [
+    {
+      "frontmatter": {
+        "schema_version": 1,
+        "id": "uuid-v7",
+        "title": "Two-writer conditional update experiment",
+        "evidence_type": "reproducible-experiment",
+        "created_at": "2026-08-20T10:00:00Z",
+        "updated_at": "2026-08-20T10:00:00Z",
+        "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+        "supports_claims": ["A complete technical claim supported by this experiment."],
+        "environment": [{ "system": "synthetic store", "constraint": "single process" }],
+        "result": "passed"
+      },
+      "markdown_body": "# Two-writer conditional update experiment\n\n## Problem\n..."
+    }
+  ],
   "source_context": {
     "contained_source_code": true,
     "private_comparison_fragments": [],
@@ -149,6 +165,8 @@
   "expected_head": null
 }
 ```
+
+`evidence`는 URL 나열이 아니라 완결된 canonical evidence card 배열이다. 기존 카드 ID는 배열에 다시 보내지 않아도 되지만 현재 HEAD에 실제로 존재해야 한다. 새 카드와 수정 카드는 지식 문서가 참조해야 하며, 두 파일은 하나의 Git commit에 원자적으로 반영된다. 승인 proposal digest와 idempotency fingerprint에는 카드 전체 내용이 포함된다.
 
 `source_context`:
 

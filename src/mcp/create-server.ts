@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 
 import type { KnowledgeService } from '../application/knowledge-service.js';
 import { AppError } from '../domain/errors.js';
-import type { KnowledgeEntry, SourceContext } from '../domain/types.js';
+import type { EvidenceCard, KnowledgeEntry, SourceContext } from '../domain/types.js';
 import {
   applyProposalInputSchema,
   captureKnowledgeInputSchema,
@@ -50,7 +50,8 @@ export function createMcpServer(service: KnowledgeService): McpServer {
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    async (input) => toolResult(() => service.get(input.entry_id)),
+    async (input) =>
+      toolResult(() => service.get(input.entry_id, input.include.includes('evidence'))),
   );
 
   server.registerTool(
@@ -67,6 +68,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
       toolResult(() =>
         service.capture({
           entry: toDomainEntry(input.entry),
+          evidenceCards: input.evidence.map(toDomainEvidence),
           sourceContext: toSourceContext(input.source_context),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
@@ -89,6 +91,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
         service.challenge({
           targetEntryId: input.target_entry_id,
           revisedEntry: input.revised_entry === null ? null : toDomainEntry(input.revised_entry),
+          evidenceCards: input.challenge.evidence.map(toDomainEvidence),
           sourceContext: toSourceContext(input.source_context),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
@@ -132,6 +135,10 @@ export function createMcpServer(service: KnowledgeService): McpServer {
           budgetMs: input.budget_ms,
           transformationEntry:
             input.transformation === null ? null : toDomainEntry(input.transformation.entry),
+          evidenceCards:
+            input.transformation === null
+              ? []
+              : input.transformation.evidence.map(toDomainEvidence),
           ...(input.source_context === undefined
             ? {}
             : { sourceContext: toSourceContext(input.source_context) }),
@@ -171,6 +178,13 @@ function toSourceContext(input: {
     containedSourceCode: input.contained_source_code,
     privateComparisonFragments: input.private_comparison_fragments,
   };
+}
+
+function toDomainEvidence(input: {
+  readonly frontmatter: EvidenceCard['frontmatter'];
+  readonly markdown_body: string;
+}): EvidenceCard {
+  return { frontmatter: input.frontmatter, markdownBody: input.markdown_body };
 }
 
 async function toolResult(operation: () => Promise<Record<string, unknown>>): Promise<{

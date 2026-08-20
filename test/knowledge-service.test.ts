@@ -9,7 +9,7 @@ import { KnowledgeService } from '../src/application/knowledge-service.js';
 import type { SecurityFinding } from '../src/domain/types.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
-import { COMPLETE_BODY, ENTRY_ID, validEntry } from './fixtures.js';
+import { COMPLETE_BODY, ENTRY_ID, validEntry, validEvidence } from './fixtures.js';
 
 class FixedClock implements Clock {
   public constructor(private current = new Date('2026-08-20T12:00:00.000Z')) {}
@@ -29,7 +29,7 @@ class RejectOnFinalScan implements PrivacyScanner {
   public scan(): Promise<readonly SecurityFinding[]> {
     this.#calls += 1;
     return Promise.resolve(
-      this.#calls === 1 ? [] : [{ code: 'blocked-pattern', category: 'final-scan-canary' }],
+      this.#calls <= 2 ? [] : [{ code: 'blocked-pattern', category: 'final-scan-canary' }],
     );
   }
 }
@@ -62,6 +62,7 @@ describe('KnowledgeService', () => {
     const service = await application();
     const proposal = await service.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-operation-1',
     });
@@ -88,6 +89,7 @@ describe('KnowledgeService', () => {
     await expect(
       service.capture({
         entry: validEntry(),
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-operation-1',
       }),
@@ -107,6 +109,7 @@ describe('KnowledgeService', () => {
     await expect(
       service.capture({
         entry,
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-secret-1',
       }),
@@ -115,12 +118,34 @@ describe('KnowledgeService', () => {
     try {
       await service.capture({
         entry,
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-secret-2',
       });
     } catch (error: unknown) {
       expect(JSON.stringify(error)).not.toContain(secret);
     }
+  });
+
+  it('rejects sensitive evidence without committing either artifact', async () => {
+    const service = await application('never');
+    const evidence = validEvidence();
+    await expect(
+      service.capture({
+        entry: validEntry(),
+        evidenceCards: [
+          {
+            ...evidence,
+            markdownBody: `${evidence.markdownBody}\npassword = "synthetic-sensitive-value"`,
+          },
+        ],
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'sensitive-evidence',
+      }),
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
+    await expect(service.search({ query: 'optimistic concurrency' })).resolves.toMatchObject({
+      result_count: 0,
+    });
   });
 
   it.each(['always', 'on_risk', 'never'] as const)(
@@ -134,6 +159,7 @@ describe('KnowledgeService', () => {
       await expect(
         service.capture({
           entry,
+          evidenceCards: [validEvidence()],
           sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
           idempotencyKey: `hard-gate-${approvalMode}`,
         }),
@@ -148,6 +174,7 @@ describe('KnowledgeService', () => {
     await expect(
       service.capture({
         entry,
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: true, privateComparisonFragments: [] },
         idempotencyKey: 'capture-code-1',
       }),
@@ -170,6 +197,7 @@ describe('KnowledgeService', () => {
     const service = await application('never');
     const command = {
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-direct-1',
     } as const;
@@ -183,11 +211,39 @@ describe('KnowledgeService', () => {
     });
   });
 
+  it('includes evidence content in mutation idempotency', async () => {
+    const service = await application('never');
+    const command = {
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'evidence-idempotency',
+    } as const;
+    await expect(service.capture(command)).resolves.toMatchObject({ status: 'committed' });
+
+    const revisedEvidence = validEvidence({ updated_at: '2026-08-20T12:00:00.000Z' });
+    await expect(
+      service.capture({
+        ...command,
+        evidenceCards: [
+          {
+            ...revisedEvidence,
+            markdownBody: revisedEvidence.markdownBody.replace(
+              'Initial self-contained synthetic reproduction',
+              'Revised self-contained synthetic reproduction',
+            ),
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+  });
+
   it('classifies uncertain new knowledge as medium and semantic updates as high risk', async () => {
     const onRisk = await application('on_risk');
     await expect(
       onRisk.capture({
         entry: validEntry({ volatility: 'high' }),
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'medium-risk-capture',
       }),
@@ -196,6 +252,7 @@ describe('KnowledgeService', () => {
     const never = await application('never');
     await never.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'initial-low-risk-capture',
     });
@@ -228,6 +285,7 @@ describe('KnowledgeService', () => {
     );
     const proposal = await service.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'final-rescan-proposal',
     });
@@ -261,6 +319,7 @@ describe('KnowledgeService', () => {
     try {
       await service.capture({
         entry: validEntry(),
+        evidenceCards: [validEvidence()],
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'scanner-failure',
       });
@@ -301,6 +360,7 @@ describe('KnowledgeService', () => {
     const service = await application('never');
     await service.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-before-challenge',
     });
@@ -324,6 +384,7 @@ describe('KnowledgeService', () => {
     const service = await application('always', clock);
     const proposal = await service.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'expiring-proposal',
     });
@@ -340,6 +401,7 @@ describe('KnowledgeService', () => {
     const freshService = await application();
     const freshProposal = await freshService.capture({
       entry: validEntry(),
+      evidenceCards: [validEvidence()],
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'stale-head-proposal',
     });

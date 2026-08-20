@@ -49,7 +49,7 @@ bootstrap 순서:
 2. base commit/tree와 필요한 blobs 읽기
 3. 메모리의 repository model에서 변경 tree 계산
 4. 전체 tree에 admission·relation·schema 검사
-5. 변경 파일별 blob 생성
+5. 지식 문서와 새·수정 evidence card의 변경 파일별 blob 생성
 6. base tree 위에 새 tree 생성
 7. parent가 base commit인 commit 생성
 8. remote ref가 아직 base인지 다시 확인
@@ -78,6 +78,7 @@ ref update가 non-fast-forward로 실패하거나 HEAD가 달라지면:
 knowledge(capture): add optimistic concurrency mechanism
 
 Entry-IDs: 0198cafe-...
+Evidence-IDs: 0198cafe-...
 Operation-ID: <uuid>
 Schema-Version: 1
 Tool-Version: 1.2.0
@@ -87,6 +88,7 @@ Risk-Level: low
 규칙:
 
 - commit 한 개는 하나의 논리 작업이다.
+- 지식 문서가 새 근거를 참조하면 두 파일은 같은 commit에 있어야 하며 dangling evidence reference를 허용하지 않는다.
 - author/committer는 사용자 설정 또는 명시적인 MCP bot identity다.
 - 업무 프로젝트, client, ticket 이름을 message에 넣지 않는다.
 - idempotency metadata는 비밀이 아닌 random ID와 digest만 포함한다.

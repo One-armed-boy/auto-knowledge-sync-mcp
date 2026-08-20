@@ -1,6 +1,7 @@
 import type {
   CommitMetadata,
   CommitResult,
+  EvidenceCard,
   KnowledgeEntry,
   RepositorySnapshot,
 } from '../domain/types.js';
@@ -14,5 +15,6 @@ export interface KnowledgeRepository {
     expectedHead: string,
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
+    evidenceCards?: readonly EvidenceCard[],
   ): Promise<CommitResult>;
 }

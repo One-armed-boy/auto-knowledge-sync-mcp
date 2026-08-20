@@ -1,5 +1,6 @@
 import type {
-  KnowledgeEntry,
+  EvidenceCard,
+  ScannableArtifact,
   SecurityFinding,
   SourceContext,
 } from '../../domain/types.js';
@@ -59,10 +60,14 @@ export class BasicPrivacyScanner implements PrivacyScanner {
   public constructor(private readonly options: PrivacyScannerOptions = {}) {}
 
   public scan(
-    entry: KnowledgeEntry,
+    artifact: ScannableArtifact,
     sourceContext: SourceContext,
   ): Promise<readonly SecurityFinding[]> {
-    const candidateText = collectScannableText(entry).join('\n');
+    const candidateText = collectScannableText(artifact).join('\n');
+    const publicSourceUrl =
+      isEvidenceCard(artifact) && artifact.frontmatter.evidence_type === 'public-source'
+        ? artifact.frontmatter.canonical_url
+        : undefined;
     const findings: SecurityFinding[] = [];
 
     for (const detector of BLOCKED_PATTERNS) {
@@ -70,30 +75,41 @@ export class BasicPrivacyScanner implements PrivacyScanner {
         findings.push({ code: 'blocked-pattern', category: detector.category });
       }
     }
+    if (publicSourceUrl !== undefined) {
+      for (const detector of BLOCKED_PATTERNS) {
+        if (detector.category !== 'url-or-domain' && detector.pattern.test(publicSourceUrl)) {
+          findings.push({ code: 'blocked-pattern', category: detector.category });
+        }
+      }
+    }
+    const customCandidateText =
+      publicSourceUrl === undefined ? candidateText : `${candidateText}\n${publicSourceUrl}`;
     for (const token of this.options.exactTokens ?? []) {
-      if (token.length > 0 && candidateText.includes(token)) {
+      if (token.length > 0 && customCandidateText.includes(token)) {
         findings.push({ code: 'blocked-pattern', category: 'custom-exact-token' });
       }
     }
     for (const custom of this.options.patterns ?? []) {
       custom.pattern.lastIndex = 0;
-      if (custom.pattern.test(candidateText)) {
+      if (custom.pattern.test(customCandidateText)) {
         findings.push({ code: 'blocked-pattern', category: `custom-rule:${safeRuleId(custom.id)}` });
       }
     }
 
     const knownIds = new Set([
-      entry.frontmatter.id,
-      ...entry.frontmatter.evidence_ids,
-      ...entry.frontmatter.supersedes,
-      ...entry.frontmatter.superseded_by,
-      ...entry.frontmatter.relations.map((relation) => relation.target_id),
+      artifact.frontmatter.id,
+      ...('evidence_ids' in artifact.frontmatter ? artifact.frontmatter.evidence_ids : []),
+      ...('supersedes' in artifact.frontmatter ? artifact.frontmatter.supersedes : []),
+      ...('superseded_by' in artifact.frontmatter ? artifact.frontmatter.superseded_by : []),
+      ...('relations' in artifact.frontmatter
+        ? artifact.frontmatter.relations.map((relation) => relation.target_id)
+        : []),
     ]);
     if (containsHighEntropyToken(candidateText, knownIds)) {
       findings.push({ code: 'blocked-pattern', category: 'high-entropy-token' });
     }
 
-    const candidateCode = extractCodeBlocks(entry.markdownBody);
+    const candidateCode = extractCodeBlocks(artifact.markdownBody);
     if (sourceContext.containedSourceCode && candidateCode.length > 0) {
       if (sourceContext.privateComparisonFragments.length === 0) {
         findings.push({
@@ -109,14 +125,29 @@ export class BasicPrivacyScanner implements PrivacyScanner {
   }
 }
 
-function collectScannableText(entry: KnowledgeEntry): string[] {
+function collectScannableText(artifact: ScannableArtifact): string[] {
+  if (isEvidenceCard(artifact)) {
+    return [
+      artifact.frontmatter.title,
+      ...artifact.frontmatter.supports_claims,
+      ...artifact.frontmatter.version_scope.flatMap((scope) => [scope.system, scope.constraint]),
+      ...(artifact.frontmatter.evidence_type === 'public-source'
+        ? [artifact.frontmatter.publisher, ...artifact.frontmatter.authors]
+        : artifact.frontmatter.environment.flatMap((scope) => [scope.system, scope.constraint])),
+      artifact.markdownBody,
+    ];
+  }
   return [
-    entry.frontmatter.title,
-    ...entry.frontmatter.aliases,
-    ...entry.frontmatter.tags,
-    ...entry.frontmatter.version_scope.flatMap((scope) => [scope.system, scope.constraint]),
-    entry.markdownBody,
+    artifact.frontmatter.title,
+    ...artifact.frontmatter.aliases,
+    ...artifact.frontmatter.tags,
+    ...artifact.frontmatter.version_scope.flatMap((scope) => [scope.system, scope.constraint]),
+    artifact.markdownBody,
   ];
+}
+
+function isEvidenceCard(artifact: ScannableArtifact): artifact is EvidenceCard {
+  return 'evidence_type' in artifact.frontmatter;
 }
 
 function containsHighEntropyToken(text: string, knownIds: ReadonlySet<string>): boolean {
