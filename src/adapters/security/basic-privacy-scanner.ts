@@ -1,4 +1,5 @@
 import type {
+  ChallengeReview,
   EvidenceCard,
   ScannableArtifact,
   SecurityFinding,
@@ -137,6 +138,14 @@ function collectScannableText(artifact: ScannableArtifact): string[] {
       artifact.markdownBody,
     ];
   }
+  if (isChallengeReview(artifact)) {
+    return [
+      artifact.frontmatter.title,
+      ...artifact.frontmatter.affected_sections,
+      artifact.frontmatter.resolution,
+      artifact.markdownBody,
+    ];
+  }
   return [
     artifact.frontmatter.title,
     ...artifact.frontmatter.aliases,
@@ -148,6 +157,10 @@ function collectScannableText(artifact: ScannableArtifact): string[] {
 
 function isEvidenceCard(artifact: ScannableArtifact): artifact is EvidenceCard {
   return 'evidence_type' in artifact.frontmatter;
+}
+
+function isChallengeReview(artifact: ScannableArtifact): artifact is ChallengeReview {
+  return 'review_type' in artifact.frontmatter;
 }
 
 function containsHighEntropyToken(text: string, knownIds: ReadonlySet<string>): boolean {

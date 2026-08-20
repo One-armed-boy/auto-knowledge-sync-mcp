@@ -4,8 +4,10 @@ import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { GitHubKnowledgeRepository } from '../src/adapters/github/github-knowledge-repository.js';
 import { GitHubRestClient, GITHUB_API_VERSION } from '../src/adapters/github/github-rest-client.js';
 import {
+  parseChallengeReview,
   parseEvidenceCard,
   parseKnowledgeEntry,
+  serializeChallengeReview,
   serializeEvidenceCard,
   serializeKnowledgeEntry,
 } from '../src/adapters/github/repository-codec.js';
@@ -15,7 +17,13 @@ import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scan
 import { KnowledgeService } from '../src/application/knowledge-service.js';
 import type { Clock } from '../src/ports/clock.js';
 import { FakeGitHub } from './fake-github.js';
-import { ENTRY_ID, validEntry, validEvidence } from './fixtures.js';
+import {
+  ENTRY_ID,
+  REVIEW_ID,
+  validChallengeReview,
+  validEntry,
+  validEvidence,
+} from './fixtures.js';
 
 class TestClock implements Clock {
   public now(): Date {
@@ -82,9 +90,30 @@ describe('GitHub SSOT repository', () => {
       expectedHead: String(proposal.base_head),
     });
 
+    const challenge = await firstService.challenge({
+      targetEntryId: ENTRY_ID,
+      revisedEntry: validEntry({
+        status: 'disputed',
+        confidence: 'medium',
+        updated_at: '2026-08-20T12:00:00.000Z',
+      }),
+      review: validChallengeReview(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'github-challenge-operation',
+    });
+    await firstService.applyProposal({
+      proposalId: String(challenge.proposal_id),
+      proposalDigest: String(challenge.proposal_digest),
+      idempotencyKey: 'github-apply-challenge',
+      expectedHead: String(challenge.base_head),
+    });
+
     expect([...fake.files().keys()].some((path) => path.startsWith('knowledge/mechanisms/'))).toBe(true);
     expect(
       [...fake.files().keys()].some((path) => path.startsWith('evidence/reproducible-experiments/')),
+    ).toBe(true);
+    expect(
+      [...fake.files().keys()].some((path) => path.startsWith('reviews/challenges/2026/')),
     ).toBe(true);
     expect(fake.files().get('INDEX.md')).toContain('Optimistic concurrency');
 
@@ -92,6 +121,8 @@ describe('GitHub SSOT repository', () => {
     const search = await rebuiltService.search({ query: 'optimistic concurrency' });
     expect(search).toMatchObject({ result_count: 1 });
     expect(JSON.stringify(search)).toContain(ENTRY_ID);
+    const rebuilt = await rebuiltService.get(ENTRY_ID);
+    expect(JSON.stringify(rebuilt)).toContain(REVIEW_ID);
   });
 
   it('allows one of 100 competing writers without a lost update', async () => {
@@ -103,13 +134,18 @@ describe('GitHub SSOT repository', () => {
       Array.from({ length: 100 }, async (_, index) =>
         repo.commitUpsert(
           head,
-          validEntry(),
+          validEntry({
+            status: 'disputed',
+            confidence: 'medium',
+            updated_at: '2026-08-20T12:00:00.000Z',
+          }),
           {
             operationId: `operation-${String(index)}`,
             idempotencyKey: `idempotency-${String(index)}`,
             riskLevel: 'low',
           },
           [validEvidence()],
+          validChallengeReview(),
         ),
       ),
     );
@@ -128,17 +164,26 @@ describe('GitHub SSOT repository', () => {
       await expect(
         repo.commitUpsert(
           head,
-          validEntry(),
+          validEntry({
+            status: 'disputed',
+            confidence: 'medium',
+            updated_at: '2026-08-20T12:00:00.000Z',
+          }),
           {
             operationId: `fault-${fault}`,
             idempotencyKey: `fault-key-${fault}`,
             riskLevel: 'low',
           },
           [validEvidence()],
+          validChallengeReview(),
         ),
       ).rejects.toMatchObject({ code: 'GITHUB_API_ERROR' });
       expect(fake.ref).toBe(head);
-      await expect(repo.snapshot()).resolves.toMatchObject({ entries: [], evidence: [] });
+      await expect(repo.snapshot()).resolves.toMatchObject({
+        entries: [],
+        evidence: [],
+        reviews: [],
+      });
     }
   });
 
@@ -177,6 +222,11 @@ describe('GitHub SSOT repository', () => {
       ...evidence,
       markdownBody: evidence.markdownBody.trim(),
     });
+    const review = validChallengeReview();
+    expect(parseChallengeReview(serializeChallengeReview(review), 'review.md')).toEqual({
+      ...review,
+      markdownBody: review.markdownBody.trim(),
+    });
 
     const fake = new FakeGitHub();
     await repository(fake).bootstrap();
@@ -184,6 +234,33 @@ describe('GitHub SSOT repository', () => {
     expect(fake.requests.every((request) => request.apiVersion === GITHUB_API_VERSION)).toBe(true);
     expect(GITHUB_API_VERSION).toBe('2026-03-10');
     expect(JSON.stringify(fake.requests)).not.toContain('github_pat_test_secret_1234567890');
+  });
+
+  it('fails closed when a canonical remote review is malformed', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    await repo.bootstrap();
+    const head = (await repo.snapshot()).head;
+    const review = validChallengeReview();
+    await repo.commitUpsert(
+      head,
+      validEntry({
+        status: 'disputed',
+        confidence: 'medium',
+        updated_at: '2026-08-20T12:00:00.000Z',
+      }),
+      {
+        operationId: 'malformed-review',
+        idempotencyKey: 'malformed-review',
+        riskLevel: 'high',
+      },
+      [validEvidence()],
+      { ...review, markdownBody: '# Incomplete review' },
+    );
+
+    await expect(service(repository(fake)).get(ENTRY_ID)).rejects.toMatchObject({
+      code: 'GITHUB_RESPONSE_INVALID',
+    });
   });
 
   it('reports read-only permission and never attempts to bypass branch policy', async () => {

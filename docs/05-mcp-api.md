@@ -117,7 +117,7 @@
 ```json
 {
   "entry_id": "uuid",
-  "include": ["body", "evidence", "relations", "revision_summary"],
+  "include": ["body", "evidence", "reviews", "relations", "revision_summary"],
   "at_commit": null
 }
 ```
@@ -198,10 +198,23 @@
   "idempotency_key": "uuid",
   "target_entry_id": "uuid",
   "challenge": {
-    "summary": "The behavior changed in version 5",
-    "affected_sections": ["How it works", "Version scope"],
-    "evidence": [],
-    "proposed_resolution": "narrow-scope"
+    "review": {
+      "frontmatter": {
+        "schema_version": 1,
+        "id": "review-uuid-v7",
+        "review_type": "challenge",
+        "title": "Challenge to version-specific behavior",
+        "target_entry_id": "uuid",
+        "status": "open",
+        "resolution": "mark-disputed",
+        "affected_sections": ["How it works"],
+        "evidence_ids": ["evidence-uuid-v7"],
+        "created_at": "2026-08-20T12:00:00Z",
+        "updated_at": "2026-08-20T12:00:00Z"
+      },
+      "markdown_body": "# Challenge to version-specific behavior\n\n## Challenge summary\n..."
+    },
+    "evidence": []
   },
   "revised_entry": null,
   "expected_head": null
@@ -217,7 +230,7 @@
 - `deprecate`
 - `supersede`
 
-근거만으로 판정할 수 없으면 완결된 challenge review와 `disputed` 전이 제안을 만든다. MCP가 사실 판정을 창작하지 않는다.
+근거만으로 판정할 수 없으면 완결된 open challenge review와 `disputed` 전이 제안을 만든다. 해소할 때는 기존 open review의 같은 ID를 `resolved`로 갱신한다. challenge revision은 기존 evidence ID를 제거할 수 없고, review·entry·새 evidence는 같은 commit에 저장된다. MCP가 review 본문이나 사실 판정을 창작하지 않는다.
 
 ## 6. `apply_proposal`
 

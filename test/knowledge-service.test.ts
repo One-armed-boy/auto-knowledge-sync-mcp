@@ -9,7 +9,14 @@ import { KnowledgeService } from '../src/application/knowledge-service.js';
 import type { SecurityFinding } from '../src/domain/types.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
-import { COMPLETE_BODY, ENTRY_ID, validEntry, validEvidence } from './fixtures.js';
+import {
+  COMPLETE_BODY,
+  ENTRY_ID,
+  REVIEW_ID,
+  validChallengeReview,
+  validEntry,
+  validEvidence,
+} from './fixtures.js';
 
 class FixedClock implements Clock {
   public constructor(private current = new Date('2026-08-20T12:00:00.000Z')) {}
@@ -369,14 +376,113 @@ describe('KnowledgeService', () => {
       status: 'disputed',
       confidence: 'medium',
     });
+    const proposal = await service.challenge({
+        targetEntryId: ENTRY_ID,
+        revisedEntry: revised,
+        review: validChallengeReview(),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'challenge-1',
+      });
+    expect(proposal).toMatchObject({ status: 'approval_required', risk_level: 'high' });
+    await expect(
+      service.applyProposal({
+        proposalId: String(proposal.proposal_id),
+        proposalDigest: String(proposal.proposal_digest),
+        idempotencyKey: 'apply-challenge-1',
+        expectedHead: String(proposal.base_head),
+      }),
+    ).resolves.toMatchObject({
+      status: 'committed',
+      changed_review_ids: [REVIEW_ID],
+    });
+    expect(JSON.stringify(await service.get(ENTRY_ID))).toContain(REVIEW_ID);
+  });
+
+  it('resolves disputed knowledge by updating the same open review', async () => {
+    const service = await application('never');
+    await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'capture-before-review-resolution',
+    });
+
+    const opened = await service.challenge({
+      targetEntryId: ENTRY_ID,
+      revisedEntry: validEntry({
+        status: 'disputed',
+        confidence: 'medium',
+        updated_at: '2026-08-20T12:00:00.000Z',
+      }),
+      review: validChallengeReview(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'open-review',
+    });
+    await service.applyProposal({
+      proposalId: String(opened.proposal_id),
+      proposalDigest: String(opened.proposal_digest),
+      idempotencyKey: 'apply-open-review',
+      expectedHead: String(opened.base_head),
+    });
+
+    const resolvedReview = validChallengeReview({
+      status: 'resolved',
+      resolution: 'revise',
+      updated_at: '2026-08-20T13:00:00.000Z',
+    });
+    const resolveCommand = {
+      targetEntryId: ENTRY_ID,
+      revisedEntry: validEntry({ updated_at: '2026-08-20T13:00:00.000Z' }),
+      review: resolvedReview,
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'resolve-review',
+    } as const;
+    const resolved = await service.challenge(resolveCommand);
+    await service.applyProposal({
+      proposalId: String(resolved.proposal_id),
+      proposalDigest: String(resolved.proposal_digest),
+      idempotencyKey: 'apply-resolve-review',
+      expectedHead: String(resolved.base_head),
+    });
+    await expect(service.challenge(resolveCommand)).resolves.toMatchObject({
+      status: 'committed',
+      duplicate: true,
+    });
+
+    const result = await service.get(ENTRY_ID);
+    expect(JSON.stringify(result.entry)).toContain('"status":"verified"');
+    expect(JSON.stringify(result.reviews)).toContain('"status":"resolved"');
+    expect(JSON.stringify(result.reviews)).toContain(REVIEW_ID);
+  });
+
+  it('applies privacy hard gates to challenge reviews before proposal creation', async () => {
+    const service = await application('never');
+    await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'capture-before-sensitive-review',
+    });
+    const review = validChallengeReview();
     await expect(
       service.challenge({
         targetEntryId: ENTRY_ID,
-        revisedEntry: revised,
+        revisedEntry: validEntry({
+          status: 'disputed',
+          confidence: 'medium',
+          updated_at: '2026-08-20T12:00:00.000Z',
+        }),
+        review: {
+          ...review,
+          markdownBody: `${review.markdownBody}\npassword = "synthetic-sensitive-value"`,
+        },
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
-        idempotencyKey: 'challenge-1',
+        idempotencyKey: 'sensitive-review',
       }),
-    ).resolves.toMatchObject({ status: 'approval_required', risk_level: 'high' });
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
+    const result = await service.get(ENTRY_ID);
+    expect(JSON.stringify(result.entry)).toContain('"status":"verified"');
+    expect(result.reviews).toEqual([]);
   });
 
   it('rejects expired proposals and stale repository heads', async () => {

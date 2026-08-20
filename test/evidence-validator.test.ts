@@ -12,7 +12,7 @@ import {
 } from './fixtures.js';
 
 function snapshot(evidence: readonly EvidenceCard[] = []): RepositorySnapshot {
-  return { head: 'test-head', entries: [], evidence };
+  return { head: 'test-head', entries: [], evidence, reviews: [] };
 }
 
 describe('EvidenceValidator', () => {
@@ -75,7 +75,12 @@ describe('EvidenceValidator', () => {
     ).toThrow(expect.objectContaining({ code: 'INCOMPLETE_ENTRY' }));
 
     expect(() =>
-      validator.validateSnapshot({ head: 'bad-head', entries: [validEntry()], evidence: [] }),
+      validator.validateSnapshot({
+        head: 'bad-head',
+        entries: [validEntry()],
+        evidence: [],
+        reviews: [],
+      }),
     ).toThrow(
       expect.objectContaining({
         code: 'GITHUB_RESPONSE_INVALID',

@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security와 canonical evidence 원격 저장 수직 슬라이스 완료, 고급 detector 평가 진행 전 (2026-08-20)
+상태: admission/security, canonical evidence, disputed review 수직 슬라이스 완료, 고급 detector 평가 진행 전 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -141,6 +141,7 @@ Exit gate:
 
 - [x] frontmatter와 Markdown structure validator
 - [x] evidence card 원격 저장과 존재 invariant
+- [x] disputed 상태와 open/resolved challenge review 존재 invariant
 - [x] relation/status/timestamp invariants와 directed cycle 차단
 - [x] secret, entropy, URL/path/identifier deterministic detector baseline
 - [x] local custom deny rules
@@ -160,7 +161,7 @@ Exit gate:
 
 라이브러리는 spike 결과로 ADR을 추가해 선택한다. 특정 scanner 하나를 보안 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. `capture_knowledge.evidence`는 canonical evidence card로 검증되어 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. disputed review 존재 확인, NER/AST/외부 scanner 비교와 정량 corpus gate는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
+현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. independent-example 세부 admission, NER/AST/외부 scanner 비교와 정량 corpus gate는 아직 남아 있다. baseline 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md)에 기록한다.
 
 Exit gate:
 

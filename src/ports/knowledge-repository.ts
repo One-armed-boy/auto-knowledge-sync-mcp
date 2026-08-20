@@ -1,4 +1,5 @@
 import type {
+  ChallengeReview,
   CommitMetadata,
   CommitResult,
   EvidenceCard,
@@ -16,5 +17,6 @@ export interface KnowledgeRepository {
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
     evidenceCards?: readonly EvidenceCard[],
+    challengeReview?: ChallengeReview,
   ): Promise<CommitResult>;
 }

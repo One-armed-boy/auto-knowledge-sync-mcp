@@ -1,4 +1,5 @@
 import type {
+  ChallengeReview,
   EvidenceCard,
   KnowledgeEntry,
   PublicSourceEvidenceFrontmatter,
@@ -6,6 +7,7 @@ import type {
 
 export const ENTRY_ID = '018f1e50-7a2b-7c3d-8e4f-0123456789ab';
 export const EVIDENCE_ID = '018f1e50-7a2b-7c3d-8e4f-1123456789ab';
+export const REVIEW_ID = '018f1e50-7a2b-7c3d-8e4f-3123456789ab';
 export const EVIDENCE_CLAIM =
   'A conditional write rejects a stale expected revision instead of replacing newer state.';
 
@@ -100,6 +102,51 @@ Initial concise evidence card containing no copied source passage or private imp
   };
 }
 
+export function validChallengeReview(
+  overrides: Partial<ChallengeReview['frontmatter']> = {},
+): ChallengeReview {
+  const frontmatter: ChallengeReview['frontmatter'] = {
+    schema_version: 1,
+    id: REVIEW_ID,
+    review_type: 'challenge',
+    title: 'Challenge to conditional write guarantees',
+    target_entry_id: ENTRY_ID,
+    status: 'open',
+    resolution: 'mark-disputed',
+    affected_sections: ['How it works'],
+    evidence_ids: [EVIDENCE_ID],
+    created_at: '2026-08-20T12:00:00.000Z',
+    updated_at: '2026-08-20T12:00:00.000Z',
+    ...overrides,
+  };
+  return {
+    frontmatter,
+    markdownBody: `# ${frontmatter.title}
+
+## Challenge summary
+The current explanation may overstate how conditional updates behave when storage acknowledgements are ambiguous.
+
+## Affected claims
+The How it works section contains the specific mechanism claim examined by this challenge review.
+
+## Evidence assessment
+Evidence ${EVIDENCE_ID} supports stale revision rejection but does not cover ambiguous distributed acknowledgements.
+
+## Proposed resolution
+The proposed lifecycle resolution is ${frontmatter.resolution}, pending or recording the corresponding document revision.
+
+## Decision rationale
+The review preserves the verified mechanism while making unresolved scope uncertainty explicit to future readers.
+
+## Limitations and follow-up
+A separate synthetic distributed experiment is still needed before making claims about acknowledgement loss.
+
+## Revision notes
+This independently written review records the challenge without copying any private system or source material.
+`,
+  };
+}
+
 export const COMPLETE_BODY = `# Optimistic concurrency for repository writes
 
 ## Summary
@@ -181,4 +228,11 @@ export function mcpEvidence(card = validEvidence()): {
   markdown_body: string;
 } {
   return { frontmatter: card.frontmatter, markdown_body: card.markdownBody };
+}
+
+export function mcpReview(review = validChallengeReview()): {
+  frontmatter: ChallengeReview['frontmatter'];
+  markdown_body: string;
+} {
+  return { frontmatter: review.frontmatter, markdown_body: review.markdownBody };
 }

@@ -103,7 +103,34 @@ export interface EvidenceCard {
   readonly markdownBody: string;
 }
 
-export type ScannableArtifact = KnowledgeEntry | EvidenceCard;
+export type ChallengeResolution =
+  | 'confirm-existing'
+  | 'revise'
+  | 'narrow-scope'
+  | 'mark-disputed'
+  | 'deprecate'
+  | 'supersede';
+
+export interface ChallengeReviewFrontmatter {
+  readonly schema_version: 1;
+  readonly id: string;
+  readonly review_type: 'challenge';
+  readonly title: string;
+  readonly target_entry_id: string;
+  readonly status: 'open' | 'resolved';
+  readonly resolution: ChallengeResolution;
+  readonly affected_sections: readonly string[];
+  readonly evidence_ids: readonly string[];
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface ChallengeReview {
+  readonly frontmatter: ChallengeReviewFrontmatter;
+  readonly markdownBody: string;
+}
+
+export type ScannableArtifact = KnowledgeEntry | EvidenceCard | ChallengeReview;
 
 export interface SourceContext {
   readonly containedSourceCode: boolean;
@@ -126,6 +153,7 @@ export interface CommitResult {
   readonly head: string;
   readonly changedEntryIds: readonly string[];
   readonly changedEvidenceIds: readonly string[];
+  readonly changedReviewIds: readonly string[];
   readonly duplicate: boolean;
 }
 
@@ -133,6 +161,7 @@ export interface RepositorySnapshot {
   readonly head: string;
   readonly entries: readonly KnowledgeEntry[];
   readonly evidence: readonly EvidenceCard[];
+  readonly reviews: readonly ChallengeReview[];
 }
 
 export interface SearchQuery {
@@ -159,6 +188,7 @@ export interface Proposal {
   readonly baseHead: string;
   readonly entry: KnowledgeEntry;
   readonly evidenceCards: readonly EvidenceCard[];
+  readonly challengeReview?: ChallengeReview;
   readonly operationId: string;
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;

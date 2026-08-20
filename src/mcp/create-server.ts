@@ -2,7 +2,12 @@ import { McpServer } from '@modelcontextprotocol/server';
 
 import type { KnowledgeService } from '../application/knowledge-service.js';
 import { AppError } from '../domain/errors.js';
-import type { EvidenceCard, KnowledgeEntry, SourceContext } from '../domain/types.js';
+import type {
+  ChallengeReview,
+  EvidenceCard,
+  KnowledgeEntry,
+  SourceContext,
+} from '../domain/types.js';
 import {
   applyProposalInputSchema,
   captureKnowledgeInputSchema,
@@ -51,7 +56,13 @@ export function createMcpServer(service: KnowledgeService): McpServer {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
     async (input) =>
-      toolResult(() => service.get(input.entry_id, input.include.includes('evidence'))),
+      toolResult(() =>
+        service.get(
+          input.entry_id,
+          input.include.includes('evidence'),
+          input.include.includes('reviews'),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -91,6 +102,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
         service.challenge({
           targetEntryId: input.target_entry_id,
           revisedEntry: input.revised_entry === null ? null : toDomainEntry(input.revised_entry),
+          review: toDomainReview(input.challenge.review),
           evidenceCards: input.challenge.evidence.map(toDomainEvidence),
           sourceContext: toSourceContext(input.source_context),
           idempotencyKey: input.idempotency_key,
@@ -184,6 +196,13 @@ function toDomainEvidence(input: {
   readonly frontmatter: EvidenceCard['frontmatter'];
   readonly markdown_body: string;
 }): EvidenceCard {
+  return { frontmatter: input.frontmatter, markdownBody: input.markdown_body };
+}
+
+function toDomainReview(input: {
+  readonly frontmatter: ChallengeReview['frontmatter'];
+  readonly markdown_body: string;
+}): ChallengeReview {
   return { frontmatter: input.frontmatter, markdownBody: input.markdown_body };
 }
 

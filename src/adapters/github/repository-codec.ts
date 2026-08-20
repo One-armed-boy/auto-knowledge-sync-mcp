@@ -1,8 +1,17 @@
 import { parse, stringify } from 'yaml';
 
 import { AppError } from '../../domain/errors.js';
-import type { EvidenceCard, KnowledgeEntry, KnowledgeType } from '../../domain/types.js';
-import { evidenceCardSchema, knowledgeEntrySchema } from '../../mcp/schemas.js';
+import type {
+  ChallengeReview,
+  EvidenceCard,
+  KnowledgeEntry,
+  KnowledgeType,
+} from '../../domain/types.js';
+import {
+  challengeReviewSchema,
+  evidenceCardSchema,
+  knowledgeEntrySchema,
+} from '../../mcp/schemas.js';
 
 const TYPE_DIRECTORIES: Readonly<Record<KnowledgeType, string>> = {
   concept: 'concepts',
@@ -23,6 +32,11 @@ export function evidencePath(card: EvidenceCard): string {
       ? 'public-sources'
       : 'reproducible-experiments';
   return `evidence/${directory}/${slugify(card.frontmatter.title)}--${card.frontmatter.id.slice(0, 8)}.md`;
+}
+
+export function challengeReviewPath(review: ChallengeReview): string {
+  const year = String(new Date(review.frontmatter.created_at).getUTCFullYear());
+  return `reviews/challenges/${year}/${slugify(review.frontmatter.title)}--${review.frontmatter.id.slice(0, 8)}.md`;
 }
 
 export function serializeKnowledgeEntry(entry: KnowledgeEntry): string {
@@ -66,6 +80,23 @@ export function parseEvidenceCard(source: string, path: string): EvidenceCard {
     return { frontmatter: parsed.frontmatter, markdownBody: parsed.markdown_body };
   } catch {
     throw invalidEntry(path, 'evidence-schema-validation');
+  }
+}
+
+export function serializeChallengeReview(review: ChallengeReview): string {
+  return serializeDocument(review.frontmatter, review.markdownBody, review.frontmatter.title);
+}
+
+export function parseChallengeReview(source: string, path: string): ChallengeReview {
+  const parts = parseDocument(source, path, 'challenge-review');
+  try {
+    const parsed = challengeReviewSchema.parse({
+      frontmatter: parse(parts.frontmatter) as unknown,
+      markdown_body: parts.body,
+    });
+    return { frontmatter: parsed.frontmatter, markdownBody: parsed.markdown_body };
+  } catch {
+    throw invalidEntry(path, 'challenge-review-schema-validation');
   }
 }
 

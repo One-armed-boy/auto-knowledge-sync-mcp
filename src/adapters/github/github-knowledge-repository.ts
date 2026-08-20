@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { AppError } from '../../domain/errors.js';
 import type {
+  ChallengeReview,
   CommitMetadata,
   CommitResult,
   EvidenceCard,
@@ -12,13 +13,16 @@ import type { Clock } from '../../ports/clock.js';
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
 import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
 import {
-  knowledgePath,
+  challengeReviewPath,
   evidencePath,
+  knowledgePath,
+  parseChallengeReview,
   parseEvidenceCard,
   parseKnowledgeEntry,
   renderIndex,
-  serializeKnowledgeEntry,
+  serializeChallengeReview,
   serializeEvidenceCard,
+  serializeKnowledgeEntry,
 } from './repository-codec.js';
 import {
   createManifest,
@@ -39,8 +43,10 @@ interface LoadedState {
   readonly tree: readonly GitHubTreeItem[];
   readonly entries: readonly KnowledgeEntry[];
   readonly evidence: readonly EvidenceCard[];
+  readonly reviews: readonly ChallengeReview[];
   readonly pathsById: ReadonlyMap<string, string>;
   readonly evidencePathsById: ReadonlyMap<string, string>;
+  readonly reviewPathsById: ReadonlyMap<string, string>;
 }
 
 export interface BootstrapResult {
@@ -62,7 +68,12 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
 
   public async snapshot(): Promise<RepositorySnapshot> {
     const state = await this.loadState();
-    return { head: state.head, entries: state.entries, evidence: state.evidence };
+    return {
+      head: state.head,
+      entries: state.entries,
+      evidence: state.evidence,
+      reviews: state.reviews,
+    };
   }
 
   public async get(entryId: string): Promise<KnowledgeEntry | undefined> {
@@ -75,13 +86,19 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
     evidenceCards: readonly EvidenceCard[] = [],
+    challengeReview?: ChallengeReview,
   ): Promise<CommitResult> {
     const branch = await this.branch();
     const currentHead = await this.client.getReference(branch);
     if (currentHead === undefined) {
       throw new AppError('REPOSITORY_EMPTY', 'The repository has not been initialized.');
     }
-    const fingerprint = operationFingerprint(metadata.idempotencyKey, entry, evidenceCards);
+    const fingerprint = operationFingerprint(
+      metadata.idempotencyKey,
+      entry,
+      evidenceCards,
+      challengeReview,
+    );
     if (currentHead !== expectedHead) {
       const currentCommit = await this.client.getCommit(currentHead);
       if (currentCommit.message?.includes(`Operation-Fingerprint: ${fingerprint}`) === true) {
@@ -89,6 +106,8 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
           head: currentHead,
           changedEntryIds: [entry.frontmatter.id],
           changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+          changedReviewIds:
+            challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
           duplicate: true,
         };
       }
@@ -129,9 +148,22 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         changes.push({ path: oldEvidencePath, mode: '100644', type: 'blob', sha: null });
       }
     }
+    if (challengeReview !== undefined) {
+      const newReviewPath = challengeReviewPath(challengeReview);
+      const oldReviewPath = state.reviewPathsById.get(challengeReview.frontmatter.id);
+      changes.push({
+        path: newReviewPath,
+        mode: '100644',
+        type: 'blob',
+        sha: await this.client.createBlob(serializeChallengeReview(challengeReview)),
+      });
+      if (oldReviewPath !== undefined && oldReviewPath !== newReviewPath) {
+        changes.push({ path: oldReviewPath, mode: '100644', type: 'blob', sha: null });
+      }
+    }
     const tree = await this.client.createTree(state.treeSha, changes);
     const commit = await this.client.createCommit(
-      commitMessage(entry, evidenceCards, metadata, fingerprint),
+      commitMessage(entry, evidenceCards, challengeReview, metadata, fingerprint),
       tree,
       currentHead,
     );
@@ -146,6 +178,8 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
             head: commit,
             changedEntryIds: [entry.frontmatter.id],
             changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+            changedReviewIds:
+              challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
             duplicate: false,
           };
         }
@@ -164,6 +198,8 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       head: commit,
       changedEntryIds: [entry.frontmatter.id],
       changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+      changedReviewIds:
+        challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
       duplicate: false,
     };
   }
@@ -372,14 +408,35 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       evidence.push(card);
       evidencePathsById.set(card.frontmatter.id, item.path);
     }
+    const reviewItems = state.tree.filter(
+      (item) => item.type === 'blob' && /^reviews\/challenges\/.+\.md$/u.test(item.path),
+    );
+    const reviews: ChallengeReview[] = [];
+    const reviewPathsById = new Map<string, string>();
+    for (const item of reviewItems) {
+      const review = parseChallengeReview(await this.client.getBlob(item.sha), item.path);
+      if (reviewPathsById.has(review.frontmatter.id)) {
+        throw new AppError(
+          'GITHUB_RESPONSE_INVALID',
+          'The repository contains duplicate challenge review IDs.',
+          false,
+          'Resolve the duplicate challenge reviews before allowing writes.',
+          [{ category: 'duplicate-review-id', path: item.path }],
+        );
+      }
+      reviews.push(review);
+      reviewPathsById.set(review.frontmatter.id, item.path);
+    }
     return {
       head,
       treeSha: state.treeSha,
       tree: state.tree,
       entries,
       evidence,
+      reviews,
       pathsById,
       evidencePathsById,
+      reviewPathsById,
     };
   }
 
@@ -415,15 +472,17 @@ function operationFingerprint(
   idempotencyKey: string,
   entry: KnowledgeEntry,
   evidenceCards: readonly EvidenceCard[],
+  challengeReview: ChallengeReview | undefined,
 ): string {
   return `sha256:${createHash('sha256')
-    .update(JSON.stringify({ idempotencyKey, entry, evidenceCards }))
+    .update(JSON.stringify({ idempotencyKey, entry, evidenceCards, challengeReview }))
     .digest('hex')}`;
 }
 
 function commitMessage(
   entry: KnowledgeEntry,
   evidenceCards: readonly EvidenceCard[],
+  challengeReview: ChallengeReview | undefined,
   metadata: CommitMetadata,
   fingerprint: string,
 ): string {
@@ -432,6 +491,7 @@ function commitMessage(
     '',
     `Entry-IDs: ${entry.frontmatter.id}`,
     `Evidence-IDs: ${evidenceCards.map((card) => card.frontmatter.id).join(',') || 'none'}`,
+    `Review-IDs: ${challengeReview?.frontmatter.id ?? 'none'}`,
     `Operation-ID: ${metadata.operationId}`,
     'Schema-Version: 1',
     'Tool-Version: 0.2.0',

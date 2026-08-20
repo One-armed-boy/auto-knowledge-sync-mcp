@@ -4,6 +4,7 @@
 
 - [`knowledge-entry.schema.json`](schemas/knowledge-entry.schema.json): Markdown frontmatter
 - [`evidence-card.schema.json`](schemas/evidence-card.schema.json): canonical evidence frontmatter와 Markdown body
+- [`challenge-review.schema.json`](schemas/challenge-review.schema.json): disputed lifecycle의 canonical review
 - [`config.schema.json`](schemas/config.schema.json): 로컬 최소·고급 설정
 - [`repository-manifest.schema.json`](schemas/repository-manifest.schema.json): GitHub 정본 manifest
 

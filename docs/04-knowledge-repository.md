@@ -196,7 +196,35 @@ superseded_by: []
 - privacy·코드 독립성 검사는 지식 본문과 근거 카드 모두에 동일하게 적용한다.
 - 원격 GitHub HEAD만 정본이며 로컬 인덱스나 승인 제안은 카드의 대체 저장소가 아니다.
 
-## 7. 관계 모델
+## 7. challenge review
+
+기계 계약의 정본은 [`spec/schemas/challenge-review.schema.json`](../spec/schemas/challenge-review.schema.json)이다. review는 `reviews/challenges/<year>/<slug>--<uuid-prefix>.md`에 저장하며 다음 본문을 순서대로 모두 가진다.
+
+```markdown
+# Review title
+
+## Challenge summary
+## Affected claims
+## Evidence assessment
+## Proposed resolution
+## Decision rationale
+## Limitations and follow-up
+## Revision notes
+```
+
+불변식:
+
+- `disputed` 지식 문서는 정확히 하나의 `open` review를 가져야 한다.
+- `open` review의 resolution은 `mark-disputed`다.
+- disputed 상태를 해소할 때 기존 open review를 새 ID로 대체하지 않고 같은 ID의 `resolved` revision으로 갱신한다.
+- resolved review는 다시 열 수 없다. 새 challenge는 새 review ID를 사용한다.
+- review의 target과 evidence ID는 같은 HEAD에 존재해야 한다.
+- challenge revision은 기존 지식 문서의 evidence ID를 삭제할 수 없다.
+- review를 해결할 때도 review가 기록한 기존 evidence ID를 삭제할 수 없다.
+- entry, 새 evidence, review는 같은 Git commit으로 반영하며 모두 동일한 privacy gate를 통과한다.
+- review 파일의 이전 revision은 Git history에 남아 open 시점과 해결 근거를 감사할 수 있다.
+
+## 8. 관계 모델
 
 허용 관계:
 
@@ -213,7 +241,7 @@ superseded_by: []
 
 대칭 관계는 validator가 양방향 projection을 만들되 정본에 반대 edge를 중복 기록할 필요는 없다. cycle이 불가능한 `depends-on`, `part-of`, `supersedes`는 cycle을 거부한다.
 
-## 8. 상태 전이
+## 9. 상태 전이
 
 ```text
 provisional ──verify──> verified
@@ -229,7 +257,7 @@ verified ──replacement───────────> superseded
 
 `deprecated`와 `superseded`는 삭제가 아니다. 본문과 근거는 남기고 기본 검색에서 감점 또는 제외한다.
 
-## 9. 저장소 admission gate
+## 10. 저장소 admission gate
 
 순서:
 
@@ -245,7 +273,7 @@ verified ──replacement───────────> superseded
 
 hard gate 실패는 커밋 불가다. 중복·충돌은 자동 거부가 아니라 기존 문서를 갱신할지 판단하는 reconciliation 입력이다.
 
-## 10. 예시 템플릿
+## 11. 예시 템플릿
 
 ```markdown
 ---

@@ -3,9 +3,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { AppConfig } from '../adapters/config/config.js';
 import { AdmissionValidator } from '../domain/admission-validator.js';
 import type { AdmissionOperation } from '../domain/admission-validator.js';
+import { ChallengeReviewValidator } from '../domain/challenge-review-validator.js';
 import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
+  ChallengeReview,
   EvidenceCard,
   KnowledgeEntry,
   KnowledgeStatus,
@@ -44,6 +46,7 @@ export interface ApplyProposalCommand {
 export interface ChallengeCommand {
   readonly targetEntryId: string;
   readonly revisedEntry?: KnowledgeEntry | null;
+  readonly review?: ChallengeReview | null;
   readonly evidenceCards?: readonly EvidenceCard[];
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
@@ -53,6 +56,10 @@ export interface ChallengeCommand {
 interface MutationOptions {
   readonly forceApproval: boolean;
   readonly operation: Exclude<AdmissionOperation, 'repository'>;
+}
+
+interface MutationCommand extends CaptureCommand {
+  readonly challengeReview?: ChallengeReview;
 }
 
 export class KnowledgeService {
@@ -81,6 +88,7 @@ export class KnowledgeService {
     private readonly config: AppConfig,
     private readonly admissionValidator = new AdmissionValidator(),
     private readonly evidenceValidator = new EvidenceValidator(),
+    private readonly challengeReviewValidator = new ChallengeReviewValidator(),
   ) {}
 
   public initialize(): Promise<void> {
@@ -123,7 +131,11 @@ export class KnowledgeService {
     };
   }
 
-  public async get(entryId: string, includeEvidence = true): Promise<Record<string, unknown>> {
+  public async get(
+    entryId: string,
+    includeEvidence = true,
+    includeReviews = true,
+  ): Promise<Record<string, unknown>> {
     await this.initialize();
     const snapshot = await this.safeSnapshot();
     const entry = snapshot.entries.find((candidate) => candidate.frontmatter.id === entryId);
@@ -146,6 +158,14 @@ export class KnowledgeService {
             .map((card) => ({
               frontmatter: card.frontmatter,
               markdown_body: card.markdownBody,
+            }))
+        : [],
+      reviews: includeReviews
+        ? snapshot.reviews
+            .filter((review) => review.frontmatter.target_entry_id === entryId)
+            .map((review) => ({
+              frontmatter: review.frontmatter,
+              markdown_body: review.markdownBody,
             }))
         : [],
     };
@@ -173,11 +193,17 @@ export class KnowledgeService {
         'Search the repository and retry with an existing entry ID.',
       );
     }
-    if (command.revisedEntry === undefined || command.revisedEntry === null) {
+    if (
+      command.revisedEntry === undefined ||
+      command.revisedEntry === null ||
+      command.review === undefined ||
+      command.review === null
+    ) {
       return {
         status: 'needs_revision',
         target_entry_id: command.targetEntryId,
-        remediation: 'Provide a complete revised_entry; the MCP server does not invent factual resolutions.',
+        remediation:
+          'Provide a complete revised_entry and canonical challenge review; the MCP server does not invent factual resolutions.',
       };
     }
     if (command.revisedEntry.frontmatter.id !== command.targetEntryId) {
@@ -192,6 +218,7 @@ export class KnowledgeService {
       {
         entry: command.revisedEntry,
         evidenceCards: command.evidenceCards ?? [],
+        challengeReview: command.review,
         sourceContext: command.sourceContext,
         idempotencyKey: command.idempotencyKey,
         ...(command.expectedHead === undefined ? {} : { expectedHead: command.expectedHead }),
@@ -269,25 +296,56 @@ export class KnowledgeService {
       proposal.evidenceCards,
       snapshot,
     );
+    if (proposal.operation === 'challenge') {
+      if (existing === undefined || proposal.challengeReview === undefined) {
+        throw new AppError(
+          'INCOMPLETE_ENTRY',
+          'The approved challenge proposal is missing its target or canonical review.',
+          false,
+          'Regenerate the challenge proposal from the latest repository state.',
+        );
+      }
+      this.challengeReviewValidator.validateSubmission(
+        proposal.entry,
+        proposal.challengeReview,
+        proposal.evidenceCards,
+        snapshot,
+        existing,
+      );
+    }
     await this.assertSafe(proposal.entry, proposal.sourceContext);
     for (const card of proposal.evidenceCards) {
       await this.assertSafe(card, proposal.sourceContext);
     }
+    if (proposal.challengeReview !== undefined) {
+      await this.assertSafe(proposal.challengeReview, proposal.sourceContext);
+    }
 
-    const result = await this.repository.commitUpsert(command.expectedHead, proposal.entry, {
-      operationId: proposal.operationId,
-      idempotencyKey: command.idempotencyKey,
-      riskLevel: proposal.riskLevel,
-    }, proposal.evidenceCards);
+    const result = await this.repository.commitUpsert(
+      command.expectedHead,
+      proposal.entry,
+      {
+        operationId: proposal.operationId,
+        idempotencyKey: command.idempotencyKey,
+        riskLevel: proposal.riskLevel,
+      },
+      proposal.evidenceCards,
+      proposal.challengeReview,
+    );
     const response: Record<string, unknown> = {
       status: 'committed',
       head: result.head,
       changed_entry_ids: result.changedEntryIds,
       changed_evidence_ids: result.changedEvidenceIds,
+      changed_review_ids: result.changedReviewIds,
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
-      inputDigest: mutationInputDigest(proposal.entry, proposal.evidenceCards),
+      inputDigest: mutationInputDigest(
+        proposal.entry,
+        proposal.evidenceCards,
+        proposal.challengeReview,
+      ),
       result: response,
     });
     this.#appliedProposals.set(proposal.id, {
@@ -383,6 +441,7 @@ export class KnowledgeService {
       repository_schema: 1,
       entries: snapshot.entries.length,
       evidence_cards: snapshot.evidence.length,
+      challenge_reviews: snapshot.reviews.length,
       index,
       approval_mode: this.config.approvalMode,
       storage_adapter: this.repository.adapterName,
@@ -393,7 +452,7 @@ export class KnowledgeService {
   }
 
   private async prepareOrCommit(
-    command: CaptureCommand,
+    command: MutationCommand,
     options: MutationOptions,
   ): Promise<Record<string, unknown>> {
     const snapshot = await this.safeSnapshot();
@@ -406,21 +465,12 @@ export class KnowledgeService {
         'Rebuild the candidate from the latest repository state.',
       );
     }
-    const existing = snapshot.entries.find(
-      (entry) => entry.frontmatter.id === command.entry.frontmatter.id,
-    );
-    this.admissionValidator.validate(command.entry, {
-      snapshot,
-      existing,
-      operation: options.operation,
-    });
     const evidenceCards = command.evidenceCards ?? [];
-    this.evidenceValidator.validateSubmission(command.entry, evidenceCards, snapshot);
-    await this.assertSafe(command.entry, command.sourceContext);
-    for (const card of evidenceCards) await this.assertSafe(card, command.sourceContext);
-    const riskLevel = classifyRisk(command.entry, evidenceCards, existing, snapshot, options);
-
-    const inputDigest = mutationInputDigest(command.entry, evidenceCards);
+    const inputDigest = mutationInputDigest(
+      command.entry,
+      evidenceCards,
+      command.challengeReview,
+    );
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
     if (completed !== undefined) {
       if (completed.inputDigest !== inputDigest) {
@@ -433,16 +483,52 @@ export class KnowledgeService {
       }
       return { ...completed.result, duplicate: true };
     }
+    const existing = snapshot.entries.find(
+      (entry) => entry.frontmatter.id === command.entry.frontmatter.id,
+    );
+    this.admissionValidator.validate(command.entry, {
+      snapshot,
+      existing,
+      operation: options.operation,
+    });
+    this.evidenceValidator.validateSubmission(command.entry, evidenceCards, snapshot);
+    if (options.operation === 'challenge') {
+      if (existing === undefined || command.challengeReview === undefined) {
+        throw new AppError(
+          'INCOMPLETE_ENTRY',
+          'A challenge mutation requires an existing target and canonical review.',
+          false,
+          'Submit the complete review together with the revised target entry.',
+        );
+      }
+      this.challengeReviewValidator.validateSubmission(
+        command.entry,
+        command.challengeReview,
+        evidenceCards,
+        snapshot,
+        existing,
+      );
+    }
+    await this.assertSafe(command.entry, command.sourceContext);
+    for (const card of evidenceCards) await this.assertSafe(card, command.sourceContext);
+    if (command.challengeReview !== undefined) {
+      await this.assertSafe(command.challengeReview, command.sourceContext);
+    }
+    const riskLevel = classifyRisk(command.entry, evidenceCards, existing, snapshot, options);
 
     const digest = digestOf({
       baseHead: expectedHead,
       entry: command.entry,
       evidenceCards,
+      challengeReview: command.challengeReview,
       riskLevel,
     });
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
-      if (mutationInputDigest(prior.entry, prior.evidenceCards) !== inputDigest) {
+      if (
+        mutationInputDigest(prior.entry, prior.evidenceCards, prior.challengeReview) !==
+        inputDigest
+      ) {
         throw new AppError(
           'IDEMPOTENCY_CONFLICT',
           'The idempotency key was already used with different content.',
@@ -460,6 +546,9 @@ export class KnowledgeService {
         baseHead: expectedHead,
         entry: command.entry,
         evidenceCards,
+        ...(command.challengeReview === undefined
+          ? {}
+          : { challengeReview: command.challengeReview }),
         operationId: randomUUID(),
         idempotencyKey: command.idempotencyKey,
         riskLevel,
@@ -474,16 +563,23 @@ export class KnowledgeService {
       return this.approvalResult(proposal);
     }
 
-    const result = await this.repository.commitUpsert(expectedHead, command.entry, {
-      operationId: randomUUID(),
-      idempotencyKey: command.idempotencyKey,
-      riskLevel,
-    }, evidenceCards);
+    const result = await this.repository.commitUpsert(
+      expectedHead,
+      command.entry,
+      {
+        operationId: randomUUID(),
+        idempotencyKey: command.idempotencyKey,
+        riskLevel,
+      },
+      evidenceCards,
+      command.challengeReview,
+    );
     const response: Record<string, unknown> = {
       status: 'committed',
       head: result.head,
       changed_entry_ids: result.changedEntryIds,
       changed_evidence_ids: result.changedEvidenceIds,
+      changed_review_ids: result.changedReviewIds,
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(command.idempotencyKey, { inputDigest, result: response });
@@ -496,6 +592,7 @@ export class KnowledgeService {
     readonly digest: string;
     readonly baseHead: string;
     readonly entry: KnowledgeEntry;
+    readonly challengeReview?: ChallengeReview;
     readonly riskLevel: RiskLevel;
     readonly expiresAt: string;
   }): Record<string, unknown> {
@@ -510,6 +607,7 @@ export class KnowledgeService {
         operation: 'upsert',
         entry_id: proposal.entry.frontmatter.id,
         evidence_ids: proposal.entry.frontmatter.evidence_ids,
+        review_id: proposal.challengeReview?.frontmatter.id ?? null,
         title: proposal.entry.frontmatter.title,
         status: proposal.entry.frontmatter.status,
       },
@@ -576,6 +674,7 @@ export class KnowledgeService {
     if (this.#validatedRepositoryHead === snapshot.head) return;
     this.admissionValidator.validateSnapshot(snapshot);
     this.evidenceValidator.validateSnapshot(snapshot);
+    this.challengeReviewValidator.validateSnapshot(snapshot);
     for (const entry of snapshot.entries) {
       await this.assertSafe(entry, {
         containedSourceCode: false,
@@ -584,6 +683,12 @@ export class KnowledgeService {
     }
     for (const card of snapshot.evidence) {
       await this.assertSafe(card, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      });
+    }
+    for (const review of snapshot.reviews) {
+      await this.assertSafe(review, {
         containedSourceCode: false,
         privateComparisonFragments: [],
       });
@@ -599,8 +704,9 @@ function digestOf(value: unknown): string {
 function mutationInputDigest(
   entry: KnowledgeEntry,
   evidenceCards: readonly EvidenceCard[],
+  challengeReview: ChallengeReview | undefined,
 ): string {
-  return digestOf({ entry, evidenceCards });
+  return digestOf({ entry, evidenceCards, challengeReview });
 }
 
 function classifyRisk(

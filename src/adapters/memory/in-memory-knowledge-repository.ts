@@ -1,5 +1,6 @@
 import { AppError } from '../../domain/errors.js';
 import type {
+  ChallengeReview,
   CommitMetadata,
   CommitResult,
   EvidenceCard,
@@ -12,6 +13,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
   public readonly adapterName = 'in-memory-m1';
   readonly #entries = new Map<string, KnowledgeEntry>();
   readonly #evidence = new Map<string, EvidenceCard>();
+  readonly #reviews = new Map<string, ChallengeReview>();
   readonly #operationResults = new Map<string, { digest: string; result: CommitResult }>();
   #revision = 0;
 
@@ -20,6 +22,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       head: this.currentHead(),
       entries: [...this.#entries.values()],
       evidence: [...this.#evidence.values()],
+      reviews: [...this.#reviews.values()],
     });
   }
 
@@ -36,8 +39,9 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     entry: KnowledgeEntry,
     metadata: CommitMetadata,
     evidenceCards: readonly EvidenceCard[] = [],
+    challengeReview?: ChallengeReview,
   ): Promise<CommitResult> {
-    const digest = JSON.stringify({ entry, evidenceCards });
+    const digest = JSON.stringify({ entry, evidenceCards, challengeReview });
     const previous = this.#operationResults.get(metadata.idempotencyKey);
     if (previous !== undefined) {
       if (previous.digest !== digest) {
@@ -62,11 +66,16 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
 
     this.#entries.set(entry.frontmatter.id, entry);
     for (const card of evidenceCards) this.#evidence.set(card.frontmatter.id, card);
+    if (challengeReview !== undefined) {
+      this.#reviews.set(challengeReview.frontmatter.id, challengeReview);
+    }
     this.#revision += 1;
     const result: CommitResult = {
       head: this.currentHead(),
       changedEntryIds: [entry.frontmatter.id],
       changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
+      changedReviewIds:
+        challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
       duplicate: false,
     };
     this.#operationResults.set(metadata.idempotencyKey, { digest, result });

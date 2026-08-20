@@ -8,7 +8,7 @@ import { COMPLETE_BODY, ENTRY_ID, validEntry } from './fixtures.js';
 const OTHER_ID = '018f1e50-7a2b-7c3d-8e4f-2123456789ab';
 
 function snapshot(entries: readonly KnowledgeEntry[] = []): RepositorySnapshot {
-  return { head: 'test-head', entries, evidence: [] };
+  return { head: 'test-head', entries, evidence: [], reviews: [] };
 }
 
 function admissionFindings(operation: () => void): readonly { category: string; path?: string }[] {

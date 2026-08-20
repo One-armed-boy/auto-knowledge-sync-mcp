@@ -12,6 +12,7 @@ import {
   mcpEntry,
   mcpEvidence,
   validEntry,
+  mcpReview,
 } from './fixtures.js';
 
 describe('MCP contract', () => {
@@ -66,6 +67,33 @@ describe('MCP contract', () => {
     expect(get.structuredContent).toMatchObject({ ok: true });
     expect(JSON.stringify(get.structuredContent)).toContain(EVIDENCE_ID);
     expect(JSON.stringify(get.structuredContent)).toContain('markdown_body');
+
+    const challenge = await client.callTool({
+      name: 'challenge_knowledge',
+      arguments: {
+        idempotency_key: 'mcp-challenge-operation',
+        target_entry_id: validEntry().frontmatter.id,
+        challenge: {
+          review: mcpReview(),
+          evidence: [],
+        },
+        revised_entry: mcpEntry(
+          validEntry({
+            status: 'disputed',
+            confidence: 'medium',
+            updated_at: '2026-08-20T12:00:00.000Z',
+          }),
+        ),
+        source_context: {
+          contained_source_code: false,
+          private_comparison_fragments: [],
+        },
+      },
+    });
+    expect(challenge.structuredContent).toMatchObject({
+      ok: true,
+      status: 'approval_required',
+    });
 
     const search = await client.callTool({
       name: 'search_knowledge',

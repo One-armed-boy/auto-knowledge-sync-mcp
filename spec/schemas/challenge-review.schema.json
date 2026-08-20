@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/auto-knowledge-sync/schemas/challenge-review.schema.json",
+  "title": "Canonical challenge review",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["frontmatter", "markdown_body"],
+  "properties": {
+    "frontmatter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "id",
+        "review_type",
+        "title",
+        "target_entry_id",
+        "status",
+        "resolution",
+        "affected_sections",
+        "evidence_ids",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "id": { "$ref": "#/$defs/uuidV7" },
+        "review_type": { "const": "challenge" },
+        "title": { "type": "string", "minLength": 8, "maxLength": 200 },
+        "target_entry_id": { "$ref": "#/$defs/uuidV7" },
+        "status": { "enum": ["open", "resolved"] },
+        "resolution": {
+          "enum": [
+            "confirm-existing",
+            "revise",
+            "narrow-scope",
+            "mark-disputed",
+            "deprecate",
+            "supersede"
+          ]
+        },
+        "affected_sections": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 160 }
+        },
+        "evidence_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/uuidV7" }
+        },
+        "created_at": { "$ref": "#/$defs/dateTime" },
+        "updated_at": { "$ref": "#/$defs/dateTime" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "open" } },
+            "required": ["status"]
+          },
+          "then": { "properties": { "resolution": { "const": "mark-disputed" } } }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "resolved" } },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "resolution": {
+                "enum": [
+                  "confirm-existing",
+                  "revise",
+                  "narrow-scope",
+                  "deprecate",
+                  "supersede"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "markdown_body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000
+    }
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "dateTime": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -170,9 +170,9 @@ top result마다 제한된 1-hop 관계를 확장한다.
 1. 대상 문서와 claim 범위 식별
 2. 새 근거의 source class, 날짜, version 검증
 3. 기존 근거와 병렬 비교
-4. `confirm-existing | revise | narrow-scope | disputed | deprecate | supersede` 중 결정
-5. review record 작성
-6. 관련 문서, evidence, status를 한 commit으로 변경
+4. `confirm-existing | revise | narrow-scope | mark-disputed | deprecate | supersede` 중 결정
+5. disputed 진입이면 새 open review를 작성하고, 해소라면 기존 open review의 같은 ID를 resolved로 갱신
+6. 기존 evidence를 보존하면서 관련 문서, evidence, review, status를 한 commit으로 변경
 7. 검색 회귀 사례 추가
 
 기존 결론이 틀린 경우에도 과거 문서를 즉시 삭제하지 않는다. 후속 문서와 review가 현재 권장을 명확히 가리키게 한다.

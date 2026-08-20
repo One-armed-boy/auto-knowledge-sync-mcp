@@ -133,6 +133,36 @@ export const evidenceCardSchema = z
   })
   .strict();
 
+const challengeResolutionSchema = z.enum([
+  'confirm-existing',
+  'revise',
+  'narrow-scope',
+  'mark-disputed',
+  'deprecate',
+  'supersede',
+]);
+
+export const challengeReviewSchema = z
+  .object({
+    frontmatter: z
+      .object({
+        schema_version: z.literal(1),
+        id: uuidV7,
+        review_type: z.literal('challenge'),
+        title: z.string().min(8).max(200),
+        target_entry_id: uuidV7,
+        status: z.enum(['open', 'resolved']),
+        resolution: challengeResolutionSchema,
+        affected_sections: z.array(z.string().min(1).max(160)).min(1).max(30),
+        evidence_ids: z.array(uuidV7).min(1).max(100),
+        created_at: dateTime,
+        updated_at: dateTime,
+      })
+      .strict(),
+    markdown_body: z.string().min(1).max(200_000),
+  })
+  .strict();
+
 export const sourceContextSchema = z
   .object({
     contained_source_code: z.boolean(),
@@ -173,8 +203,8 @@ export const getKnowledgeInputSchema = z
   .object({
     entry_id: uuidV7,
     include: z
-      .array(z.enum(['body', 'evidence', 'relations', 'revision_summary']))
-      .default(['body', 'evidence', 'relations', 'revision_summary']),
+      .array(z.enum(['body', 'evidence', 'reviews', 'relations', 'revision_summary']))
+      .default(['body', 'evidence', 'reviews', 'relations', 'revision_summary']),
     at_commit: z.string().min(7).max(64).nullable().default(null),
   })
   .strict();
@@ -198,17 +228,8 @@ export const challengeKnowledgeInputSchema = z
     target_entry_id: uuidV7,
     challenge: z
       .object({
-        summary: z.string().min(1).max(2_000),
-        affected_sections: z.array(z.string().min(1).max(160)).max(30),
+        review: challengeReviewSchema,
         evidence: z.array(evidenceCardSchema).max(100),
-        proposed_resolution: z.enum([
-          'confirm-existing',
-          'revise',
-          'narrow-scope',
-          'mark-disputed',
-          'deprecate',
-          'supersede',
-        ]),
       })
       .strict(),
     revised_entry: knowledgeEntrySchema.nullable().default(null),
