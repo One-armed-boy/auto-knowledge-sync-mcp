@@ -91,6 +91,11 @@ secret의 실제 값은 오류에 포함하지 않고 category, detector ID, 안
 - 사람·조직 후보 NER는 선택적 로컬 모델로 보강
 - 사용자 규칙은 built-in보다 우선하지 않고 추가만 가능
 
+무설정 baseline은 영어·한국어·일본어에서 `employee name`, `담당자`, `担当者`처럼 명시적인
+필드 레이블 뒤에 오는 사람·고객 조직·내부 프로젝트·서비스 값을 contextual identifier로
+차단한다. 이는 레이블이 없는 일반 문장에서 entity span을 찾는 NER이 아니며, 철자 변형·완곡어·
+새 언어 전체를 탐지한다고 주장하지 않는다.
+
 ### L4 코드·텍스트 독립성 검사
 
 정규화 과정:
@@ -227,10 +232,12 @@ stdio의 stdout은 MCP 프로토콜 전용이다. 로그는 stderr지만, 금지
 
 정량 기준은 [`11-testing-evaluation.md`](11-testing-evaluation.md)에 정의한다.
 
-현재 built-in scanner는 `evaluation/corpus/privacy.v1.json`의 합성 case를
-`npm run eval:privacy`로 평가한다. corpus SHA-256, 분모·분자, 임계값과 실패 case ID만
-결정적 report로 남기며 payload는 출력하지 않는다. CI는 임계값뿐 아니라 검토된 baseline
-report와의 차이도 실패시켜 detector나 corpus 변경을 명시적으로 검토하게 한다.
+현재 built-in scanner는 `evaluation/corpus/privacy.v1.json`과 그 SHA에 고정된
+`privacy-extension.v2.json`의 합성 case 102건을 `npm run eval:privacy`로 평가한다. suite
+SHA-256, 분모·분자, 임계값과 실패 case ID만 결정적 report로 남기며 payload는 출력하지 않는다.
+CI는 임계값뿐 아니라 검토된 v2 baseline report와의 차이도 실패시켜 detector나 corpus 변경을
+명시적으로 검토하게 한다. contextual multilingual 12건과 네 코드 언어 clone 12건은 새로운
+회귀 하한이지만 일반 semantic NER recall이나 언어별 AST 품질의 추정치는 아니다.
 
 `npm run eval:leakage`는 후보 secret과 일회성 source-comparison canary를 실제 MCP stdio,
 세 승인 모드, scanner 예외, proposal store, GitHub REST fake의 request/blob/commit 경로에

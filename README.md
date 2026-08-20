@@ -57,7 +57,8 @@
 - M3 versioned privacy·clone 정량 corpus gate: 완료
 - M3 detector 후보 secret·PII/NER·AST spike: 완료, 기본값 승격 없음
 - M3 전체 현재 sink leakage canary gate: 완료, artifact cache/temp는 구현 전 N/A
-- 다음 단계: multilingual semantic PII·multi-language clone corpus 확장
+- M3 contextual multilingual identifier·multi-language clone corpus v2: 완료
+- 다음 단계: 공개/외부 span gold set과 언어별 AST 50/50 승격 평가
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -114,4 +115,4 @@ node dist/cli.js serve --stdio \
 
 현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
 
-`npm run check`는 lint, strict typecheck, 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드와 57건의 versioned privacy 평가를 실행합니다. `npm run eval:leakage`는 같은 테스트 묶음에 포함된 전체 현재 sink canary gate만 따로 실행합니다. 평가 report에는 payload가 아니라 안전한 case ID·category·집계 지표만 포함됩니다. 계약 테스트는 완결성·상태/관계 불변식, secret·identifier corpus, 코드 clone mutation, canary 비노출, 세 승인 모드의 hard-gate 우회 방지, 승인 직전 재검사, 원자적 Git 쓰기, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.
+`npm run check`는 lint, strict typecheck, 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드와 102건의 versioned privacy suite를 실행합니다. v2는 정확한 v1 SHA에 한국어·영어·일본어 contextual identifier와 Python·Go·Java·Rust clone/benign control을 추가합니다. `npm run eval:leakage`는 같은 테스트 묶음에 포함된 전체 현재 sink canary gate만 따로 실행합니다. 평가 report에는 payload가 아니라 안전한 case ID·category·집계 지표만 포함됩니다.

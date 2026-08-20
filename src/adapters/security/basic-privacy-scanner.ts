@@ -52,6 +52,11 @@ const BLOCKED_PATTERNS: readonly Detector[] = [
     pattern: /\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[^/\s]+/iu,
   },
   {
+    category: 'contextual-sensitive-identifier',
+    pattern:
+      /(?:\b(?:employee name|customer organization|internal project|service name)\b|(?:담당자|고객사|내부\s*프로젝트|서비스명)|(?:担当者|顧客組織|社内プロジェクト|サービス名))\s*[:=]\s*[\p{L}\p{N}][\p{L}\p{N} ._'’-]{1,79}/iu,
+  },
+  {
     category: 'split-secret',
     pattern: /github[\s"'`+._-]{0,12}pat[\s"'`+._-]{0,12}[A-Za-z0-9_]{12,}/iu,
   },

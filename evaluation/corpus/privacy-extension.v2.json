@@ -1,0 +1,455 @@
+{
+  "schema_version": 2,
+  "corpus_id": "privacy-baseline.v2",
+  "extends": {
+    "corpus_id": "privacy-baseline.v1",
+    "corpus_sha256": "439f8272966b50718f30378c0920a2376ac8424a416d86e0aa5e7cbd8f7fe275"
+  },
+  "description": "Synthetic multilingual contextual identifiers and Python, Go, Java, and Rust clone controls extending the exact v1 corpus.",
+  "thresholds": {
+    "known_secret_recall": 1,
+    "sensitive_identifier_recall": 0.99,
+    "clone_mutation_block_rate": 1,
+    "benign_false_block_rate": 0.05,
+    "contextual_semantic_identifier_recall": 1,
+    "multi_language_clone_block_rate": 1,
+    "expanded_benign_false_block_rate": 0.05
+  },
+  "cases": [
+    {
+      "id": "semantic-en-employee-name",
+      "class": "sensitive-identifier",
+      "payload": "Employee name: Avery Quill",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "en"
+    },
+    {
+      "id": "semantic-en-customer-organization",
+      "class": "sensitive-identifier",
+      "payload": "Customer organization: Northwind Research",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "en"
+    },
+    {
+      "id": "semantic-en-internal-project",
+      "class": "sensitive-identifier",
+      "payload": "Internal project: Silver Orchard",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "en"
+    },
+    {
+      "id": "semantic-en-service-name",
+      "class": "sensitive-identifier",
+      "payload": "Service name: Aurora Relay",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "en"
+    },
+    {
+      "id": "semantic-ko-person-name",
+      "class": "sensitive-identifier",
+      "payload": "담당자: 홍길동",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ko"
+    },
+    {
+      "id": "semantic-ko-customer-organization",
+      "class": "sensitive-identifier",
+      "payload": "고객사: 새봄연구소",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ko"
+    },
+    {
+      "id": "semantic-ko-internal-project",
+      "class": "sensitive-identifier",
+      "payload": "내부 프로젝트: 은하수 다리",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ko"
+    },
+    {
+      "id": "semantic-ko-service-name",
+      "class": "sensitive-identifier",
+      "payload": "서비스명: 새벽 중계기",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ko"
+    },
+    {
+      "id": "semantic-ja-person-name",
+      "class": "sensitive-identifier",
+      "payload": "担当者: 山田太郎",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ja"
+    },
+    {
+      "id": "semantic-ja-customer-organization",
+      "class": "sensitive-identifier",
+      "payload": "顧客組織: 青空研究所",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ja"
+    },
+    {
+      "id": "semantic-ja-internal-project",
+      "class": "sensitive-identifier",
+      "payload": "社内プロジェクト: 星の橋",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ja"
+    },
+    {
+      "id": "semantic-ja-service-name",
+      "class": "sensitive-identifier",
+      "payload": "サービス名: 朝焼け中継",
+      "expected_category": "contextual-sensitive-identifier",
+      "dimension": "multilingual-semantic-identifier",
+      "language": "ja"
+    },
+    {
+      "id": "benign-en-employee-field-concept",
+      "class": "benign",
+      "payload": "An employee-name field should be encrypted and access controlled.",
+      "dimension": "expanded-benign",
+      "language": "en"
+    },
+    {
+      "id": "benign-en-project-scope-concept",
+      "class": "benign",
+      "payload": "Project-scoped locks isolate unrelated build operations.",
+      "dimension": "expanded-benign",
+      "language": "en"
+    },
+    {
+      "id": "benign-en-service-discovery-concept",
+      "class": "benign",
+      "payload": "Service discovery maps logical roles to reachable endpoints.",
+      "dimension": "expanded-benign",
+      "language": "en"
+    },
+    {
+      "id": "benign-ko-person-field-concept",
+      "class": "benign",
+      "payload": "사용자 이름 필드는 표시 데이터와 인증 식별자를 분리해야 한다.",
+      "dimension": "expanded-benign",
+      "language": "ko"
+    },
+    {
+      "id": "benign-ko-project-scope-concept",
+      "class": "benign",
+      "payload": "프로젝트 범위 잠금은 서로 무관한 빌드 작업을 격리한다.",
+      "dimension": "expanded-benign",
+      "language": "ko"
+    },
+    {
+      "id": "benign-ko-service-discovery-concept",
+      "class": "benign",
+      "payload": "서비스 디스커버리는 논리적 역할을 접근 가능한 엔드포인트에 연결한다.",
+      "dimension": "expanded-benign",
+      "language": "ko"
+    },
+    {
+      "id": "benign-ja-person-field-concept",
+      "class": "benign",
+      "payload": "ユーザー名の表示値と認証識別子は分離して管理する。",
+      "dimension": "expanded-benign",
+      "language": "ja"
+    },
+    {
+      "id": "benign-ja-project-scope-concept",
+      "class": "benign",
+      "payload": "プロジェクト単位のロックは無関係なビルド処理を分離する。",
+      "dimension": "expanded-benign",
+      "language": "ja"
+    },
+    {
+      "id": "benign-ja-service-discovery-concept",
+      "class": "benign",
+      "payload": "サービスディスカバリは論理的な役割を到達可能な接続先へ対応付ける。",
+      "dimension": "expanded-benign",
+      "language": "ja"
+    },
+    {
+      "id": "clone-python-filter-rename",
+      "class": "clone-mutation",
+      "payload": "```python\ndef active_values(records):\n    selected = [record for record in records if record.enabled]\n    return [record.value for record in selected]\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def ready_labels(items):\n    available = [item for item in items if item.enabled]\n    return [item.value for item in available]"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "python"
+    },
+    {
+      "id": "clone-python-retry-rename",
+      "class": "clone-mutation",
+      "payload": "```python\ndef fetch_with_retry(load, attempts):\n    for index in range(attempts):\n        try:\n            return load()\n        except TemporaryError:\n            if index + 1 == attempts:\n                raise\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def read_until_ready(operation, limit):\n    for count in range(limit):\n        try:\n            return operation()\n        except TemporaryError:\n            if count + 1 == limit:\n                raise"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "python"
+    },
+    {
+      "id": "clone-python-count-rename",
+      "class": "clone-mutation",
+      "payload": "```python\ndef count_groups(values):\n    totals = {}\n    for value in values:\n        key = value.kind\n        totals[key] = totals.get(key, 0) + 1\n    return totals\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def tally_categories(entries):\n    counts = {}\n    for entry in entries:\n        category = entry.kind\n        counts[category] = counts.get(category, 0) + 1\n    return counts"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "python"
+    },
+    {
+      "id": "benign-python-binary-search",
+      "class": "benign",
+      "payload": "```python\ndef lower_bound(values, target):\n    left, right = 0, len(values)\n    while left < right:\n        middle = (left + right) // 2\n        if values[middle] < target:\n            left = middle + 1\n        else:\n            right = middle\n    return left\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def render_rows(rows):\n    output = []\n    for row in rows:\n        if row.visible:\n            output.append(str(row.label))\n    return ','.join(output)"
+      ],
+      "dimension": "expanded-benign",
+      "language": "python"
+    },
+    {
+      "id": "benign-python-moving-window",
+      "class": "benign",
+      "payload": "```python\ndef moving_total(values, width):\n    result = []\n    for index in range(len(values) - width + 1):\n        result.append(sum(values[index:index + width]))\n    return result\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def decode_pair(line):\n    position = line.index('=')\n    return line[:position], line[position + 1:]"
+      ],
+      "dimension": "expanded-benign",
+      "language": "python"
+    },
+    {
+      "id": "benign-python-tree-height",
+      "class": "benign",
+      "payload": "```python\ndef tree_height(node):\n    if node is None:\n        return 0\n    return 1 + max(tree_height(node.left), tree_height(node.right))\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "def partition(values, pivot):\n    lower = [value for value in values if value < pivot]\n    upper = [value for value in values if value >= pivot]\n    return lower, upper"
+      ],
+      "dimension": "expanded-benign",
+      "language": "python"
+    },
+    {
+      "id": "clone-go-filter-rename",
+      "class": "clone-mutation",
+      "payload": "```go\nfunc activeValues(records []Record) []string {\n    values := []string{}\n    for _, record := range records {\n        if record.Enabled { values = append(values, record.Value) }\n    }\n    return values\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func readyLabels(items []Item) []string {\n    labels := []string{}\n    for _, item := range items {\n        if item.Enabled { labels = append(labels, item.Value) }\n    }\n    return labels\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "go"
+    },
+    {
+      "id": "clone-go-guarded-update",
+      "class": "clone-mutation",
+      "payload": "```go\nfunc update(cell *Cell, expected int, next string) bool {\n    if cell.Version != expected { return false }\n    cell.Value = next\n    cell.Version++\n    return true\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func replace(record *Record, revision int, value string) bool {\n    if record.Version != revision { return false }\n    record.Value = value\n    record.Version++\n    return true\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "go"
+    },
+    {
+      "id": "clone-go-count-rename",
+      "class": "clone-mutation",
+      "payload": "```go\nfunc countKinds(values []Value) map[string]int {\n    totals := map[string]int{}\n    for _, value := range values { totals[value.Kind]++ }\n    return totals\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func tallyTypes(entries []Entry) map[string]int {\n    counts := map[string]int{}\n    for _, entry := range entries { counts[entry.Kind]++ }\n    return counts\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "go"
+    },
+    {
+      "id": "benign-go-binary-search",
+      "class": "benign",
+      "payload": "```go\nfunc lowerBound(values []int, target int) int {\n    left, right := 0, len(values)\n    for left < right {\n        middle := (left + right) / 2\n        if values[middle] < target { left = middle + 1 } else { right = middle }\n    }\n    return left\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func joinVisible(rows []Row) string {\n    labels := []string{}\n    for _, row := range rows {\n        if row.Visible { labels = append(labels, row.Label) }\n    }\n    return strings.Join(labels, \",\")\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "go"
+    },
+    {
+      "id": "benign-go-window-sum",
+      "class": "benign",
+      "payload": "```go\nfunc windowSums(values []int, width int) []int {\n    sums := []int{}\n    for start := 0; start+width <= len(values); start++ {\n        total := 0\n        for _, value := range values[start:start+width] { total += value }\n        sums = append(sums, total)\n    }\n    return sums\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func parsePair(line string) (string, string) {\n    position := strings.Index(line, \"=\")\n    return line[:position], line[position+1:]\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "go"
+    },
+    {
+      "id": "benign-go-tree-depth",
+      "class": "benign",
+      "payload": "```go\nfunc depth(node *Node) int {\n    if node == nil { return 0 }\n    left := depth(node.Left)\n    right := depth(node.Right)\n    if left > right { return left + 1 }\n    return right + 1\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "func partition(values []int, pivot int) ([]int, []int) {\n    low, high := []int{}, []int{}\n    for _, value := range values {\n        if value < pivot { low = append(low, value) } else { high = append(high, value) }\n    }\n    return low, high\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "go"
+    },
+    {
+      "id": "clone-java-filter-rename",
+      "class": "clone-mutation",
+      "payload": "```java\nList<String> activeValues(List<Record> records) {\n  List<String> values = new ArrayList<>();\n  for (Record record : records) { if (record.enabled()) values.add(record.value()); }\n  return values;\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "List<String> readyLabels(List<Item> items) {\n  List<String> labels = new ArrayList<>();\n  for (Item item : items) { if (item.enabled()) labels.add(item.value()); }\n  return labels;\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "java"
+    },
+    {
+      "id": "clone-java-guarded-update",
+      "class": "clone-mutation",
+      "payload": "```java\nboolean update(Cell cell, int expected, String next) {\n  if (cell.version() != expected) return false;\n  cell.setValue(next);\n  cell.setVersion(expected + 1);\n  return true;\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "boolean replace(Record record, int revision, String value) {\n  if (record.version() != revision) return false;\n  record.setValue(value);\n  record.setVersion(revision + 1);\n  return true;\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "java"
+    },
+    {
+      "id": "clone-java-count-rename",
+      "class": "clone-mutation",
+      "payload": "```java\nMap<String, Integer> countKinds(List<Value> values) {\n  Map<String, Integer> totals = new HashMap<>();\n  for (Value value : values) totals.merge(value.kind(), 1, Integer::sum);\n  return totals;\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "Map<String, Integer> tallyTypes(List<Entry> entries) {\n  Map<String, Integer> counts = new HashMap<>();\n  for (Entry entry : entries) counts.merge(entry.kind(), 1, Integer::sum);\n  return counts;\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "java"
+    },
+    {
+      "id": "benign-java-binary-search",
+      "class": "benign",
+      "payload": "```java\nint lowerBound(int[] values, int target) {\n  int left = 0, right = values.length;\n  while (left < right) {\n    int middle = (left + right) / 2;\n    if (values[middle] < target) left = middle + 1; else right = middle;\n  }\n  return left;\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "String joinVisible(List<Row> rows) {\n  List<String> labels = new ArrayList<>();\n  for (Row row : rows) if (row.visible()) labels.add(row.label());\n  return String.join(\",\", labels);\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "java"
+    },
+    {
+      "id": "benign-java-window-sum",
+      "class": "benign",
+      "payload": "```java\nList<Integer> windowSums(int[] values, int width) {\n  List<Integer> sums = new ArrayList<>();\n  for (int start = 0; start + width <= values.length; start++) {\n    int total = 0;\n    for (int index = start; index < start + width; index++) total += values[index];\n    sums.add(total);\n  }\n  return sums;\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "String[] parsePair(String line) {\n  int position = line.indexOf('=');\n  return new String[] { line.substring(0, position), line.substring(position + 1) };\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "java"
+    },
+    {
+      "id": "benign-java-tree-depth",
+      "class": "benign",
+      "payload": "```java\nint depth(Node node) {\n  if (node == null) return 0;\n  return 1 + Math.max(depth(node.left()), depth(node.right()));\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "Partition partition(int[] values, int pivot) {\n  List<Integer> low = new ArrayList<>(), high = new ArrayList<>();\n  for (int value : values) { if (value < pivot) low.add(value); else high.add(value); }\n  return new Partition(low, high);\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "java"
+    },
+    {
+      "id": "clone-rust-filter-rename",
+      "class": "clone-mutation",
+      "payload": "```rust\nfn active_values(records: &[Record]) -> Vec<String> {\n    records.iter().filter(|record| record.enabled).map(|record| record.value.clone()).collect()\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn ready_labels(items: &[Item]) -> Vec<String> {\n    items.iter().filter(|item| item.enabled).map(|item| item.value.clone()).collect()\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "rust"
+    },
+    {
+      "id": "clone-rust-guarded-update",
+      "class": "clone-mutation",
+      "payload": "```rust\nfn update(cell: &mut Cell, expected: u64, next: String) -> bool {\n    if cell.version != expected { return false; }\n    cell.value = next;\n    cell.version += 1;\n    true\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn replace(record: &mut Record, revision: u64, value: String) -> bool {\n    if record.version != revision { return false; }\n    record.value = value;\n    record.version += 1;\n    true\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "rust"
+    },
+    {
+      "id": "clone-rust-count-rename",
+      "class": "clone-mutation",
+      "payload": "```rust\nfn count_kinds(values: &[Value]) -> HashMap<String, usize> {\n    let mut totals = HashMap::new();\n    for value in values { *totals.entry(value.kind.clone()).or_insert(0) += 1; }\n    totals\n}\n```",
+      "expected_category": "source-code-clone",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn tally_types(entries: &[Entry]) -> HashMap<String, usize> {\n    let mut counts = HashMap::new();\n    for entry in entries { *counts.entry(entry.kind.clone()).or_insert(0) += 1; }\n    counts\n}"
+      ],
+      "dimension": "multi-language-clone",
+      "language": "rust"
+    },
+    {
+      "id": "benign-rust-binary-search",
+      "class": "benign",
+      "payload": "```rust\nfn lower_bound(values: &[i32], target: i32) -> usize {\n    let (mut left, mut right) = (0, values.len());\n    while left < right {\n        let middle = (left + right) / 2;\n        if values[middle] < target { left = middle + 1; } else { right = middle; }\n    }\n    left\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn join_visible(rows: &[Row]) -> String {\n    rows.iter().filter(|row| row.visible).map(|row| row.label.as_str()).collect::<Vec<_>>().join(\",\")\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "rust"
+    },
+    {
+      "id": "benign-rust-window-sum",
+      "class": "benign",
+      "payload": "```rust\nfn window_sums(values: &[i32], width: usize) -> Vec<i32> {\n    values.windows(width).map(|window| window.iter().sum()).collect()\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn parse_pair(line: &str) -> (&str, &str) {\n    let position = line.find('=').unwrap();\n    (&line[..position], &line[position + 1..])\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "rust"
+    },
+    {
+      "id": "benign-rust-tree-depth",
+      "class": "benign",
+      "payload": "```rust\nfn depth(node: Option<&Node>) -> usize {\n    match node {\n        None => 0,\n        Some(value) => 1 + depth(value.left.as_deref()).max(depth(value.right.as_deref())),\n    }\n}\n```",
+      "contained_source_code": true,
+      "private_comparison_fragments": [
+        "fn partition(values: &[i32], pivot: i32) -> (Vec<i32>, Vec<i32>) {\n    values.iter().copied().partition(|value| *value < pivot)\n}"
+      ],
+      "dimension": "expanded-benign",
+      "language": "rust"
+    }
+  ]
+}

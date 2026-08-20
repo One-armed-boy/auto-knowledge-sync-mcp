@@ -108,21 +108,29 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 
 ### 5.1 실행 가능한 baseline
 
-현재 결정적 baseline은 다음 파일로 구성한다.
+현재 결정적 suite는 다음 파일로 구성한다.
 
-- `evaluation/corpus/privacy.v1.json`: 합성 case와 네 release threshold
-- `evaluation/results/privacy-baseline.v1.json`: corpus 원문 SHA-256에 결합된 검토 결과
+- `evaluation/corpus/privacy.v1.json`: 57건의 base 합성 corpus
+- `evaluation/corpus/privacy-extension.v2.json`: 정확한 v1 SHA에 결합된 45건의 확장 corpus
+- `evaluation/results/privacy-baseline.v2.json`: 두 corpus 원문 길이와 바이트에 결합된 검토 결과
 - `src/evaluation/privacy-evaluation.ts`: 제품 `PrivacyScanner` port를 그대로 호출하는 evaluator
 
 `npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
-rate와 benign false-block rate를 계산한다. positive case는 기대 detector category가 관찰될 때만
-성공하며, benign case는 finding이 하나도 없어야 성공한다. corpus class 누락과 case ID 중복은
-평가 전에 거부한다. 임계값 미달 또는 versioned report와의 차이는 non-zero exit다.
+rate와 benign false-block rate를 계산한다. v2는 contextual semantic identifier recall,
+multi-language clone block rate, expanded benign false-block rate를 별도로 계산한다. positive case는
+기대 detector category가 관찰될 때만 성공하며, benign case는 finding이 하나도 없어야 성공한다.
+부모 SHA 불일치, corpus class·확장 dimension 누락, case ID 중복은 평가 전에 거부한다. 임계값
+미달 또는 versioned report와의 차이는 non-zero exit다.
 
 report에는 case ID와 관찰된 category만 허용하고 payload, 일치 문자열, source comparison
 fragment는 포함하지 않는다. 현재 결과는 체크인된 합성 case에 대한 회귀 보장일 뿐이며 알려지지
 않은 기업 데이터 전체에 대한 recall 추정치가 아니다. 외부 benchmark와 red-team corpus는 별도
 provenance 및 license 검토 후 새 corpus version으로 추가한다.
+
+v2 확장 결과는 누적 secret 14/14, identifier 26/26, clone 17/17, benign false block 0/45다.
+확장 lane은 영어·한국어·일본어의 레이블 기반 contextual identifier 12/12, Python·Go·Java·Rust
+token clone 12/12, 새 multilingual/code benign false block 0/21이다. 이 수치는 unlabelled entity
+span NER과 언어별 AST 후보의 승격 근거로 사용하지 않는다.
 
 ### 5.2 전체 sink leakage canary
 

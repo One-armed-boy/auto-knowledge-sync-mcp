@@ -6,30 +6,46 @@ import { describe, expect, it } from 'vitest';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import {
   digestPrivacyCorpus,
+  digestPrivacyCorpusParts,
   evaluatePrivacyCorpus,
+  extendPrivacyCorpus,
   parsePrivacyCorpus,
+  parsePrivacyCorpusExtension,
 } from '../src/evaluation/privacy-evaluation.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
 
-const corpusPath = resolve(process.cwd(), 'evaluation/corpus/privacy.v1.json');
-const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v1.json');
+const baseCorpusPath = resolve(process.cwd(), 'evaluation/corpus/privacy.v1.json');
+const extensionCorpusPath = resolve(
+  process.cwd(),
+  'evaluation/corpus/privacy-extension.v2.json',
+);
+const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v2.json');
+
+async function currentCorpus() {
+  const rawBase = await readFile(baseCorpusPath, 'utf8');
+  const rawExtension = await readFile(extensionCorpusPath, 'utf8');
+  const base = parsePrivacyCorpus(JSON.parse(rawBase) as unknown);
+  const extension = parsePrivacyCorpusExtension(JSON.parse(rawExtension) as unknown);
+  return {
+    corpus: extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase)),
+    digest: digestPrivacyCorpusParts([rawBase, rawExtension]),
+  };
+}
 
 describe('privacy evaluation', () => {
   it('meets every release threshold and matches the reviewed deterministic report', async () => {
-    const rawCorpus = await readFile(corpusPath, 'utf8');
-    const corpus = parsePrivacyCorpus(JSON.parse(rawCorpus) as unknown);
+    const { corpus, digest } = await currentCorpus();
     const expectedReport = JSON.parse(await readFile(expectedReportPath, 'utf8')) as unknown;
 
     await expect(
-      evaluatePrivacyCorpus(new BasicPrivacyScanner(), corpus, digestPrivacyCorpus(rawCorpus)),
+      evaluatePrivacyCorpus(new BasicPrivacyScanner(), corpus, digest),
     ).resolves.toEqual(expectedReport);
   });
 
   it('reports only safe IDs and categories when detector cases fail', async () => {
-    const rawCorpus = await readFile(corpusPath, 'utf8');
-    const corpus = parsePrivacyCorpus(JSON.parse(rawCorpus) as unknown);
+    const { corpus, digest } = await currentCorpus();
     const scanner: PrivacyScanner = { scan: () => Promise.resolve([]) };
-    const report = await evaluatePrivacyCorpus(scanner, corpus, digestPrivacyCorpus(rawCorpus));
+    const report = await evaluatePrivacyCorpus(scanner, corpus, digest);
     const serialized = JSON.stringify(report);
 
     expect(report.passed).toBe(false);
@@ -70,10 +86,37 @@ describe('privacy evaluation', () => {
   });
 
   it('rejects attempts to weaken the release thresholds', async () => {
-    const rawCorpus = await readFile(corpusPath, 'utf8');
+    const rawCorpus = await readFile(baseCorpusPath, 'utf8');
     const corpus = JSON.parse(rawCorpus) as { thresholds: { known_secret_recall: number } };
     corpus.thresholds.known_secret_recall = 0;
 
     expect(() => parsePrivacyCorpus(corpus)).toThrow();
+  });
+
+  it('pins extensions to the exact base and rejects weakened expansion thresholds', async () => {
+    const rawBase = await readFile(baseCorpusPath, 'utf8');
+    const rawExtension = await readFile(extensionCorpusPath, 'utf8');
+    const base = parsePrivacyCorpus(JSON.parse(rawBase) as unknown);
+    const extensionValue = JSON.parse(rawExtension) as {
+      extends: { corpus_sha256: string };
+      thresholds: { multi_language_clone_block_rate: number };
+    };
+    const extension = parsePrivacyCorpusExtension(extensionValue);
+
+    expect(() => extendPrivacyCorpus(base, extension, '0'.repeat(64))).toThrow(/exact reviewed/u);
+    extensionValue.thresholds.multi_language_clone_block_rate = 0.5;
+    expect(() => parsePrivacyCorpusExtension(extensionValue)).toThrow();
+
+    const missingLanguageLane = JSON.parse(rawExtension) as {
+      cases: { language?: string; dimension?: string }[];
+    };
+    missingLanguageLane.cases = missingLanguageLane.cases.filter(
+      (testCase) =>
+        !(
+          testCase.language === 'ja' &&
+          testCase.dimension === 'multilingual-semantic-identifier'
+        ),
+    );
+    expect(() => parsePrivacyCorpusExtension(missingLanguageLane)).toThrow(/ja cases/u);
   });
 });

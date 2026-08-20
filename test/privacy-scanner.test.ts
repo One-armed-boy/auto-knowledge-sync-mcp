@@ -52,6 +52,26 @@ describe('BasicPrivacyScanner', () => {
     expect(JSON.stringify(findings)).not.toContain(value);
   });
 
+  it.each([
+    ['Employee name: Avery Quill', 'en'],
+    ['Customer organization: Northwind Research', 'en'],
+    ['담당자: 홍길동', 'ko'],
+    ['내부 프로젝트: 은하수 다리', 'ko'],
+    ['担当者: 山田太郎', 'ja'],
+    ['社内プロジェクト: 星の橋', 'ja'],
+  ])('blocks a labelled contextual identifier in %s (%s)', async (value) => {
+    const findings = await new BasicPrivacyScanner().scan(
+      { ...validEntry(), markdownBody: `${COMPLETE_BODY}\n${value}` },
+      { containedSourceCode: false, privateComparisonFragments: [] },
+    );
+    expect(findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ category: 'contextual-sensitive-identifier' }),
+      ]),
+    );
+    expect(JSON.stringify(findings)).not.toContain(value);
+  });
+
   it('applies additive local exact and regex deny rules', async () => {
     const scanner = new BasicPrivacyScanner({
       exactTokens: ['internal-codename'],

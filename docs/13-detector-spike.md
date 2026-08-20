@@ -55,7 +55,7 @@ addon 빌드 차이를 피하기 위해 `web-tree-sitter` 0.26.9와 공식 JavaS
 ## 3. 측정 방법
 
 - 환경: Linux arm64, Node.js 24.14.0 공유 개발 호스트
-- corpus: `privacy-baseline.v1`, SHA-256으로 결과와 결합
+- corpus: 당시의 `privacy-baseline.v1`, SHA-256으로 결과와 결합; v2 수치는 이 과거 결과에 소급하지 않음
 - secret: known-secret 14건과 benign 24건을 case별 새 프로세스로 stdin scan
 - 외부 출력: 완전 redaction 후 폐기하며 exit code만 관찰
 - AST: identifier text를 보존하지 않는 named-node/subtree multiset fingerprint
@@ -106,10 +106,14 @@ npm run eval:ast-spike
 두 명령은 payload를 report에 포함하지 않는다. 후보 실행 오류도 원문 오류를 출력하지 않고 실패
 폐쇄한다.
 
-## 6. 다음 승격 gate
+## 6. v2 확장 이후 남은 승격 gate
 
-- semantic PII: 한국어·영어와 조직/프로젝트 식별자를 포함한 span-level synthetic/public gold set
+- semantic PII: v2의 레이블 기반 영어·한국어·일본어 12건을 넘어 unlabelled span을 포함한 synthetic/public gold set
 - AST: 언어별 clone 50건과 independent control 50건 이상
 - 비용: cold start, warm scan, RSS, image bytes를 동일 release 환경에서 재측정
 - 안전: 모델과 grammar는 checksum·license가 고정된 별도 image variant만 허용
 - 품질: 기존 hard gate recall을 낮추지 않고 false block 목표를 유지해야 함
+
+`privacy-baseline.v2`는 built-in token baseline에 Python·Go·Java·Rust clone 12건과 independent
+control 12건을 추가했지만, 이는 각 언어 50/50 gate가 아니며 grammar 기반 AST 후보를 재측정하지
+않았다. 따라서 이 문서의 Tree-sitter 후보 상태와 기본 이미지 결정은 바뀌지 않는다.
