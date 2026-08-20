@@ -242,6 +242,6 @@ CI는 임계값뿐 아니라 검토된 v2 baseline report와의 차이도 실패
 `npm run eval:leakage`는 후보 secret과 일회성 source-comparison canary를 실제 MCP stdio,
 세 승인 모드, scanner 예외, proposal store, GitHub REST fake의 request/blob/commit 경로에
 통과시킨다. plain, base64, URI-component 표현의 유출을 검사하며 report에는 canary 값이나
-관찰 원문을 넣지 않는다. artifact cache와 artifact temp writer는 현재 제품 mutation 경로에
-없으므로 `not-applicable`이며 통과 수에 포함하지 않는다. 이 sink 중 하나를 구현하면 N/A를
-유지할 수 없고 같은 gate에 실제 관찰을 추가해야 한다.
+관찰 원문을 넣지 않는다. SQLite 도입 후 database cache와 WAL/SHM/journal sidecar도 실제 관찰하며,
+11개 sink 모두 유출 0건이어야 한다. cache에는 privacy gate를 통과한 원격 snapshot만 들어가고,
+일회성 source comparison fragment는 색인 입력에 포함되지 않는다.

@@ -20,8 +20,8 @@ npm run eval:leakage
 
 It drives candidate and ephemeral source-comparison canaries through real MCP stdio framing,
 all approval modes, fail-closed scanner errors, the proposal store, and the GitHub adapter fake.
-The versioned report contains only sink status and counts. Local artifact cache and temp writers
-are explicitly not applicable until those writers exist; they are not counted as passing sinks.
+The versioned report contains only sink status and counts. The SQLite database and its
+WAL/SHM/journal sidecars are observed as real artifact sinks; all eleven current sinks must pass.
 
 The command prints only aggregate metrics, case IDs, and detector categories. It never prints a case payload. A threshold failure or any difference from the reviewed baseline exits non-zero. Detector or corpus changes therefore require an explicit baseline review rather than silently changing the measured claim.
 

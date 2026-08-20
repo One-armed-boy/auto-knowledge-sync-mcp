@@ -1,0 +1,178 @@
+import { chmod, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+
+import {
+  SqliteSearchIndex,
+  sqliteCachePath,
+} from '../src/adapters/sqlite/sqlite-search-index.js';
+import { createDefaultConfig } from '../src/adapters/config/config.js';
+import { createGitHubApplication } from '../src/composition-root.js';
+import type { KnowledgeEntry } from '../src/domain/types.js';
+import { FakeGitHub } from './fake-github.js';
+import { COMPLETE_BODY, validEntry, validEvidence } from './fixtures.js';
+
+const openIndexes: SqliteSearchIndex[] = [];
+
+afterEach(() => {
+  for (const index of openIndexes) index.close();
+  openIndexes.length = 0;
+});
+
+describe('SQLite FTS5 search index', () => {
+  it('persists section-level lexical search with title and alias explanations', async () => {
+    const path = await temporaryDatabasePath();
+    const index = track(new SqliteSearchIndex(path));
+    const entry = validEntry({ aliases: ['conditional revision guard'] });
+
+    await index.sync('head-a', [entry]);
+
+    const aliasHits = await index.search({
+      query: 'conditional revision guard',
+      limit: 5,
+      statuses: ['verified'],
+    });
+    expect(aliasHits[0]).toMatchObject({
+      entryId: entry.frontmatter.id,
+      title: entry.frontmatter.title,
+      status: 'verified',
+    });
+    expect(aliasHits[0]?.whyRetrieved).toContain('lexical:fts5-bm25');
+    expect(aliasHits[0]?.whyRetrieved).toContain('alias:exact');
+    const sectionHits = await index.search({
+      query: 'reconciliation',
+      limit: 5,
+      statuses: ['verified'],
+    });
+    expect(sectionHits[0]).toMatchObject({ entryId: entry.frontmatter.id });
+    expect(sectionHits[0]?.whyRetrieved).toContain('section:How it works');
+    expect(index.state()).toEqual({ head: 'head-a', documents: 1, fresh: true });
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+
+    index.close();
+    const reopened = track(new SqliteSearchIndex(path));
+    expect(reopened.state()).toEqual({ head: 'head-a', documents: 1, fresh: true });
+  });
+
+  it('filters lifecycle status and treats punctuation as data instead of MATCH syntax', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const disputed = entryWith({
+      id: '018f1e50-7a2b-7c3d-8e4f-5123456789ab',
+      title: 'Reconciliation queue behavior',
+      status: 'disputed',
+    });
+    await index.sync('head-b', [validEntry(), disputed]);
+
+    await expect(
+      index.search({ query: 'reconciliation', limit: 5, statuses: ['verified'] }),
+    ).resolves.toHaveLength(1);
+    await expect(
+      index.search({ query: 'reconciliation', limit: 5, statuses: ['disputed'] }),
+    ).resolves.toMatchObject([{ entryId: disputed.frontmatter.id }]);
+    await expect(
+      index.search({ query: '"reconciliation" OR (queue*):', limit: 5, statuses: ['disputed'] }),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('keeps the previous complete index when a replacement transaction fails', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const original = validEntry();
+    await index.sync('stable-head', [original]);
+
+    expect(() => index.sync('broken-head', [original, original])).toThrow();
+
+    expect(index.state()).toEqual({ head: 'stable-head', documents: 1, fresh: true });
+    await expect(
+      index.search({ query: 'optimistic concurrency', limit: 5, statuses: ['verified'] }),
+    ).resolves.toMatchObject([{ entryId: original.frontmatter.id }]);
+  });
+
+  it('rebuilds a corrupt disposable cache and derives stable repository namespaces', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-sqlite-'));
+    const path = sqliteCachePath(directory, 'owner/knowledge', 'main');
+    expect(path).toBe(sqliteCachePath(directory, 'owner/knowledge', 'main'));
+    expect(path).not.toBe(sqliteCachePath(directory, 'owner/knowledge', 'release'));
+    await writeFile(path, 'not a sqlite database', { mode: 0o600 });
+    await chmod(path, 0o600);
+
+    const index = track(new SqliteSearchIndex(path));
+    expect(index.state()).toEqual({ head: 'uninitialized', documents: 0, fresh: false });
+    await index.sync('recovered-head', [validEntry()]);
+    expect(index.state()).toMatchObject({ head: 'recovered-head', documents: 1 });
+    expect((await readFile(path)).subarray(0, 15).toString()).toBe('SQLite format 3');
+  });
+
+  it('rebuilds instead of migrating an incompatible derived-cache schema', async () => {
+    const path = await temporaryDatabasePath();
+    const original = track(new SqliteSearchIndex(path));
+    await original.sync('old-head', [validEntry()]);
+    original.close();
+    const database = new DatabaseSync(path);
+    database.exec('PRAGMA user_version = 999');
+    database.close();
+
+    const rebuilt = track(new SqliteSearchIndex(path));
+
+    expect(rebuilt.state()).toEqual({ head: 'uninitialized', documents: 0, fresh: false });
+  });
+
+  it('is the default GitHub application index without adding mandatory setup', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-composition-'));
+    const tokenFile = join(directory, 'github-pat');
+    await writeFile(tokenFile, 'github_pat_synthetic_test_token_1234567890', { mode: 0o600 });
+    const fake = new FakeGitHub();
+    const application = createGitHubApplication({
+      config: createDefaultConfig('owner/knowledge', 'never'),
+      tokenFile,
+      fetchFunction: fake.fetch,
+      cacheDirectory: directory,
+    });
+    try {
+      await application.repository.bootstrap();
+      await application.service.capture({
+        entry: validEntry(),
+        evidenceCards: [validEvidence()],
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'sqlite-production-composition',
+      });
+      await expect(
+        application.service.search({ query: 'optimistic concurrency' }),
+      ).resolves.toMatchObject({ result_count: 1 });
+      expect(application.searchIndex.state()).toMatchObject({ documents: 1, fresh: true });
+      expect(application.searchIndex.databasePath).toBe(
+        sqliteCachePath(directory, 'owner/knowledge'),
+      );
+    } finally {
+      application.close();
+    }
+  });
+});
+
+function track(index: SqliteSearchIndex): SqliteSearchIndex {
+  openIndexes.push(index);
+  return index;
+}
+
+async function temporaryDatabasePath(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-sqlite-'));
+  return join(directory, 'search.sqlite');
+}
+
+function entryWith(
+  overrides: Pick<KnowledgeEntry['frontmatter'], 'id' | 'title' | 'status'>,
+): KnowledgeEntry {
+  return {
+    ...validEntry(),
+    frontmatter: {
+      ...validEntry().frontmatter,
+      ...overrides,
+    },
+    markdownBody: COMPLETE_BODY.replace(
+      'Optimistic concurrency for repository writes',
+      overrides.title,
+    ),
+  };
+}

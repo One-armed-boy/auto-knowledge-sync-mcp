@@ -17,6 +17,10 @@ SQLite에는 다음 파생 테이블을 둔다.
 
 SQLite 파일은 캐시이며 migration보다 rebuild를 우선한다.
 
+첫 구현은 `entries`, section 단위 `sections_fts`, `relations`, `versions`, `index_state`를 만들고
+전체 snapshot을 원자적으로 교체한다. evidence mapping은 검색 sync port가 evidence를 받도록 확장할 때
+추가한다. schema/indexer version 불일치나 손상은 원격 HEAD를 변경하지 않고 cache를 비운 뒤 재생성한다.
+
 ## 3. 증분 색인
 
 1. indexed SHA와 remote HEAD 비교

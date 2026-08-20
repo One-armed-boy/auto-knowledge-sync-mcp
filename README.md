@@ -2,7 +2,7 @@
 
 개발 세션에서 얻은 일반화 가능한 기술 지식을 안전하고 완결된 문서로 정리해 private GitHub 저장소에 축적하고, 이후 검색·검증·보강·재구성할 수 있게 하는 로컬 MCP 서버입니다.
 
-이 저장소는 현재 **M3 안전한 포착 기반 구현 중·M2 실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
+이 저장소는 현재 **M4 검색 가능한 지식 구현 중·M2 실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
 
 > GitHub REST 경로와 원자적 writer는 구현됐지만 이 checkout에는 사용자의 private test repository와 PAT가 없으므로 실제 GitHub 통합 gate는 아직 실행되지 않았습니다. 이 gate 전에는 production-ready로 간주하지 않습니다. `--memory`는 테스트 전용이며 프로세스 종료 시 데이터가 사라집니다.
 
@@ -56,10 +56,11 @@
 - M3 independent-example schema v2 admission·v1 read compatibility: 완료
 - M3 versioned privacy·clone 정량 corpus gate: 완료
 - M3 detector 후보 secret·PII/NER·AST spike: 완료, 기본값 승격 없음
-- M3 전체 현재 sink leakage canary gate: 완료, artifact cache/temp는 구현 전 N/A
+- M3 전체 sink leakage canary gate: 완료, SQLite cache/WAL을 포함한 11개 sink 유출 0건
 - M3 contextual multilingual identifier·multi-language clone corpus v2: 완료
 - M3 checksum-pinned local multilingual NER 350문서 비교: 완료, 기본값 비승격
-- 다음 단계: M3 closeout gate 정리 후 M4 SQLite FTS lexical vertical slice
+- M4 SQLite FTS5 section index·원자적 full-sync·lexical search: 완료
+- 다음 단계: M4 Git changed-path incremental sync와 10k-document 성능 baseline
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

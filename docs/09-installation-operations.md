@@ -153,6 +153,9 @@ docker run --rm -i \
 ```
 
 config를 생략하는 최소 경로는 config mount를 제거하고 마지막에 `--repository owner/private-knowledge`를 추가한다.
+cache 경로는 별도 설정 없이 `/var/lib/auto-knowledge-sync`다. Docker 밖에서 개발하거나 다른 absolute
+경로가 필요한 경우에만 `--cache-dir /absolute/path`를 추가한다. 상대 경로와 최종 symlink directory는
+거부한다.
 
 MCP 설정의 command/args는 shell expansion을 보장하지 않으므로 installer는 `~`와 `$HOME`이 아닌 실제 absolute path를 출력한다.
 

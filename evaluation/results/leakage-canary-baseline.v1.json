@@ -55,22 +55,20 @@
     },
     {
       "sink": "local-artifact-cache",
-      "status": "not-applicable",
-      "leak_count": 0,
-      "reason": "M3 has only a cache identity function and no artifact cache writer."
+      "status": "passed",
+      "leak_count": 0
     },
     {
       "sink": "local-artifact-temp",
-      "status": "not-applicable",
-      "leak_count": 0,
-      "reason": "The production mutation path does not create local artifact temporary files."
+      "status": "passed",
+      "leak_count": 0
     }
   ],
   "summary": {
     "required": 9,
-    "passed": 9,
+    "passed": 11,
     "failed": 0,
-    "not_applicable": 2
+    "not_applicable": 0
   },
   "passed": true
 }

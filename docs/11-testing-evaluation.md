@@ -170,10 +170,9 @@ fragment가 승인·최종 재검사 사이에 저장되지 않는지를 함께 
 - local artifact cache와 temp writer
 
 `evaluation/results/leakage-canary-baseline.v1.json`은 값이나 관찰 원문 없이 sink별 상태와
-유출 개수만 저장한다. 필수 sink는 누락하거나 `not-applicable`로 표시할 수 없다. 현재 local
-artifact cache는 identity 함수만 있고 writer가 없으며 production mutation용 temp writer도
-없으므로 두 sink는 명시적 N/A다. N/A는 pass가 아니고 별도 집계되며, 해당 writer 도입 시
-[ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md)에 따라 실제 관찰로 교체해야 한다.
+유출 개수만 저장한다. 필수 sink는 누락하거나 `not-applicable`로 표시할 수 없다. SQLite FTS5
+writer 도입 후 local database와 WAL/SHM/journal sidecar도 실제 파일 바이트를 관찰한다. 현재
+필수 9개와 conditional 2개를 합친 11개 sink에서 plain·base64·URI-component 유출이 0건이어야 한다.
 
 ## 6. 완결성 평가
 

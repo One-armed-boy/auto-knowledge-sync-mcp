@@ -6,9 +6,10 @@ import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
-import type { SecurityFinding } from '../src/domain/types.js';
+import type { KnowledgeEntry, SearchHit, SearchQuery, SecurityFinding } from '../src/domain/types.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
+import type { SearchIndex, SearchIndexState } from '../src/ports/search-index.js';
 import {
   COMPLETE_BODY,
   ENTRY_ID,
@@ -48,6 +49,26 @@ class FailingScanner implements PrivacyScanner {
   }
 }
 
+class AlreadyFreshSearchIndex implements SearchIndex {
+  public syncCalls = 0;
+
+  public sync(head: string, entries: readonly KnowledgeEntry[]): Promise<void> {
+    void head;
+    void entries;
+    this.syncCalls += 1;
+    return Promise.resolve();
+  }
+
+  public search(query: SearchQuery): Promise<readonly SearchHit[]> {
+    void query;
+    return Promise.resolve([]);
+  }
+
+  public state(): SearchIndexState {
+    return { head: 'memory-head-0', documents: 0, fresh: true };
+  }
+}
+
 async function application(
   approvalMode: 'always' | 'on_risk' | 'never' = 'always',
   clock = new FixedClock(),
@@ -66,6 +87,23 @@ async function application(
 }
 
 describe('KnowledgeService', () => {
+  it('reuses an index that already represents the current repository head', async () => {
+    const clock = new FixedClock();
+    const index = new AlreadyFreshSearchIndex();
+    const service = new KnowledgeService(
+      new InMemoryKnowledgeRepository(),
+      index,
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+
+    await service.initialize();
+
+    expect(index.syncCalls).toBe(0);
+  });
+
   it('completes the proposal, approval, commit, and search vertical slice', async () => {
     const service = await application();
     const proposal = await service.capture({

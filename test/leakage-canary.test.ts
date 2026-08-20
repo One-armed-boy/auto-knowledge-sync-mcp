@@ -1,5 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -10,6 +11,10 @@ import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { GitHubKnowledgeRepository } from '../src/adapters/github/github-knowledge-repository.js';
 import { GitHubRestClient } from '../src/adapters/github/github-rest-client.js';
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
+import {
+  SqliteSearchIndex,
+  sqliteArtifactPaths,
+} from '../src/adapters/sqlite/sqlite-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
 import { AppError } from '../src/domain/errors.js';
@@ -23,6 +28,7 @@ import { createMcpServer } from '../src/mcp/create-server.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
 import type { ProposalStore } from '../src/ports/proposal-store.js';
+import type { SearchIndex } from '../src/ports/search-index.js';
 import { FakeGitHub } from './fake-github.js';
 import {
   COMPLETE_BODY,
@@ -83,13 +89,21 @@ describe('full-sink leakage canary baseline', () => {
     await bootstrapRepository.bootstrap();
     const initialHead = fake.ref;
     fake.requests.length = 0;
+    const artifactDirectory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-leakage-'));
+    const artifactIndex = new SqliteSearchIndex(join(artifactDirectory, 'search.sqlite'));
 
     const stores: RecordingProposalStore[] = [];
     const applicationErrors: string[] = [];
     for (const approvalMode of ['always', 'on_risk', 'never'] as const) {
       const store = new RecordingProposalStore();
       stores.push(store);
-      const service = application(fake, store, approvalMode);
+      const service = application(
+        fake,
+        store,
+        approvalMode,
+        new BasicPrivacyScanner(),
+        artifactIndex,
+      );
       try {
         await service.capture(secretCapture(canary, `candidate-${approvalMode}`));
         expect.fail('Every approval mode must preserve the privacy hard gate.');
@@ -101,7 +115,13 @@ describe('full-sink leakage canary baseline', () => {
 
     const failingStore = new RecordingProposalStore();
     stores.push(failingStore);
-    const failingService = application(fake, failingStore, 'never', new ThrowingScanner(canary));
+    const failingService = application(
+      fake,
+      failingStore,
+      'never',
+      new ThrowingScanner(canary),
+      artifactIndex,
+    );
     try {
       await failingService.capture({
         entry: validEntry(),
@@ -118,7 +138,13 @@ describe('full-sink leakage canary baseline', () => {
     const stdioStore = new RecordingProposalStore();
     stores.push(stdioStore);
     const stdio = await callSecretCaptureOverStdio(
-      application(fake, stdioStore, 'never'),
+      application(
+        fake,
+        stdioStore,
+        'never',
+        new BasicPrivacyScanner(),
+        artifactIndex,
+      ),
       canary,
     );
     expect(stdio.toolResult).toMatchObject({
@@ -132,7 +158,13 @@ describe('full-sink leakage canary baseline', () => {
 
     const comparisonStore = new RecordingProposalStore();
     stores.push(comparisonStore);
-    const comparisonService = application(fake, comparisonStore, 'always');
+    const comparisonService = application(
+      fake,
+      comparisonStore,
+      'always',
+      new BasicPrivacyScanner(),
+      artifactIndex,
+    );
     const comparisonFragment = independentPrivateFragment(canary);
     const server = createMcpServer(comparisonService);
     const client = new Client({ name: 'comparison-canary-test', version: '1.0.0' });
@@ -210,6 +242,11 @@ describe('full-sink leakage canary baseline', () => {
       await Promise.all([client.close(), server.close()]);
     }
 
+    const artifactPaths = sqliteArtifactPaths(artifactIndex.databasePath);
+    const cacheArtifacts = await readExistingArtifacts(artifactPaths.cache);
+    const temporaryArtifacts = await readExistingArtifacts(artifactPaths.temporary);
+    artifactIndex.close();
+
     const observations: LeakageSinkObservation[] = [
       { sink: 'stdout', status: 'observed', values: [stdio.stdout] },
       { sink: 'stderr', status: 'observed', values: [stdio.stderr] },
@@ -248,13 +285,13 @@ describe('full-sink leakage canary baseline', () => {
       },
       {
         sink: 'local-artifact-cache',
-        status: 'not-applicable',
-        reason: 'M3 has only a cache identity function and no artifact cache writer.',
+        status: 'observed',
+        values: cacheArtifacts,
       },
       {
         sink: 'local-artifact-temp',
-        status: 'not-applicable',
-        reason: 'The production mutation path does not create local artifact temporary files.',
+        status: 'observed',
+        values: temporaryArtifacts,
       },
     ];
     const report = evaluateLeakageCanary(canary, 8, observations);
@@ -267,7 +304,7 @@ describe('full-sink leakage canary baseline', () => {
 
     expect(report).toEqual(expected);
     expect(report.passed).toBe(true);
-    expect(report.summary).toEqual({ required: 9, passed: 9, failed: 0, not_applicable: 2 });
+    expect(report.summary).toEqual({ required: 9, passed: 11, failed: 0, not_applicable: 0 });
     expect(JSON.stringify(report)).not.toContain(canary);
   });
 
@@ -340,15 +377,28 @@ function application(
   proposalStore: ProposalStore,
   approvalMode: ApprovalMode,
   scanner: PrivacyScanner = new BasicPrivacyScanner(),
+  searchIndex: SearchIndex = new InMemorySearchIndex(),
 ): KnowledgeService {
   return new KnowledgeService(
     repository(fake),
-    new InMemorySearchIndex(),
+    searchIndex,
     scanner,
     proposalStore,
     new FixedClock(),
     createDefaultConfig('owner/knowledge', approvalMode),
   );
+}
+
+async function readExistingArtifacts(paths: readonly string[]): Promise<readonly string[]> {
+  const values: string[] = [];
+  for (const path of paths) {
+    try {
+      values.push((await readFile(path)).toString('latin1'));
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return values;
 }
 
 function secretCapture(canary: string, idempotencyKey: string) {

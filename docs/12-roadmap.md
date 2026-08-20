@@ -133,7 +133,7 @@ Exit gate:
 
 ## 6. M3 — 안전한 포착 alpha
 
-상태: admission/security 수직 슬라이스, 정량 gate, detector 후보 spike, sink canary, v2 확장 corpus, AST 50/50, checksum-pinned 외부 span baseline과 local NER 비교 완료 (2026-08-20)
+상태: 완료 — admission/security 수직 슬라이스, 정량 gate, detector 후보 spike, sink canary, v2 확장 corpus, AST 50/50, checksum-pinned 외부 span baseline과 local NER 비교 완료 (2026-08-20)
 
 예상 노력: 3~5 engineer-weeks
 
@@ -149,10 +149,10 @@ Exit gate:
 - [x] independent-example schema v2 admission rules와 v1 read compatibility
 - [x] HEAD별 repository 재검사와 commit 직전 rescanning
 - [x] risk classification와 approval state machine
-- in-memory proposal store, TTL, digest
+- [x] in-memory proposal store, TTL, digest
 - [x] `capture_knowledge`, `apply_proposal` production path hard gate 통합
 - [x] versioned synthetic privacy·clone mutation corpus와 결정적 baseline report
-- [x] 전체 현재 sink leakage canary baseline; artifact cache/temp는 writer 도입 전 명시적 N/A
+- [x] 필수 9개와 SQLite cache/temp 2개 전체 sink leakage canary baseline
 - [x] contextual 영어·한국어·일본어 identifier와 Python·Go·Java·Rust token clone corpus v2
 
 필수 spike:
@@ -171,7 +171,7 @@ Spike 결과 외부 detector는 기본값으로 승격하지 않았다. Tree-sit
 [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md)에 기록한다. 특정 scanner 하나를 보안
 보장의 전체로 간주하지 않는다.
 
-현재 완료된 수직 슬라이스는 M3 alpha 전체 완료를 의미하지 않는다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner의 versioned 합성 suite 102건은 known secret 14/14, sensitive identifier 26/26, clone mutation 17/17, benign false block 0/45를 통과한다. 확장 lane은 contextual multilingual identifier 12/12, 네 코드 언어 token clone 12/12, expanded benign false block 0/21이다. 현재 구현된 필수 sink 9개는 canary 유출 0건이며 아직 writer가 없는 artifact cache/temp 2개는 pass가 아닌 명시적 N/A다. AST 확대 suite 400건은 언어별 clone 50/50과 control false block 0/50을 통과했지만 token baseline 대비 이득이 없어 비승격했다. 외부 Gretel span baseline은 7개 언어 350행·1,756 gold span에서 built-in overlap recall 6.44%를 관찰했다. 동일 snapshot의 Fastino GLiNER2는 overlap 49.37%, built-in 합집합 50.51%(+774 gold span)를 기록했지만 model 1.24GB, p95 14.06초, RSS 약 3.25GiB와 dependency 위험 때문에 기본값으로 승격하지 않았다. 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md), [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md), [ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md), [ADR-0013](adr/0013-contextual-multilingual-corpus-v2.md), [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md), [ADR-0015](adr/0015-admit-checksum-pinned-external-span-snapshot.md), [ADR-0016](adr/0016-keep-local-multilingual-ner-experimental.md)에 기록한다.
+M3 alpha gate는 완료됐다. canonical evidence와 disputed challenge review는 knowledge entry와 같은 원자적 commit에 저장되고, 재시작 후 GitHub HEAD만으로 복구된다. Independent example은 schema v2에서 구조·실행성·검증 가능성을 검사하며 v1은 read-only 호환한다. Built-in scanner의 versioned 합성 suite 102건은 known secret 14/14, sensitive identifier 26/26, clone mutation 17/17, benign false block 0/45를 통과한다. 확장 lane은 contextual multilingual identifier 12/12, 네 코드 언어 token clone 12/12, expanded benign false block 0/21이다. SQLite artifact writer 도입 후 필수 9개와 conditional 2개를 합친 11개 sink는 canary 유출 0건이다. AST 확대 suite 400건은 언어별 clone 50/50과 control false block 0/50을 통과했지만 token baseline 대비 이득이 없어 비승격했다. 외부 Gretel span baseline은 7개 언어 350행·1,756 gold span에서 built-in overlap recall 6.44%를 관찰했다. 동일 snapshot의 Fastino GLiNER2는 overlap 49.37%, built-in 합집합 50.51%(+774 gold span)를 기록했지만 model 1.24GB, p95 14.06초, RSS 약 3.25GiB와 dependency 위험 때문에 기본값으로 승격하지 않았다. 결정은 [ADR-0009](adr/0009-layered-local-admission-baseline.md), [ADR-0011](adr/0011-keep-detectors-layered-after-spike.md), [ADR-0012](adr/0012-explicit-full-sink-leakage-gate.md), [ADR-0013](adr/0013-contextual-multilingual-corpus-v2.md), [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md), [ADR-0015](adr/0015-admit-checksum-pinned-external-span-snapshot.md), [ADR-0016](adr/0016-keep-local-multilingual-ner-experimental.md)에 기록한다.
 
 Exit gate:
 
@@ -188,12 +188,13 @@ Exit gate:
 
 작업:
 
-- SQLite FTS5 schema와 transaction indexer
+- [x] SQLite FTS5 schema와 transaction full-snapshot indexer
 - Git changed-path incremental sync
-- section chunking/context prefix
-- BM25, title/alias/status/version/stale ranking
+- [x] Markdown H2 section chunking과 context prefix
+- [x] BM25와 title/alias boost, status filter
+- status/confidence/version/stale ranking
 - typed relation projection와 contradiction lane
-- `search_knowledge`, `get_knowledge`
+- [x] `search_knowledge`, `get_knowledge`
 - query intent와 token budget
 - deterministic INDEX.md generation
 - retrieval eval dataset와 harness

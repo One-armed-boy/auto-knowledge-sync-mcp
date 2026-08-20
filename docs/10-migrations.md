@@ -19,6 +19,10 @@ GitHub 정본의 구조와 문서 의미. 명시적인 ordered migration이 필�
 ### Cache schema
 
 파생 SQLite/vector. 가능한 경우 migration하지 않고 새 namespace에 rebuild한다.
+현재 FTS5 cache는 `PRAGMA user_version`과 `index_state.indexer_version`을 함께 검사한다. 둘 중 하나가
+현재 image와 다르거나 SQLite 파일이 손상되면 cache와 WAL/SHM/journal sidecar만 제거하고 빈 schema를
+자동 생성한다. 다음 검색 초기화가 GitHub snapshot을 다시 색인하며 repository migration ledger에는
+아무 변경도 쓰지 않는다.
 
 ## 3. manifest
 

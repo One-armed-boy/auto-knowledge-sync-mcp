@@ -25,7 +25,7 @@
                 ▼                   ▼
 ┌──────────────────────────┐  ┌────────────────────────────┐
 │ Private GitHub repository│  │ Disposable cache          │
-│ ONLY durable knowledge   │  │ SHA/version keyed         │
+│ ONLY durable knowledge   │  │ repo/branch + HEAD/version│
 └──────────────────────────┘  └────────────────────────────┘
 ```
 
@@ -184,4 +184,3 @@ src/
 - 보안·완결성 거부는 자동 완화하지 않는다.
 - 캐시 오류는 캐시 격리 후 재생성한다.
 - 예상하지 못한 오류에도 원문이나 PAT를 포함하지 않는 correlation ID만 반환한다.
-

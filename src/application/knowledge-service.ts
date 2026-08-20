@@ -667,7 +667,10 @@ export class KnowledgeService {
 
   private async refreshIndex(): Promise<void> {
     const snapshot = await this.safeSnapshot();
-    await this.searchIndex.sync(snapshot.head, snapshot.entries);
+    const index = this.searchIndex.state();
+    if (index.head !== snapshot.head || index.documents !== snapshot.entries.length) {
+      await this.searchIndex.sync(snapshot.head, snapshot.entries);
+    }
   }
 
   private async safeSnapshot(): Promise<RepositorySnapshot> {

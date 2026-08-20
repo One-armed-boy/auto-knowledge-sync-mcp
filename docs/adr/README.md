@@ -18,5 +18,6 @@
 | [0014](0014-keep-multilanguage-ast-experimental.md) | 확대 평가 후 multilingual AST experimental 유지 | Accepted |
 | [0015](0015-admit-checksum-pinned-external-span-snapshot.md) | checksum-pinned 외부 span snapshot admission | Accepted |
 | [0016](0016-keep-local-multilingual-ner-experimental.md) | local multilingual NER 비승격·external-only 유지 | Accepted |
+| [0017](0017-use-rebuildable-node-sqlite-fts5-cache.md) | 재생성 가능한 Node SQLite FTS5 lexical cache | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

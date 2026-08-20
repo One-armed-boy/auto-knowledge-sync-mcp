@@ -24,7 +24,7 @@ function main(arguments_: readonly string[]): void {
   {
     process.stderr.write(
       'Usage:\n' +
-        '  auto-knowledge-sync serve --stdio --repository owner/name [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path]\n' +
+        '  auto-knowledge-sync serve --stdio --repository owner/name [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path] [--cache-dir path]\n' +
         '  auto-knowledge-sync serve --stdio --memory [--approval-mode mode] [--privacy-rules-file path]\n' +
         '  auto-knowledge-sync init --repository owner/name [--token-file path] [--branch name]\n' +
         '  auto-knowledge-sync doctor --repository owner/name [--token-file path] [--branch name]\n',
@@ -46,17 +46,22 @@ function serve(arguments_: readonly string[]): void {
   const config = createDefaultConfig(repositorySlug, approvalMode(arguments_));
   const branch = option(arguments_, '--branch');
   const privacyRulesFile = option(arguments_, '--privacy-rules-file');
-  const service = memory
-    ? createInMemoryApplication(config, {
-        ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
-      })
+  const cacheDirectory = option(arguments_, '--cache-dir');
+  const application = memory
+    ? {
+        service: createInMemoryApplication(config, {
+          ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
+        }),
+        close: (): void => undefined,
+      }
     : createGitHubApplication({
         config,
         tokenFile: option(arguments_, '--token-file') ?? '/run/secrets/github_pat',
         ...(branch === undefined ? {} : { branch }),
         ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
-      }).service;
-  const handle = serveStdio(() => createMcpServer(service), {
+        ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+      });
+  const handle = serveStdio(() => createMcpServer(application.service), {
     onerror: (error) => {
       process.stderr.write(`MCP transport error: ${error.message}\n`);
     },
@@ -64,6 +69,7 @@ function serve(arguments_: readonly string[]): void {
 
   const close = (): void => {
     void handle.close().finally(() => {
+      application.close();
       process.exitCode = 0;
     });
   };
@@ -90,11 +96,13 @@ function githubApplication(arguments_: readonly string[]) {
   }
   const branch = option(arguments_, '--branch');
   const privacyRulesFile = option(arguments_, '--privacy-rules-file');
+  const cacheDirectory = option(arguments_, '--cache-dir');
   return createGitHubApplication({
     config: createDefaultConfig(repositorySlug, approvalMode(arguments_)),
     tokenFile: option(arguments_, '--token-file') ?? '/run/secrets/github_pat',
     ...(branch === undefined ? {} : { branch }),
     ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
+    ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
   });
 }
 

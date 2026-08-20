@@ -319,7 +319,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
             branch,
             commitSha: head,
             repositorySchema: manifest.repository_schema_version,
-            indexerVersion: 'memory-lexical-v1',
+            indexerVersion: 'sqlite-fts5-v1',
             embeddingModelVersion: 'disabled',
           }),
         };
