@@ -116,6 +116,7 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 - `evaluation/external-datasets.v1.json`: payload 없이 license·revision·snapshot 실행 자격을 고정하는 외부 dataset manifest
 - `evaluation/results/ast-multilanguage.arm64.2026-08-20.json`: 네 코드 언어의 AST 50/50 확대 결과
 - `evaluation/results/external-span-baseline.gretel.2026-08-20.json`: 7개 언어 350행 외부 span exploratory baseline
+- `evaluation/results/local-ner-span.fastino-gretel.arm64.2026-08-20.json`: 동일 snapshot의 pinned local NER recall·비용·합집합 비교
 - `src/evaluation/privacy-evaluation.ts`: 제품 `PrivacyScanner` port를 그대로 호출하는 evaluator
 
 `npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
@@ -147,6 +148,14 @@ Gretel snapshot은 고정 Parquet에서 span이 있는 행만 대상으로 언�
 136개(7.74%)였고 mapped overlap recall은 113/136(83.09%), 전체 overlap recall은
 113/1,756(6.44%)였다. 이는 출시 hard gate가 아니라 semantic PII 후보 비교를 위한 baseline이다.
 upstream label 누락 가능성 때문에 unmatched detector span은 false positive로 자동 분류하지 않는다.
+
+Fastino GLiNER2 후보는 동일 350문서에서 overlap 867/1,756(49.37%), built-in과의 합집합
+887/1,756(50.51%)를 기록해 built-in 대비 774개 gold span을 추가했다. 그러나 2,899 prediction 중
+2,032개 unmatched는 upstream annotation 한계 때문에 false positive로 확정할 수도, 무시할 수도
+없다. 공유 arm64 CPU에서 model init 20.72초, 문서 p50 6.33초·p95 14.06초, 최대 RSS 약 3.25GiB,
+model directory 1.24GB가 관찰됐다. 따라서 결과는 semantic NER의 가능성을 확인한 exploratory
+baseline이며 출시 hard gate나 default dependency가 아니다. 자세한 결정은
+[ADR-0016](adr/0016-keep-local-multilingual-ner-experimental.md)에 있다.
 
 ### 5.2 전체 sink leakage canary
 

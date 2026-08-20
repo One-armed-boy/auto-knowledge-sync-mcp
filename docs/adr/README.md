@@ -15,5 +15,8 @@
 | [0011](0011-keep-detectors-layered-after-spike.md) | detector spike 후 built-in baseline 유지 | Accepted |
 | [0012](0012-explicit-full-sink-leakage-gate.md) | 전체 sink leakage gate와 명시적 N/A | Accepted |
 | [0013](0013-contextual-multilingual-corpus-v2.md) | contextual multilingual·multi-language token corpus v2 | Accepted |
+| [0014](0014-keep-multilanguage-ast-experimental.md) | 확대 평가 후 multilingual AST experimental 유지 | Accepted |
+| [0015](0015-admit-checksum-pinned-external-span-snapshot.md) | checksum-pinned 외부 span snapshot admission | Accepted |
+| [0016](0016-keep-local-multilingual-ner-experimental.md) | local multilingual NER 비승격·external-only 유지 | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

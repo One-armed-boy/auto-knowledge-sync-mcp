@@ -11,7 +11,7 @@ fingerprint로 교체하거나 기본 이미지에 추가해야 하는가?
 
 - built-in detector를 무설정 hard-gate 기본값으로 유지한다.
 - Betterleaks와 Gitleaks는 현재 policy corpus에서 recall gate를 통과하지 못했으므로 포함하지 않는다.
-- PII/NER 모델은 모델 크기와 multilingual·사내 식별자 gold corpus 부재 때문에 기본값으로 채택하지 않는다.
+- Fastino GLiNER2 PII는 외부 7개 언어 350행 gold snapshot에서 의미 있는 incremental recall을 보였지만 크기·CPU·RSS·언어·precision 근거가 기본값 기준을 충족하지 못해 experimental로 유지한다.
 - Tree-sitter AST는 JS/TS 초기 결과에 이어 Python·Go·Java·Rust 언어별 50/50 확대 gate도 통과했지만 token baseline 대비 추가 이득이 없어 실험 후보로 유지한다.
 - 외부 detector는 향후에도 baseline을 대체하지 않고 검증된 경우에만 additive layer가 된다.
 
@@ -41,9 +41,11 @@ classifier이고 런타임 operating point를 조정할 수 있다. 공식
 regex·NER·context recognizer를 조합하지만 Python과 spaCy/Transformers/Stanza 중 하나가 필요하다.
 Presidio 역시 자동 탐지가 모든 민감정보를 찾는다고 보장하지 않는다고 명시한다.
 
-현재 corpus는 email·phone·resource identifier 같은 결정적 case이지 사람 이름, 조직명, 한국어
-주소처럼 span-level gold label이 필요한 semantic PII corpus가 아니다. 따라서 모델을 내려받아 숫자만
-만드는 것은 유효한 비교가 아니며 실행하지 않았다.
+초기 corpus는 semantic PII span 평가에 부적합했으므로 당시에는 실행하지 않았다. 이후
+ADR-0015에서 Apache-2.0 Gretel source와 7개 언어 350행 snapshot checksum을 고정했고,
+[Fastino GLiNER2 Privacy Filter PII Multi](https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi)를
+동일 snapshot에서 실행했다. 이 후보는 Apache-2.0이고 English·French·Spanish·German·Italian·
+Portuguese·Dutch 및 42개 PII label을 공식 명시한다. Swedish는 공식 지원 밖인 상태로 별도 측정했다.
 
 ### AST
 
@@ -101,6 +103,21 @@ AST 자체 품질은 좋았지만 token baseline이 같은 결과를 냈으므�
 [`ast-multilanguage.arm64.2026-08-20.json`](../evaluation/results/ast-multilanguage.arm64.2026-08-20.json)과
 [ADR-0014](adr/0014-keep-multilanguage-ast-experimental.md)에 기록한다.
 
+Local NER 결과:
+
+| Detector | 전체 overlap recall | Built-in 대비 추가 gold | p50/p95 | 최대 RSS | model directory |
+|---|---:|---:|---:|---:|---:|
+| built-in TypeScript | 113/1,756 (6.44%) | — | inline baseline | 기존 process | 0 |
+| Fastino GLiNER2 | 867/1,756 (49.37%) | 774 model-only | 6.33s/14.06s | 3,403,024KiB | 1,244,459,689 bytes |
+| 둘의 합집합 | 887/1,756 (50.51%) | 774 | 별도 측정 없음 | 별도 측정 없음 | 별도 측정 없음 |
+
+model과 built-in이 함께 맞춘 span은 93개, model-only는 774개, built-in-only는 20개다. 따라서
+합집합은 built-in 대비 774개, model 단독 대비 20개를 추가한다. 평가에서 해결된 Python environment는 4.86GB였고 model
+artifact만 1.24GB다. 전체 recall은 50.51%에 그치며 unmatched prediction을 이용한 precision은
+annotation 한계 때문에 계산하지 않았다. 상세 provenance·언어·label별 수치와 dependency 문제는
+[machine-readable report](../evaluation/results/local-ner-span.fastino-gretel.arm64.2026-08-20.json)와
+[ADR-0016](adr/0016-keep-local-multilingual-ner-experimental.md)에 기록한다.
+
 ## 5. 재현
 
 후보 binary와 Tree-sitter package는 저장소나 제품 이미지에 포함하지 않는다. 공식 checksum으로
@@ -123,7 +140,7 @@ npm run eval:ast-multilang
 
 ## 6. v2 확장 이후 남은 승격 gate
 
-- semantic PII: 동일한 checksum-pinned snapshot에서 local multilingual NER 후보와 built-in baseline의 incremental recall·비용 비교
+- semantic PII: 한국어·일본어 포함 human-reviewed precision/recall corpus와 quantized CPU 후보 재평가
 - AST: token detector가 놓칠 수 있는 reorder, extraction/inlining, loop/recursion 변환의 독립 corpus
 - 비용: cold start, warm scan, RSS, image bytes를 동일 release 환경에서 재측정
 - 안전: 모델과 grammar는 checksum·license가 고정된 별도 image variant만 허용
