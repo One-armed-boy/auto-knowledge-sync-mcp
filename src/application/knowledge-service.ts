@@ -1,10 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { AppConfig } from '../adapters/config/config.js';
+import { AdmissionValidator } from '../domain/admission-validator.js';
+import type { AdmissionOperation } from '../domain/admission-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
   KnowledgeEntry,
   KnowledgeStatus,
+  RepositorySnapshot,
   RiskLevel,
   SourceContext,
 } from '../domain/types.js';
@@ -13,22 +16,6 @@ import type { KnowledgeRepository } from '../ports/knowledge-repository.js';
 import type { PrivacyScanner } from '../ports/privacy-scanner.js';
 import type { ProposalStore } from '../ports/proposal-store.js';
 import type { SearchIndex } from '../ports/search-index.js';
-
-const REQUIRED_HEADINGS = [
-  'Summary',
-  'Problem',
-  'Definition',
-  'How it works',
-  'Technical significance',
-  'When to use it',
-  'When not to use it',
-  'Trade-offs and alternatives',
-  'Independent example',
-  'Failure modes and misconceptions',
-  'Verification and evidence',
-  'Related knowledge',
-  'Revision notes',
-] as const;
 
 const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
   'verified',
@@ -59,12 +46,13 @@ export interface ChallengeCommand {
 }
 
 interface MutationOptions {
-  readonly riskLevel: RiskLevel;
   readonly forceApproval: boolean;
+  readonly operation: Exclude<AdmissionOperation, 'repository'>;
 }
 
 export class KnowledgeService {
   #initialization: Promise<void> | undefined;
+  #validatedRepositoryHead: string | undefined;
   readonly #mutationOutcomes = new Map<
     string,
     { readonly inputDigest: string; readonly result: Record<string, unknown> }
@@ -86,10 +74,14 @@ export class KnowledgeService {
     private readonly proposalStore: ProposalStore,
     private readonly clock: Clock,
     private readonly config: AppConfig,
+    private readonly admissionValidator = new AdmissionValidator(),
   ) {}
 
   public initialize(): Promise<void> {
-    this.#initialization ??= this.refreshIndex();
+    this.#initialization ??= this.refreshIndex().catch((error: unknown) => {
+      this.#initialization = undefined;
+      throw error;
+    });
     return this.#initialization;
   }
 
@@ -99,6 +91,10 @@ export class KnowledgeService {
     readonly statuses?: readonly KnowledgeStatus[];
   }): Promise<Record<string, unknown>> {
     await this.initialize();
+    const snapshot = await this.safeSnapshot();
+    if (this.searchIndex.state().head !== snapshot.head) {
+      await this.searchIndex.sync(snapshot.head, snapshot.entries);
+    }
     const hits = await this.searchIndex.search({
       query: input.query,
       limit: input.limit ?? 8,
@@ -123,7 +119,8 @@ export class KnowledgeService {
 
   public async get(entryId: string): Promise<Record<string, unknown>> {
     await this.initialize();
-    const entry = await this.repository.get(entryId);
+    const snapshot = await this.safeSnapshot();
+    const entry = snapshot.entries.find((candidate) => candidate.frontmatter.id === entryId);
     if (entry === undefined) {
       throw new AppError(
         'KNOWLEDGE_NOT_FOUND',
@@ -142,16 +139,18 @@ export class KnowledgeService {
 
   public async capture(command: CaptureCommand): Promise<Record<string, unknown>> {
     await this.initialize();
-    const existing = await this.repository.get(command.entry.frontmatter.id);
     return this.prepareOrCommit(command, {
-      riskLevel: existing === undefined ? 'low' : 'medium',
       forceApproval: false,
+      operation: 'capture',
     });
   }
 
   public async challenge(command: ChallengeCommand): Promise<Record<string, unknown>> {
     await this.initialize();
-    const target = await this.repository.get(command.targetEntryId);
+    const snapshot = await this.safeSnapshot();
+    const target = snapshot.entries.find(
+      (entry) => entry.frontmatter.id === command.targetEntryId,
+    );
     if (target === undefined) {
       throw new AppError(
         'KNOWLEDGE_NOT_FOUND',
@@ -182,7 +181,7 @@ export class KnowledgeService {
         idempotencyKey: command.idempotencyKey,
         ...(command.expectedHead === undefined ? {} : { expectedHead: command.expectedHead }),
       },
-      { riskLevel: 'high', forceApproval: true },
+      { forceApproval: true, operation: 'challenge' },
     );
   }
 
@@ -233,6 +232,25 @@ export class KnowledgeService {
       );
     }
 
+    const snapshot = await this.safeSnapshot();
+    if (snapshot.head !== command.expectedHead) {
+      throw new AppError(
+        'HEAD_CONFLICT',
+        'The repository head changed after the proposal was approved.',
+        true,
+        'Regenerate the proposal from the latest repository head.',
+      );
+    }
+    const existing = snapshot.entries.find(
+      (entry) => entry.frontmatter.id === proposal.entry.frontmatter.id,
+    );
+    this.admissionValidator.validate(proposal.entry, {
+      snapshot,
+      existing,
+      operation: proposal.operation,
+    });
+    await this.assertSafe(proposal.entry, proposal.sourceContext);
+
     const result = await this.repository.commitUpsert(command.expectedHead, proposal.entry, {
       operationId: proposal.operationId,
       idempotencyKey: command.idempotencyKey,
@@ -269,7 +287,7 @@ export class KnowledgeService {
   }): Promise<Record<string, unknown>> {
     await this.initialize();
     if (input.mode === 'scan') {
-      const snapshot = await this.repository.snapshot();
+      const snapshot = await this.safeSnapshot();
       const candidates = snapshot.entries
         .filter((entry) => entry.frontmatter.status === 'disputed' || entry.frontmatter.volatility === 'high')
         .slice(0, 20)
@@ -310,7 +328,7 @@ export class KnowledgeService {
         idempotencyKey: input.idempotencyKey,
         ...(input.expectedHead === undefined ? {} : { expectedHead: input.expectedHead }),
       },
-      { riskLevel: 'high', forceApproval: true },
+      { forceApproval: true, operation: 'maintain' },
     );
   }
 
@@ -330,7 +348,7 @@ export class KnowledgeService {
       };
     }
     await this.initialize();
-    const snapshot = await this.repository.snapshot();
+    const snapshot = await this.safeSnapshot();
     const index = this.searchIndex.state();
     return {
       server_version: '0.2.0',
@@ -351,8 +369,26 @@ export class KnowledgeService {
     command: CaptureCommand,
     options: MutationOptions,
   ): Promise<Record<string, unknown>> {
-    this.assertComplete(command.entry);
+    const snapshot = await this.safeSnapshot();
+    const expectedHead = command.expectedHead ?? snapshot.head;
+    if (expectedHead !== snapshot.head) {
+      throw new AppError(
+        'HEAD_CONFLICT',
+        'The requested base head is not the current repository head.',
+        true,
+        'Rebuild the candidate from the latest repository state.',
+      );
+    }
+    const existing = snapshot.entries.find(
+      (entry) => entry.frontmatter.id === command.entry.frontmatter.id,
+    );
+    this.admissionValidator.validate(command.entry, {
+      snapshot,
+      existing,
+      operation: options.operation,
+    });
     await this.assertSafe(command.entry, command.sourceContext);
+    const riskLevel = classifyRisk(command.entry, existing, options);
 
     const inputDigest = mutationInputDigest(command.entry);
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
@@ -368,12 +404,10 @@ export class KnowledgeService {
       return { ...completed.result, duplicate: true };
     }
 
-    const snapshot = await this.repository.snapshot();
-    const expectedHead = command.expectedHead ?? snapshot.head;
     const digest = digestOf({
       baseHead: expectedHead,
       entry: command.entry,
-      riskLevel: options.riskLevel,
+      riskLevel,
     });
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
@@ -388,7 +422,7 @@ export class KnowledgeService {
       return this.approvalResult(prior);
     }
 
-    if (this.requiresApproval(options)) {
+    if (this.requiresApproval(options, riskLevel)) {
       const proposal = {
         id: randomUUID(),
         digest,
@@ -396,7 +430,12 @@ export class KnowledgeService {
         entry: command.entry,
         operationId: randomUUID(),
         idempotencyKey: command.idempotencyKey,
-        riskLevel: options.riskLevel,
+        riskLevel,
+        operation: options.operation,
+        sourceContext: {
+          containedSourceCode: command.sourceContext.containedSourceCode,
+          privateComparisonFragments: [...command.sourceContext.privateComparisonFragments],
+        },
         expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
       } as const;
       this.proposalStore.put(proposal);
@@ -406,7 +445,7 @@ export class KnowledgeService {
     const result = await this.repository.commitUpsert(expectedHead, command.entry, {
       operationId: randomUUID(),
       idempotencyKey: command.idempotencyKey,
-      riskLevel: options.riskLevel,
+      riskLevel,
     });
     const response: Record<string, unknown> = {
       status: 'committed',
@@ -443,40 +482,28 @@ export class KnowledgeService {
     };
   }
 
-  private requiresApproval(options: MutationOptions): boolean {
-    if (options.forceApproval || options.riskLevel === 'high' || options.riskLevel === 'destructive') {
+  private requiresApproval(options: MutationOptions, riskLevel: RiskLevel): boolean {
+    if (options.forceApproval || riskLevel === 'high' || riskLevel === 'destructive') {
       return true;
     }
     if (this.config.approvalMode === 'always') return true;
-    if (this.config.approvalMode === 'on_risk') return options.riskLevel === 'medium';
+    if (this.config.approvalMode === 'on_risk') return riskLevel === 'medium';
     return false;
   }
 
-  private assertComplete(entry: KnowledgeEntry): void {
-    const sections = parseSections(entry.markdownBody);
-    const missing = REQUIRED_HEADINGS.filter((heading) => !sections.has(heading));
-    const thin = REQUIRED_HEADINGS.filter((heading) => {
-      const content = sections.get(heading);
-      return content !== undefined && content.length < 20;
-    });
-    if (entry.frontmatter.evidence_ids.length === 0 || missing.length > 0 || thin.length > 0) {
-      const categories = [
-        ...(entry.frontmatter.evidence_ids.length === 0 ? [{ category: 'evidence-required' }] : []),
-        ...missing.map((heading) => ({ category: 'missing-section', path: heading })),
-        ...thin.map((heading) => ({ category: 'insufficient-section-content', path: heading })),
-      ];
+  private async assertSafe(entry: KnowledgeEntry, sourceContext: SourceContext): Promise<void> {
+    let findings;
+    try {
+      findings = await this.privacyScanner.scan(entry, sourceContext);
+    } catch {
       throw new AppError(
-        'INCOMPLETE_ENTRY',
-        'The candidate is not a complete knowledge entry.',
-        false,
-        'Add evidence and every required explanatory section before capture.',
-        categories,
+        'PRIVACY_REJECTED',
+        'The privacy scanner failed closed.',
+        true,
+        'Retry after the local scanner is healthy.',
+        [{ category: 'scanner-failure' }],
       );
     }
-  }
-
-  private async assertSafe(entry: KnowledgeEntry, sourceContext: SourceContext): Promise<void> {
-    const findings = await this.privacyScanner.scan(entry, sourceContext);
     if (findings.length === 0) return;
     const sourceComparisonMissing = findings.some(
       (finding) => finding.code === 'source-comparison-required',
@@ -498,8 +525,29 @@ export class KnowledgeService {
   }
 
   private async refreshIndex(): Promise<void> {
-    const snapshot = await this.repository.snapshot();
+    const snapshot = await this.safeSnapshot();
     await this.searchIndex.sync(snapshot.head, snapshot.entries);
+  }
+
+  private async safeSnapshot(): Promise<RepositorySnapshot> {
+    const snapshot = await this.repository.snapshot();
+    await this.assertSnapshotSafe(snapshot);
+    return snapshot;
+  }
+
+  private async assertSnapshotSafe(snapshot: {
+    readonly head: string;
+    readonly entries: readonly KnowledgeEntry[];
+  }): Promise<void> {
+    if (this.#validatedRepositoryHead === snapshot.head) return;
+    this.admissionValidator.validateSnapshot(snapshot);
+    for (const entry of snapshot.entries) {
+      await this.assertSafe(entry, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      });
+    }
+    this.#validatedRepositoryHead = snapshot.head;
   }
 }
 
@@ -511,15 +559,27 @@ function mutationInputDigest(entry: KnowledgeEntry): string {
   return digestOf(entry);
 }
 
-function parseSections(markdown: string): ReadonlyMap<string, string> {
-  const matches = [...markdown.matchAll(/^## ([^\n]+)\s*$/gmu)];
-  const sections = new Map<string, string>();
-  for (const [index, match] of matches.entries()) {
-    const heading = match[1]?.trim();
-    if (heading === undefined) continue;
-    const contentStart = match.index + match[0].length;
-    const contentEnd = matches[index + 1]?.index ?? markdown.length;
-    sections.set(heading, markdown.slice(contentStart, contentEnd).trim());
+function classifyRisk(
+  entry: KnowledgeEntry,
+  existing: KnowledgeEntry | undefined,
+  options: MutationOptions,
+): RiskLevel {
+  if (options.forceApproval) return 'high';
+  if (existing === undefined) {
+    return entry.frontmatter.status === 'provisional' ||
+      entry.frontmatter.confidence === 'low' ||
+      entry.frontmatter.volatility === 'high' ||
+      entry.frontmatter.derivation === 'generalized-private-context'
+      ? 'medium'
+      : 'low';
   }
-  return sections;
+  if (
+    existing.markdownBody !== entry.markdownBody ||
+    existing.frontmatter.title !== entry.frontmatter.title ||
+    existing.frontmatter.knowledge_type !== entry.frontmatter.knowledge_type ||
+    ['disputed', 'deprecated', 'superseded'].includes(entry.frontmatter.status)
+  ) {
+    return 'high';
+  }
+  return 'medium';
 }

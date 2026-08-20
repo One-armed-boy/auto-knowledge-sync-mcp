@@ -1,0 +1,11 @@
+schema_version: 1
+
+# These rules are additive to the built-in detectors and remain local.
+# Replace the synthetic examples with identifiers that must never leave your machine.
+deny_exact:
+  - replace-with-private-codename
+
+deny_regex:
+  - id: synthetic-tenant-id
+    pattern: 'tenant-[a-z]{3,20}'
+    flags: iu

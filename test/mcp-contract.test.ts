@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { createInMemoryApplication } from '../src/composition-root.js';
 import { createMcpServer, TOOL_NAMES } from '../src/mcp/create-server.js';
-import { mcpEntry } from './fixtures.js';
+import { COMPLETE_BODY, mcpEntry, validEntry } from './fixtures.js';
 
 describe('MCP contract', () => {
   const closers: (() => Promise<void>)[] = [];
@@ -111,5 +111,34 @@ describe('MCP contract', () => {
     expect(responses).toHaveLength(2);
     expect(JSON.stringify(responses)).toContain('auto-knowledge-sync');
     for (const toolName of TOOL_NAMES) expect(JSON.stringify(responses)).toContain(toolName);
+  });
+
+  it('never returns a rejected secret canary through MCP content or structured output', async () => {
+    const service = createInMemoryApplication(createDefaultConfig('owner/knowledge'));
+    const server = createMcpServer(service);
+    const client = new Client({ name: 'canary-test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    closers.push(async () => client.close(), async () => server.close());
+
+    const canary = 'github_pat_mcp_canary_abcdefghijklmnopqrstuvwxyz';
+    const entry = validEntry();
+    const result = await client.callTool({
+      name: 'capture_knowledge',
+      arguments: {
+        idempotency_key: 'mcp-secret-canary',
+        entry: mcpEntry({ ...entry, markdownBody: `${COMPLETE_BODY}\n${canary}` }),
+        source_context: {
+          contained_source_code: false,
+          private_comparison_fragments: [],
+        },
+      },
+    });
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).not.toContain(canary);
+    expect(result.structuredContent).toMatchObject({
+      ok: false,
+      error: { code: 'PRIVACY_REJECTED' },
+    });
   });
 });

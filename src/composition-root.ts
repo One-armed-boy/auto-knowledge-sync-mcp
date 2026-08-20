@@ -2,19 +2,22 @@ import type { AppConfig } from './adapters/config/config.js';
 import { InMemoryKnowledgeRepository } from './adapters/memory/in-memory-knowledge-repository.js';
 import { InMemoryProposalStore } from './adapters/memory/in-memory-proposal-store.js';
 import { InMemorySearchIndex } from './adapters/memory/in-memory-search-index.js';
-import { BasicPrivacyScanner } from './adapters/security/basic-privacy-scanner.js';
+import { FilePrivacyScanner } from './adapters/security/file-privacy-scanner.js';
 import { SystemClock } from './adapters/time/system-clock.js';
 import { GitHubKnowledgeRepository } from './adapters/github/github-knowledge-repository.js';
 import { GitHubRestClient } from './adapters/github/github-rest-client.js';
 import { readSecretFile } from './adapters/config/config.js';
 import { KnowledgeService } from './application/knowledge-service.js';
 
-export function createInMemoryApplication(config: AppConfig): KnowledgeService {
+export function createInMemoryApplication(
+  config: AppConfig,
+  options: { readonly privacyRulesFile?: string } = {},
+): KnowledgeService {
   const clock = new SystemClock();
   return new KnowledgeService(
     new InMemoryKnowledgeRepository(),
     new InMemorySearchIndex(),
-    new BasicPrivacyScanner(),
+    new FilePrivacyScanner(options.privacyRulesFile),
     new InMemoryProposalStore(clock),
     clock,
     config,
@@ -32,6 +35,7 @@ export function createGitHubApplication(options: {
   readonly branch?: string;
   readonly fetchFunction?: typeof fetch;
   readonly apiBaseUrl?: string;
+  readonly privacyRulesFile?: string;
 }): GitHubApplication {
   const clock = new SystemClock();
   const client = new GitHubRestClient(
@@ -44,7 +48,7 @@ export function createGitHubApplication(options: {
   const service = new KnowledgeService(
     repository,
     new InMemorySearchIndex(),
-    new BasicPrivacyScanner(),
+    new FilePrivacyScanner(options.privacyRulesFile),
     new InMemoryProposalStore(clock),
     clock,
     options.config,

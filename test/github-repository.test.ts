@@ -142,7 +142,7 @@ describe('GitHub SSOT repository', () => {
     const entry = validEntry();
     expect(parseKnowledgeEntry(serializeKnowledgeEntry(entry), 'entry.md')).toEqual({
       ...entry,
-      markdownBody: `# ${entry.frontmatter.title}\n\n${entry.markdownBody.trim()}`,
+      markdownBody: entry.markdownBody.trim(),
     });
 
     const fake = new FakeGitHub();

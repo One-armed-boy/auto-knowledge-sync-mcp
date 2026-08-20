@@ -3,8 +3,10 @@ import type { KnowledgeEntry } from '../src/domain/types.js';
 export const ENTRY_ID = '018f1e50-7a2b-7c3d-8e4f-0123456789ab';
 export const EVIDENCE_ID = '018f1e50-7a2b-7c3d-8e4f-1123456789ab';
 
-export const COMPLETE_BODY = `## Summary
-Optimistic concurrency prevents silent lost updates by conditioning a write on the version that was read.
+export const COMPLETE_BODY = `# Optimistic concurrency for repository writes
+
+## Summary
+Optimistic concurrency prevents silent lost updates by conditioning a write on the version that was read. Each writer carries the version it observed into the update request. A mismatch becomes an explicit conflict instead of silently replacing newer state.
 
 ## Problem
 Two writers can otherwise overwrite each other after reading the same state.
@@ -34,7 +36,7 @@ A document store updates revision 7 only if the stored revision remains 7.
 Retrying without rebuilding from the new version can repeat the lost-update bug.
 
 ## Verification and evidence
-Exercise two writers against the same base version and verify exactly one initial write succeeds.
+Evidence ${EVIDENCE_ID} records a synthetic exercise with two writers against the same base version; exactly one initial write succeeds.
 
 ## Related knowledge
 Compare-and-swap and entity tags implement the same conditional-write principle.

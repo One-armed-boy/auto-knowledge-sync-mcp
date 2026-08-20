@@ -16,6 +16,9 @@ describe('configuration', () => {
 
   it('works with defaults and validates repository shorthand', () => {
     expect(createDefaultConfig()).toMatchObject({ approvalMode: 'always' });
+    expect(createDefaultConfig('owner/knowledge', 'on_risk')).toMatchObject({
+      approvalMode: 'on_risk',
+    });
     expect(() => createDefaultConfig('not-a-repository')).toThrow(AppError);
   });
 

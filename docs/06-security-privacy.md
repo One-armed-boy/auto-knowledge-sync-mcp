@@ -116,6 +116,10 @@ secret의 실제 값은 오류에 포함하지 않고 category, detector ID, 안
 
 자동 수정이나 reconciliation 후 생성된 최종 tree를 처음부터 다시 검사한다. 입력 초안 통과를 최종 파일 통과로 간주하지 않는다.
 
+현재 baseline 구현은 새로운 Git HEAD를 처음 읽을 때 전체 canonical entry를 다시 검사하고, 같은 immutable HEAD에서는 검증 결과를 재사용한다. HEAD가 바뀌면 캐시는 무효화된다. 승인 제안은 적용 직전에 동일한 구조·privacy gate를 다시 통과해야 한다.
+
+선택적 로컬 deny file은 `schema_version: 1`, `deny_exact`, `deny_regex`를 지원한다. regex는 길이와 개수를 제한하고 backreference·nested repetition을 거부한다. 이 파일과 일시적인 source comparison fragment는 GitHub에 기록하지 않는다.
+
 ## 6. fail-closed 결정
 
 | 상황 | 동작 |

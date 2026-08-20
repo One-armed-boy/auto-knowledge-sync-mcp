@@ -117,6 +117,7 @@ export interface Proposal {
   readonly operationId: string;
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;
+  readonly operation: 'capture' | 'challenge' | 'maintain';
+  readonly sourceContext: SourceContext;
   readonly expiresAt: string;
 }
-

@@ -10,7 +10,10 @@ export interface AppConfig {
   readonly maintenanceBudgetMs: number;
 }
 
-export function createDefaultConfig(repositorySlug = 'memory/local-specification'): AppConfig {
+export function createDefaultConfig(
+  repositorySlug = 'memory/local-specification',
+  approvalMode: ApprovalMode = 'always',
+): AppConfig {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repositorySlug)) {
     throw new AppError(
       'CONFIG_INVALID',
@@ -19,9 +22,15 @@ export function createDefaultConfig(repositorySlug = 'memory/local-specification
       'Pass --repository owner/name.',
     );
   }
+  if (!(['always', 'on_risk', 'never'] as const).includes(approvalMode)) {
+    throw new AppError(
+      'CONFIG_INVALID',
+      'Approval mode must be always, on_risk, or never.',
+    );
+  }
   return {
     repositorySlug,
-    approvalMode: 'always',
+    approvalMode,
     proposalTtlMs: 30 * 60 * 1000,
     maintenanceBudgetMs: 200,
   };

@@ -5,6 +5,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createDefaultConfig } from './adapters/config/config.js';
 import { createGitHubApplication, createInMemoryApplication } from './composition-root.js';
 import { AppError } from './domain/errors.js';
+import type { ApprovalMode } from './domain/types.js';
 import { createMcpServer } from './mcp/create-server.js';
 
 function main(arguments_: readonly string[]): void {
@@ -23,8 +24,8 @@ function main(arguments_: readonly string[]): void {
   {
     process.stderr.write(
       'Usage:\n' +
-        '  auto-knowledge-sync serve --stdio --repository owner/name [--token-file path] [--branch name]\n' +
-        '  auto-knowledge-sync serve --stdio --memory\n' +
+        '  auto-knowledge-sync serve --stdio --repository owner/name [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path]\n' +
+        '  auto-knowledge-sync serve --stdio --memory [--approval-mode mode] [--privacy-rules-file path]\n' +
         '  auto-knowledge-sync init --repository owner/name [--token-file path] [--branch name]\n' +
         '  auto-knowledge-sync doctor --repository owner/name [--token-file path] [--branch name]\n',
     );
@@ -42,14 +43,18 @@ function serve(arguments_: readonly string[]): void {
     throw new AppError('CONFIG_INVALID', '--memory and --repository cannot be used together.');
   }
 
-  const config = createDefaultConfig(repositorySlug);
+  const config = createDefaultConfig(repositorySlug, approvalMode(arguments_));
   const branch = option(arguments_, '--branch');
+  const privacyRulesFile = option(arguments_, '--privacy-rules-file');
   const service = memory
-    ? createInMemoryApplication(config)
+    ? createInMemoryApplication(config, {
+        ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
+      })
     : createGitHubApplication({
         config,
         tokenFile: option(arguments_, '--token-file') ?? '/run/secrets/github_pat',
         ...(branch === undefined ? {} : { branch }),
+        ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
       }).service;
   const handle = serveStdio(() => createMcpServer(service), {
     onerror: (error) => {
@@ -84,10 +89,12 @@ function githubApplication(arguments_: readonly string[]) {
     throw new AppError('CONFIG_INVALID', '--repository requires owner/name.');
   }
   const branch = option(arguments_, '--branch');
+  const privacyRulesFile = option(arguments_, '--privacy-rules-file');
   return createGitHubApplication({
-    config: createDefaultConfig(repositorySlug),
+    config: createDefaultConfig(repositorySlug, approvalMode(arguments_)),
     tokenFile: option(arguments_, '--token-file') ?? '/run/secrets/github_pat',
     ...(branch === undefined ? {} : { branch }),
+    ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
   });
 }
 
@@ -99,6 +106,12 @@ function option(arguments_: readonly string[], name: string): string | undefined
     throw new AppError('CONFIG_INVALID', `${name} requires a value.`);
   }
   return value;
+}
+
+function approvalMode(arguments_: readonly string[]): ApprovalMode {
+  const value = option(arguments_, '--approval-mode') ?? 'always';
+  if (value === 'always' || value === 'on_risk' || value === 'never') return value;
+  throw new AppError('CONFIG_INVALID', '--approval-mode must be always, on_risk, or never.');
 }
 
 function runAsync(operation: () => Promise<void>): void {

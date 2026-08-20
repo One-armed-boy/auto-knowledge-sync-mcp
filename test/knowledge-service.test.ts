@@ -6,7 +6,9 @@ import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
+import type { SecurityFinding } from '../src/domain/types.js';
 import type { Clock } from '../src/ports/clock.js';
+import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
 import { COMPLETE_BODY, ENTRY_ID, validEntry } from './fixtures.js';
 
 class FixedClock implements Clock {
@@ -18,6 +20,23 @@ class FixedClock implements Clock {
 
   public advance(milliseconds: number): void {
     this.current = new Date(this.current.getTime() + milliseconds);
+  }
+}
+
+class RejectOnFinalScan implements PrivacyScanner {
+  #calls = 0;
+
+  public scan(): Promise<readonly SecurityFinding[]> {
+    this.#calls += 1;
+    return Promise.resolve(
+      this.#calls === 1 ? [] : [{ code: 'blocked-pattern', category: 'final-scan-canary' }],
+    );
+  }
+}
+
+class FailingScanner implements PrivacyScanner {
+  public scan(): Promise<readonly SecurityFinding[]> {
+    return Promise.reject(new Error('scanner crashed near private-canary-value'));
   }
 }
 
@@ -104,6 +123,24 @@ describe('KnowledgeService', () => {
     }
   });
 
+  it.each(['always', 'on_risk', 'never'] as const)(
+    'does not let %s approval mode bypass a privacy hard gate',
+    async (approvalMode) => {
+      const service = await application(approvalMode);
+      const entry = {
+        ...validEntry(),
+        markdownBody: `${COMPLETE_BODY}\npassword = "synthetic-sensitive-value"`,
+      };
+      await expect(
+        service.capture({
+          entry,
+          sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+          idempotencyKey: `hard-gate-${approvalMode}`,
+        }),
+      ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
+    },
+  );
+
   it('requires ephemeral comparison material when private context and output both contain code', async () => {
     const service = await application();
     const entry = { ...validEntry(), markdownBody: `${COMPLETE_BODY}\n\`\`\`ts\nconst revision = 7;\n\`\`\`` };
@@ -143,6 +180,120 @@ describe('KnowledgeService', () => {
     await expect(service.capture(command)).resolves.toMatchObject({
       status: 'committed',
       duplicate: true,
+    });
+  });
+
+  it('classifies uncertain new knowledge as medium and semantic updates as high risk', async () => {
+    const onRisk = await application('on_risk');
+    await expect(
+      onRisk.capture({
+        entry: validEntry({ volatility: 'high' }),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'medium-risk-capture',
+      }),
+    ).resolves.toMatchObject({ status: 'approval_required', risk_level: 'medium' });
+
+    const never = await application('never');
+    await never.capture({
+      entry: validEntry(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'initial-low-risk-capture',
+    });
+    const revised = {
+      ...validEntry({ updated_at: '2026-08-20T12:00:00.000Z' }),
+      markdownBody: COMPLETE_BODY.replace(
+        'Initial independently written explanation.',
+        'Revised independently written explanation with materially different guidance.',
+      ),
+    };
+    await expect(
+      never.capture({
+        entry: revised,
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'semantic-update-capture',
+      }),
+    ).resolves.toMatchObject({ status: 'approval_required', risk_level: 'high' });
+  });
+
+  it('re-runs hard gates immediately before an approved proposal is committed', async () => {
+    const clock = new FixedClock();
+    const repository = new InMemoryKnowledgeRepository();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new RejectOnFinalScan(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    const proposal = await service.capture({
+      entry: validEntry(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'final-rescan-proposal',
+    });
+    await expect(
+      service.applyProposal({
+        proposalId: String(proposal.proposal_id),
+        proposalDigest: String(proposal.proposal_digest),
+        idempotencyKey: 'final-rescan-apply',
+        expectedHead: 'memory-head-0',
+      }),
+    ).rejects.toMatchObject({
+      code: 'PRIVACY_REJECTED',
+      details: [{ category: 'final-scan-canary' }],
+    });
+    await expect(repository.snapshot()).resolves.toMatchObject({
+      head: 'memory-head-0',
+      entries: [],
+    });
+  });
+
+  it('fails closed without exposing scanner exception contents', async () => {
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      new InMemoryKnowledgeRepository(),
+      new InMemorySearchIndex(),
+      new FailingScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    try {
+      await service.capture({
+        entry: validEntry(),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'scanner-failure',
+      });
+      expect.fail('capture should fail closed');
+    } catch (error: unknown) {
+      expect(error).toMatchObject({ code: 'PRIVACY_REJECTED' });
+      expect(JSON.stringify(error)).not.toContain('private-canary-value');
+    }
+  });
+
+  it('rejects a manually corrupted repository snapshot before indexing it', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    await service.initialize();
+    await repository.commitUpsert(
+      'memory-head-0',
+      { ...validEntry(), markdownBody: '## Summary\nManually corrupted content.' },
+      {
+        operationId: 'manual-corruption',
+        idempotencyKey: 'manual-corruption',
+        riskLevel: 'high',
+      },
+    );
+    await expect(service.get(ENTRY_ID)).rejects.toMatchObject({
+      code: 'GITHUB_RESPONSE_INVALID',
     });
   });
 

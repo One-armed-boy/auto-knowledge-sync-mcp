@@ -2,7 +2,7 @@
 
 개발 세션에서 얻은 일반화 가능한 기술 지식을 안전하고 완결된 문서로 정리해 private GitHub 저장소에 축적하고, 이후 검색·검증·보강·재구성할 수 있게 하는 로컬 MCP 서버입니다.
 
-이 저장소는 현재 **M2 GitHub SSOT 구현 완료·실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
+이 저장소는 현재 **M3 안전한 포착 기반 구현 중·M2 실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
 
 > GitHub REST 경로와 원자적 writer는 구현됐지만 이 checkout에는 사용자의 private test repository와 PAT가 없으므로 실제 GitHub 통합 gate는 아직 실행되지 않았습니다. 이 gate 전에는 production-ready로 간주하지 않습니다. `--memory`는 테스트 전용이며 프로세스 종료 시 데이터가 사라집니다.
 
@@ -49,7 +49,8 @@
 - M1 실행 가능한 골격: 완료
 - M2 GitHub SSOT 구현과 fake 계약 gate: 완료
 - M2 실제 private repository gate: 자격 증명 대기
-- 다음 단계: 실제 저장소 gate 후 M3 안전한 포착 alpha
+- M3 admission·privacy·approval 기반 수직 슬라이스: 완료
+- 다음 단계: evidence card 원격 저장과 detector spike
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -79,7 +80,8 @@ node dist/cli.js doctor \
 
 node dist/cli.js serve --stdio \
   --repository owner/private-knowledge \
-  --token-file /absolute/path/to/github_pat
+  --token-file /absolute/path/to/github_pat \
+  --approval-mode always
 ```
 
 GitHub 없이 M1 fake를 실행하는 개발 전용 명령은 다음과 같습니다.
@@ -88,6 +90,19 @@ GitHub 없이 M1 fake를 실행하는 개발 전용 명령은 다음과 같습�
 node dist/cli.js serve --stdio --memory
 ```
 
+승인 모드는 `always`가 기본이며 필요할 때만 `on_risk` 또는 `never`로 바꿀 수 있습니다. `high`와 `destructive` 작업 및 모든 보안 hard gate는 설정과 관계없이 자동 적용되지 않습니다.
+
+조직·프로젝트별 식별자는 GitHub가 아닌 로컬 파일에 additive deny rule로 둘 수 있습니다.
+
+```bash
+node dist/cli.js serve --stdio \
+  --repository owner/private-knowledge \
+  --token-file /absolute/path/to/github_pat \
+  --privacy-rules-file /absolute/path/to/privacy-rules.yaml
+```
+
+형식 예시는 [`examples/privacy-rules.yaml`](examples/privacy-rules.yaml)에 있습니다. 설정하지 않으면 built-in detector만 사용합니다.
+
 현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
 
-`npm run check`는 lint, strict typecheck, 25개 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드를 실행합니다. GitHub 계약 테스트는 원자적 commit/ref 흐름, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.
+`npm run check`는 lint, strict typecheck, 81개 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드를 실행합니다. 계약 테스트는 완결성·상태/관계 불변식, secret·identifier corpus, 코드 clone mutation, canary 비노출, 세 승인 모드의 hard-gate 우회 방지, 승인 직전 재검사, 원자적 Git 쓰기, 동시성, fault injection, bootstrap과 원격 복구를 포함합니다.

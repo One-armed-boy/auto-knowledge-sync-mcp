@@ -5,19 +5,64 @@ import type {
 } from '../../domain/types.js';
 import type { PrivacyScanner } from '../../ports/privacy-scanner.js';
 
-const BLOCKED_PATTERNS: readonly { category: string; pattern: RegExp }[] = [
+interface Detector {
+  readonly category: string;
+  readonly pattern: RegExp;
+}
+
+export interface CustomDenyPattern {
+  readonly id: string;
+  readonly pattern: RegExp;
+}
+
+export interface PrivacyScannerOptions {
+  readonly exactTokens?: readonly string[];
+  readonly patterns?: readonly CustomDenyPattern[];
+}
+
+const BLOCKED_PATTERNS: readonly Detector[] = [
   { category: 'private-key', pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/u },
-  { category: 'github-token', pattern: /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/u },
-  { category: 'aws-access-key', pattern: /\bAKIA[0-9A-Z]{16}\b/u },
+  { category: 'github-token', pattern: /\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{20,}\b/u },
+  { category: 'aws-access-key', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/u },
+  { category: 'slack-token', pattern: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/u },
+  { category: 'stripe-secret', pattern: /\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/u },
+  { category: 'google-api-key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/u },
+  { category: 'npm-token', pattern: /\bnpm_[A-Za-z0-9]{36}\b/u },
+  { category: 'jwt', pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/u },
+  {
+    category: 'credential-assignment',
+    pattern: /\b(?:api[_-]?key|client[_-]?secret|password|passwd|token)\s*[:=]\s*["'][^"'\n]{8,}["']/iu,
+  },
+  { category: 'credential-url', pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:]+:[^\s/@]+@/iu },
   { category: 'email-address', pattern: /\b[^\s@]+@[^\s@]+\.[^\s@]+\b/u },
+  { category: 'phone-number', pattern: /(?:^|\s)\+?\d[\d ().-]{8,}\d(?:$|\s)/u },
+  { category: 'ip-address', pattern: /\b(?:\d{1,3}\.){3}\d{1,3}\b/u },
+  { category: 'url-or-domain', pattern: /\b(?:https?:\/\/|[a-z0-9-]+\.(?:internal|corp|local)\b)/iu },
+  { category: 'user-filesystem-path', pattern: /(?:\/(?:home|Users)\/[^\s/]+\/|[A-Za-z]:\\Users\\[^\s\\]+\\)/u },
+  { category: 'repository-reference', pattern: /\b(?:git@github\.com:|github\.com\/)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/iu },
+  { category: 'ticket-identifier', pattern: /\b[A-Z][A-Z0-9]{1,9}-\d{2,}\b/u },
+  {
+    category: 'split-secret',
+    pattern: /github[\s"'`+._-]{0,12}pat[\s"'`+._-]{0,12}[A-Za-z0-9_]{12,}/iu,
+  },
+  { category: 'unicode-control', pattern: /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u },
 ];
 
+const CODE_KEYWORDS = new Set([
+  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'def', 'else',
+  'export', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'interface',
+  'let', 'new', 'null', 'of', 'return', 'switch', 'throw', 'true', 'try', 'type', 'var',
+  'while', 'yield',
+]);
+
 export class BasicPrivacyScanner implements PrivacyScanner {
+  public constructor(private readonly options: PrivacyScannerOptions = {}) {}
+
   public scan(
     entry: KnowledgeEntry,
     sourceContext: SourceContext,
   ): Promise<readonly SecurityFinding[]> {
-    const candidateText = collectStringValues(entry).join('\n');
+    const candidateText = collectScannableText(entry).join('\n');
     const findings: SecurityFinding[] = [];
 
     for (const detector of BLOCKED_PATTERNS) {
@@ -25,28 +70,165 @@ export class BasicPrivacyScanner implements PrivacyScanner {
         findings.push({ code: 'blocked-pattern', category: detector.category });
       }
     }
-
-    const containsCodeBlock = entry.markdownBody.includes('```');
-    if (
-      sourceContext.containedSourceCode &&
-      containsCodeBlock &&
-      sourceContext.privateComparisonFragments.length === 0
-    ) {
-      findings.push({
-        code: 'source-comparison-required',
-        category: 'source-code-independence',
-      });
+    for (const token of this.options.exactTokens ?? []) {
+      if (token.length > 0 && candidateText.includes(token)) {
+        findings.push({ code: 'blocked-pattern', category: 'custom-exact-token' });
+      }
+    }
+    for (const custom of this.options.patterns ?? []) {
+      custom.pattern.lastIndex = 0;
+      if (custom.pattern.test(candidateText)) {
+        findings.push({ code: 'blocked-pattern', category: `custom-rule:${safeRuleId(custom.id)}` });
+      }
     }
 
-    return Promise.resolve(findings);
+    const knownIds = new Set([
+      entry.frontmatter.id,
+      ...entry.frontmatter.evidence_ids,
+      ...entry.frontmatter.supersedes,
+      ...entry.frontmatter.superseded_by,
+      ...entry.frontmatter.relations.map((relation) => relation.target_id),
+    ]);
+    if (containsHighEntropyToken(candidateText, knownIds)) {
+      findings.push({ code: 'blocked-pattern', category: 'high-entropy-token' });
+    }
+
+    const candidateCode = extractCodeBlocks(entry.markdownBody);
+    if (sourceContext.containedSourceCode && candidateCode.length > 0) {
+      if (sourceContext.privateComparisonFragments.length === 0) {
+        findings.push({
+          code: 'source-comparison-required',
+          category: 'source-code-independence',
+        });
+      } else if (containsSourceClone(candidateCode, sourceContext.privateComparisonFragments)) {
+        findings.push({ code: 'blocked-pattern', category: 'source-code-clone' });
+      }
+    }
+
+    return Promise.resolve(deduplicateFindings(findings));
   }
 }
 
-function collectStringValues(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap((item) => collectStringValues(item));
-  if (typeof value === 'object' && value !== null) {
-    return Object.values(value).flatMap((item) => collectStringValues(item));
+function collectScannableText(entry: KnowledgeEntry): string[] {
+  return [
+    entry.frontmatter.title,
+    ...entry.frontmatter.aliases,
+    ...entry.frontmatter.tags,
+    ...entry.frontmatter.version_scope.flatMap((scope) => [scope.system, scope.constraint]),
+    entry.markdownBody,
+  ];
+}
+
+function containsHighEntropyToken(text: string, knownIds: ReadonlySet<string>): boolean {
+  const candidates = text.match(/[A-Za-z0-9+/_=-]{24,160}/gu) ?? [];
+  return candidates.some((candidate) => {
+    if (knownIds.has(candidate) || /^[0-9a-f-]{36}$/u.test(candidate)) return false;
+    if (!/[A-Za-z]/u.test(candidate) || !/\d/u.test(candidate)) return false;
+    return shannonEntropy(candidate) >= 4.2;
+  });
+}
+
+function shannonEntropy(value: string): number {
+  const counts = new Map<string, number>();
+  for (const character of value) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const probability = count / value.length;
+    entropy -= probability * Math.log2(probability);
   }
-  return [];
+  return entropy;
+}
+
+function extractCodeBlocks(markdown: string): string[] {
+  return [...markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/gu)]
+    .map((match) => match[1]?.trim() ?? '')
+    .filter((value) => value.length > 0);
+}
+
+function containsSourceClone(
+  candidateBlocks: readonly string[],
+  comparisonFragments: readonly string[],
+): boolean {
+  for (const candidate of candidateBlocks) {
+    const candidateTokens = normalizeCode(candidate);
+    if (candidateTokens.length < 10) continue;
+    for (const fragment of comparisonFragments) {
+      const sourceBlocks = extractCodeBlocks(fragment);
+      for (const source of sourceBlocks.length === 0 ? [fragment] : sourceBlocks) {
+        const sourceTokens = normalizeCode(source);
+        if (sourceTokens.length < 10) continue;
+        const denominator = Math.min(candidateTokens.length, sourceTokens.length);
+        const contiguousRatio = longestCommonRun(candidateTokens, sourceTokens) / denominator;
+        if (contiguousRatio >= 0.7 || ngramJaccard(candidateTokens, sourceTokens, 4) >= 0.55) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function normalizeCode(source: string): string[] {
+  const withoutComments = source
+    .replace(/\/\*[\s\S]*?\*\//gu, ' ')
+    .replace(/(^|\s)\/\/[^\n]*/gu, '$1 ')
+    .replace(/(^|\s)#[^\n]*/gu, '$1 ');
+  const rawTokens = withoutComments.match(
+    /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b|===|!==|=>|==|!=|<=|>=|&&|\|\||[{}()[\].,:;+*/%<>!=-]/gu,
+  ) ?? [];
+  return rawTokens.map((token) => {
+    if (/^["'`]/u.test(token)) return 'LITERAL';
+    if (/^\d/u.test(token)) return 'NUMBER';
+    if (/^[A-Za-z_$]/u.test(token)) return CODE_KEYWORDS.has(token) ? token : 'IDENTIFIER';
+    return token;
+  });
+}
+
+function ngramJaccard(left: readonly string[], right: readonly string[], size: number): number {
+  const leftNgrams = ngrams(left, size);
+  const rightNgrams = ngrams(right, size);
+  if (leftNgrams.size === 0 || rightNgrams.size === 0) return 0;
+  let intersection = 0;
+  for (const value of leftNgrams) if (rightNgrams.has(value)) intersection += 1;
+  return intersection / (leftNgrams.size + rightNgrams.size - intersection);
+}
+
+function ngrams(tokens: readonly string[], size: number): ReadonlySet<string> {
+  const values = new Set<string>();
+  for (let index = 0; index <= tokens.length - size; index += 1) {
+    values.add(tokens.slice(index, index + size).join('\u0001'));
+  }
+  return values;
+}
+
+function longestCommonRun(left: readonly string[], right: readonly string[]): number {
+  let best = 0;
+  let previous = new Array<number>(right.length + 1).fill(0);
+  for (const leftToken of left) {
+    const current = new Array<number>(right.length + 1).fill(0);
+    for (const [index, rightToken] of right.entries()) {
+      if (leftToken === rightToken) {
+        const length = (previous[index] ?? 0) + 1;
+        current[index + 1] = length;
+        best = Math.max(best, length);
+      }
+    }
+    previous = current;
+  }
+  return best;
+}
+
+function safeRuleId(value: string): string {
+  const safe = value.replace(/[^a-z0-9-]/giu, '-').slice(0, 64);
+  return safe.length === 0 ? 'unnamed' : safe;
+}
+
+function deduplicateFindings(findings: readonly SecurityFinding[]): SecurityFinding[] {
+  const seen = new Set<string>();
+  return findings.filter((finding) => {
+    const key = `${finding.code}:${finding.category}:${finding.path ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
