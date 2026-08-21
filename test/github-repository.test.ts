@@ -58,6 +58,65 @@ function service(repo: GitHubKnowledgeRepository): KnowledgeService {
 }
 
 describe('GitHub SSOT repository', () => {
+  it('reads historical snapshots and verifies bounded commit ancestry for repair planning', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    const bootstrapped = await repo.bootstrap();
+    const first = await repo.commitUpsert(
+      bootstrapped.head,
+      validEntry(),
+      {
+        operationId: 'history-first',
+        idempotencyKey: 'history-first',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const second = await repo.commitUpsert(
+      first.head,
+      validEntry({
+        confidence: 'medium',
+        updated_at: '2026-08-20T12:00:00.000Z',
+      }),
+      {
+        operationId: 'history-second',
+        idempotencyKey: 'history-second',
+        riskLevel: 'medium',
+      },
+    );
+
+    await expect(repo.snapshotAt(first.head)).resolves.toMatchObject({
+      head: first.head,
+      entries: [{ frontmatter: { confidence: 'high' } }],
+    });
+    await expect(repo.parentHeads(second.head)).resolves.toEqual([first.head]);
+    await expect(repo.ancestry(first.head, second.head, 20)).resolves.toMatchObject({
+      isAncestor: true,
+      truncated: false,
+    });
+    await expect(repo.ancestry(first.head, second.head, 1)).resolves.toMatchObject({
+      isAncestor: false,
+      truncated: true,
+    });
+
+    const refBeforePlan = fake.ref;
+    const commitsBeforePlan = fake.commits.size;
+    await expect(
+      service(repo).maintain({
+        mode: 'repair-plan',
+        repair: { targetHead: second.head, strategy: 'auto' },
+      }),
+    ).resolves.toMatchObject({
+      repair_plan: {
+        recommended_strategy: 'revert',
+        history_rewrite: false,
+        force_push: false,
+      },
+    });
+    expect(fake.ref).toBe(refBeforePlan);
+    expect(fake.commits.size).toBe(commitsBeforePlan);
+  });
+
   it('writes every artifact in a structural batch plus INDEX.md with one Git commit', async () => {
     const fake = new FakeGitHub();
     const repo = repository(fake);

@@ -216,6 +216,12 @@ review, missing source, invalid arity, source/target overlap은 blocker다. plan
 evidence/review를 한 batch로 재검증하며, 승인 후에만 canonical 문서와 `INDEX.md`를 하나의 Git commit으로
 적용한다. 로컬에는 proposal TTL 동안의 일시 데이터 외에 별도 정본이나 영속 maintenance queue를 두지 않는다.
 
+repair planner는 target commit을 곧바로 checkout하거나 과거 내용을 응답에 복사하지 않는다. 부모→target의
+managed artifact 변화와 target→현재의 후속 수정·새 의존성을 ID 수준에서 비교한다. 안전한 inverse가
+가능하면 `revert`, 후속 작업 보존이 필요하면 `forward-repair`를 선택하며, 어느 쪽이든 현재 HEAD 위에
+새 commit을 작성해야 한다. 과거 의미 내용을 현재 schema/timestamp로 재작성하는 책임은 호스트의 완결된
+challenge 또는 structural proposal에 남고 planner는 자동 합성하지 않는다.
+
 유지보수 큐를 로컬 정본처럼 저장하지 않는다. stale, relation, status metadata에서 다시 계산한다.
 
 초기 `maintain_knowledge` scan은 entry ID와 frontmatter metadata만 사용한다. stale은 search와 같은

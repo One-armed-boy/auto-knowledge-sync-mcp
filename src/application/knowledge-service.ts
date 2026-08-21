@@ -11,6 +11,11 @@ import {
   type MaintenanceScope,
 } from '../domain/maintenance-scan.js';
 import {
+  planRepairImpact,
+  type RepairImpactPlan,
+  type RepairStrategy,
+} from '../domain/repair-impact.js';
+import {
   planStructuralImpact,
   type StructuralChange,
   type StructuralImpactPlan,
@@ -40,6 +45,7 @@ import type {
 } from '../domain/types.js';
 import type { Clock } from '../ports/clock.js';
 import type {
+  HistoricalKnowledgeRepository,
   IncrementalKnowledgeRepository,
   KnowledgeRepository,
 } from '../ports/knowledge-repository.js';
@@ -100,7 +106,7 @@ export interface SearchCommand {
 }
 
 export interface MaintainCommand {
-  readonly mode: 'scan' | 'plan' | 'propose';
+  readonly mode: 'scan' | 'plan' | 'propose' | 'repair-plan';
   readonly scope?: MaintenanceScope;
   readonly checks?: readonly MaintenanceCheck[];
   readonly structuralChange?: StructuralChange | null;
@@ -116,6 +122,10 @@ export interface MaintainCommand {
   readonly sourceContext?: SourceContext;
   readonly idempotencyKey?: string | null;
   readonly expectedHead?: string | null;
+  readonly repair?: {
+    readonly targetHead: string;
+    readonly strategy: RepairStrategy;
+  } | null;
 }
 
 interface MutationOptions {
@@ -576,6 +586,62 @@ export class KnowledgeService {
     }
 
     await this.initialize();
+
+    if (input.mode === 'repair-plan') {
+      if (input.repair === undefined || input.repair === null) {
+        return {
+          status: 'needs_revision',
+          remediation: 'A repair-plan operation requires repair.target_commit and strategy.',
+        };
+      }
+      const historicalRepository = this.repository as Partial<HistoricalKnowledgeRepository>;
+      if (
+        typeof historicalRepository.snapshotAt !== 'function' ||
+        typeof historicalRepository.parentHeads !== 'function' ||
+        typeof historicalRepository.ancestry !== 'function'
+      ) {
+        return {
+          status: 'needs_revision',
+          remediation:
+            'The configured repository adapter cannot inspect historical snapshots safely.',
+        };
+      }
+      const current = await this.safeSnapshot();
+      const target = await historicalRepository.snapshotAt.call(
+        this.repository,
+        input.repair.targetHead,
+      );
+      const parentHeads = await historicalRepository.parentHeads.call(
+        this.repository,
+        input.repair.targetHead,
+      );
+      const parent =
+        parentHeads.length === 1 && parentHeads[0] !== undefined
+          ? await historicalRepository.snapshotAt.call(this.repository, parentHeads[0])
+          : null;
+      const ancestry = await historicalRepository.ancestry.call(
+        this.repository,
+        input.repair.targetHead,
+        current.head,
+        200,
+      );
+      const plan = planRepairImpact({
+        current,
+        target,
+        parent,
+        parentHeads,
+        ancestry,
+        requestedStrategy: input.repair.strategy,
+      });
+      const inlineMaintenance = await this.runInlineMaintenance(current);
+      return {
+        status: 'completed',
+        repository_head: current.head,
+        plan_digest: digestOf({ repositoryHead: current.head, plan }),
+        repair_plan: repairImpactResponse(plan),
+        inline_maintenance: inlineMaintenance,
+      };
+    }
 
     if (input.mode === 'plan') {
       if (input.structuralChange === undefined || input.structuralChange === null) {
@@ -1365,6 +1431,40 @@ function structuralImpactResponse(plan: StructuralImpactPlan): Record<string, un
       ids: action.ids,
     })),
     default_search_visibility_changes: plan.defaultSearchVisibilityChanges,
+    atomic_commit_required: plan.atomicCommitRequired,
+    ready_for_proposal: plan.readyForProposal,
+  };
+}
+
+function repairImpactResponse(plan: RepairImpactPlan): Record<string, unknown> {
+  const artifactChanges = (changes: RepairImpactPlan['targetChanges']): Record<string, unknown> => ({
+    entries: changes.entries,
+    evidence: changes.evidence,
+    reviews: changes.reviews,
+    regression_cases: changes.regressionCases,
+  });
+  return {
+    target_commit: plan.targetHead,
+    parent_commit: plan.parentHead,
+    current_head: plan.currentHead,
+    requested_strategy: plan.requestedStrategy,
+    recommended_strategy: plan.recommendedStrategy,
+    selected_strategy: plan.selectedStrategy,
+    target_is_ancestor: plan.targetIsAncestor,
+    history_scan_truncated: plan.historyScanTruncated,
+    history_commits_inspected: plan.historyCommitsInspected,
+    target_changes: artifactChanges(plan.targetChanges),
+    later_modified_artifact_ids: plan.laterModifiedArtifactIds,
+    later_introduced_dependency_ids: plan.laterIntroducedDependencyIds,
+    dependent_entry_ids: plan.dependentEntryIds,
+    dependent_review_ids: plan.dependentReviewIds,
+    dependent_regression_case_ids: plan.dependentRegressionCaseIds,
+    affected_entry_ids: plan.affectedEntryIds,
+    blockers: plan.blockers,
+    revert_blockers: plan.revertBlockers,
+    required_actions: plan.requiredActions,
+    history_rewrite: plan.historyRewrite,
+    force_push: plan.forcePush,
     atomic_commit_required: plan.atomicCommitRequired,
     ready_for_proposal: plan.readyForProposal,
   };

@@ -72,7 +72,8 @@
 - M5 plan-digest-bound atomic multi-entry structural proposal writer: 완료
 - M5 commit별 retrieval regression case 연결: 완료
 - M5 200ms bounded inline maintenance: 완료 (`inline_maintenance`, ephemeral validated-frontmatter cache)
-- 다음 단계: M5 revert/forward-repair planner
+- M5 revert/forward-repair history impact planner: 완료 (new commit only, history rewrite/force push 금지)
+- 다음 단계: M5 repeated consolidation regression suite
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

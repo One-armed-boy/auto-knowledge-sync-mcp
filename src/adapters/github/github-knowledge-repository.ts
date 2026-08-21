@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { AppError } from '../../domain/errors.js';
+import type { RepairRevisionAncestry } from '../../domain/repair-impact.js';
 import type {
   ChallengeReview,
   CommitMetadata,
@@ -12,7 +13,10 @@ import type {
   RetrievalRegressionCase,
 } from '../../domain/types.js';
 import type { Clock } from '../../ports/clock.js';
-import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
+import type {
+  HistoricalKnowledgeRepository,
+  KnowledgeRepository,
+} from '../../ports/knowledge-repository.js';
 import type { IndexSnapshot } from '../../ports/knowledge-repository.js';
 import type { SearchIndexChange } from '../../ports/search-index.js';
 import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
@@ -65,7 +69,9 @@ export interface BootstrapResult {
   readonly repositoryId: string;
 }
 
-export class GitHubKnowledgeRepository implements KnowledgeRepository {
+export class GitHubKnowledgeRepository
+  implements KnowledgeRepository, HistoricalKnowledgeRepository
+{
   public readonly adapterName = 'github-ssot';
   #resolvedBranch: string | undefined;
 
@@ -77,12 +83,37 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
 
   public async snapshot(): Promise<RepositorySnapshot> {
     const state = await this.loadState();
+    return snapshotFromState(state);
+  }
+
+  public async snapshotAt(head: string): Promise<RepositorySnapshot> {
+    return snapshotFromState(await this.loadStateAt(head));
+  }
+
+  public async parentHeads(head: string): Promise<readonly string[]> {
+    return (await this.client.getCommit(head)).parents.map((parent) => parent.sha);
+  }
+
+  public async ancestry(
+    ancestorHead: string,
+    descendantHead: string,
+    maximumCommits: number,
+  ): Promise<RepairRevisionAncestry> {
+    const pending = [descendantHead];
+    const visited = new Set<string>();
+    while (pending.length > 0 && visited.size < maximumCommits) {
+      const head = pending.shift();
+      if (head === undefined || visited.has(head)) continue;
+      if (head === ancestorHead) {
+        return { isAncestor: true, truncated: false, visitedCommits: visited.size + 1 };
+      }
+      visited.add(head);
+      pending.push(...(await this.parentHeads(head)));
+    }
     return {
-      head: state.head,
-      entries: state.entries,
-      evidence: state.evidence,
-      reviews: state.reviews,
-      regressionCases: state.regressionCases,
+      isAncestor: false,
+      truncated: pending.length > 0,
+      visitedCommits: visited.size,
     };
   }
 
@@ -594,6 +625,16 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
 
 function isManaged(path: string): boolean {
   return path === 'INDEX.md' || MANAGED_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function snapshotFromState(state: LoadedState): RepositorySnapshot {
+  return {
+    head: state.head,
+    entries: state.entries,
+    evidence: state.evidence,
+    reviews: state.reviews,
+    regressionCases: state.regressionCases,
+  };
 }
 
 function isKnowledgeDocumentPath(path: string): boolean {

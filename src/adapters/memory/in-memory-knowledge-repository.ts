@@ -9,25 +9,98 @@ import type {
   RepositorySnapshot,
   RetrievalRegressionCase,
 } from '../../domain/types.js';
-import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
+import type { RepairRevisionAncestry } from '../../domain/repair-impact.js';
+import type {
+  HistoricalKnowledgeRepository,
+  KnowledgeRepository,
+} from '../../ports/knowledge-repository.js';
 
-export class InMemoryKnowledgeRepository implements KnowledgeRepository {
+export class InMemoryKnowledgeRepository
+  implements KnowledgeRepository, HistoricalKnowledgeRepository
+{
   public readonly adapterName = 'in-memory-m1';
   readonly #entries = new Map<string, KnowledgeEntry>();
   readonly #evidence = new Map<string, EvidenceCard>();
   readonly #reviews = new Map<string, ChallengeReview>();
   readonly #regressionCases = new Map<string, RetrievalRegressionCase>();
   readonly #operationResults = new Map<string, { digest: string; result: CommitResult }>();
+  readonly #history = new Map<string, RepositorySnapshot>();
+  readonly #parents = new Map<string, readonly string[]>();
   #revision = 0;
 
+  public constructor() {
+    this.#history.set(this.revisionHead(), this.currentSnapshot());
+    this.#parents.set(this.revisionHead(), []);
+  }
+
   public snapshot(): Promise<RepositorySnapshot> {
+    return Promise.resolve(this.currentSnapshot());
+  }
+
+  public snapshotAt(head: string): Promise<RepositorySnapshot> {
+    const snapshot = this.#history.get(head);
+    if (snapshot === undefined) {
+      throw new AppError(
+        'KNOWLEDGE_NOT_FOUND',
+        'The requested repository revision does not exist.',
+        false,
+        'Choose a revision from the configured knowledge repository history.',
+      );
+    }
+    return Promise.resolve(snapshot);
+  }
+
+  public parentHeads(head: string): Promise<readonly string[]> {
+    const parents = this.#parents.get(head);
+    if (parents === undefined) {
+      throw new AppError('KNOWLEDGE_NOT_FOUND', 'The requested repository revision does not exist.');
+    }
+    return Promise.resolve(parents);
+  }
+
+  public ancestry(
+    ancestorHead: string,
+    descendantHead: string,
+    maximumCommits: number,
+  ): Promise<RepairRevisionAncestry> {
+    const pending = [descendantHead];
+    const visited = new Set<string>();
+    while (pending.length > 0 && visited.size < maximumCommits) {
+      const head = pending.shift();
+      if (head === undefined || visited.has(head)) continue;
+      if (head === ancestorHead) {
+        return Promise.resolve({
+          isAncestor: true,
+          truncated: false,
+          visitedCommits: visited.size + 1,
+        });
+      }
+      visited.add(head);
+      const parents = this.#parents.get(head);
+      if (parents === undefined) {
+        return Promise.resolve({
+          isAncestor: false,
+          truncated: false,
+          visitedCommits: visited.size,
+        });
+      }
+      pending.push(...parents);
+    }
     return Promise.resolve({
+      isAncestor: false,
+      truncated: pending.length > 0,
+      visitedCommits: visited.size,
+    });
+  }
+
+  private currentSnapshot(): RepositorySnapshot {
+    return {
       head: this.revisionHead(),
       entries: [...this.#entries.values()],
       evidence: [...this.#evidence.values()],
       reviews: [...this.#reviews.values()],
       regressionCases: [...this.#regressionCases.values()],
-    });
+    };
   }
 
   public currentHead(): Promise<string> {
@@ -91,6 +164,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       );
     }
 
+    const parentHead = this.revisionHead();
     for (const entry of batch.entries) this.#entries.set(entry.frontmatter.id, entry);
     for (const card of batch.evidenceCards) this.#evidence.set(card.frontmatter.id, card);
     for (const review of batch.challengeReviews) this.#reviews.set(review.frontmatter.id, review);
@@ -98,6 +172,8 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       this.#regressionCases.set(testCase.id, testCase);
     }
     this.#revision += 1;
+    this.#parents.set(this.revisionHead(), [parentHead]);
+    this.#history.set(this.revisionHead(), this.currentSnapshot());
     const result: CommitResult = {
       head: this.revisionHead(),
       changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),

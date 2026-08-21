@@ -301,7 +301,7 @@ export const applyProposalInputSchema = z
 
 export const maintainKnowledgeInputSchema = z
   .object({
-    mode: z.enum(['scan', 'plan', 'propose']),
+    mode: z.enum(['scan', 'plan', 'propose', 'repair-plan']),
     scope: z
       .object({
         entry_ids: z.array(uuidV7).default([]),
@@ -331,6 +331,14 @@ export const maintainKnowledgeInputSchema = z
     plan_digest: z
       .string()
       .regex(/^sha256:[0-9a-f]{64}$/u)
+      .nullable()
+      .default(null),
+    repair: z
+      .object({
+        target_commit: z.string().min(1).max(200),
+        strategy: z.enum(['auto', 'revert', 'forward-repair']).default('auto'),
+      })
+      .strict()
       .nullable()
       .default(null),
     transformation: z

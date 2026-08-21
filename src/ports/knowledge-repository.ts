@@ -8,6 +8,7 @@ import type {
   RepositorySnapshot,
   RetrievalRegressionCase,
 } from '../domain/types.js';
+import type { RepairRevisionAncestry } from '../domain/repair-impact.js';
 import type { SearchIndexChange } from './search-index.js';
 
 export interface KnowledgeRepository {
@@ -40,4 +41,14 @@ export interface IndexSnapshot {
 export interface IncrementalKnowledgeRepository extends KnowledgeRepository {
   currentHead(): Promise<string | undefined>;
   snapshotForIndex(previousHead: string): Promise<IndexSnapshot>;
+}
+
+export interface HistoricalKnowledgeRepository extends KnowledgeRepository {
+  snapshotAt(head: string): Promise<RepositorySnapshot>;
+  parentHeads(head: string): Promise<readonly string[]>;
+  ancestry(
+    ancestorHead: string,
+    descendantHead: string,
+    maximumCommits: number,
+  ): Promise<RepairRevisionAncestry>;
 }

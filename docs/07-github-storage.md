@@ -119,6 +119,17 @@ v1은 PR을 생성하지 않는다. 검토는 MCP의 proposal/diff 단계에서 
 - 이후 변경이 과거 변경에 의존하면 단순 revert 대신 영향 분석과 forward repair를 제안한다.
 - rollback 후 전체 schema, relation, INDEX와 search regression을 다시 검증한다.
 
+`maintain_knowledge(mode=repair-plan)`은 되돌릴 target commit을 현재 HEAD의 조상으로 확인한 뒤
+target의 단일 부모 snapshot, target snapshot, 현재 snapshot을 비교한다. 비교 대상은 knowledge,
+evidence, challenge review, retrieval regression case의 canonical ID와 내용 digest이며, 응답에는
+원문 대신 변경·의존 artifact ID만 반환한다.
+
+- target 이후 같은 artifact가 바뀌지 않았고 새 의존성이 없으며 삭제가 필요하지 않으면 `revert`
+- 이후 수정·relation/evidence/review/regression 의존성 또는 물리 삭제 요구가 있으면 `forward-repair`
+- root/merge/non-ancestor commit 또는 200 commit ancestry 한도 초과는 blocker
+- 두 전략 모두 현재 HEAD에서 시작하는 새 non-force atomic commit만 허용
+- planner 자체는 read-only이며 의미 내용이나 inverse 문서를 자동 작성하지 않음
+
 ## 9. 재시도와 불확실한 성공
 
 network timeout이 commit/ref update 이후 발생할 수 있다. 즉시 같은 쓰기를 반복하지 않는다.

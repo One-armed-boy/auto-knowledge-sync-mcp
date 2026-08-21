@@ -229,7 +229,7 @@ Exit gate:
 - [x] plan-digest-bound atomic multi-entry structural proposal writer
 - [x] 200ms bounded inline maintenance (validated frontmatter, ephemeral cache, p95 evaluator)
 - [x] commit당 retrieval regression case 연결
-- revert/forward-repair planner
+- [x] revert/forward-repair planner (bounded ancestry, dependency impact, new-commit-only policy)
 
 Exit gate:
 

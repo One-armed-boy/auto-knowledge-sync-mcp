@@ -283,6 +283,10 @@ fault injection 지점:
 - 사용자의 다른 변경을 잃지 않음
 - 성공 여부가 불명확해도 중복 commit 없음
 - GitHub에서 fresh recovery 가능
+- repair plan이 ref를 이동하거나 commit을 만들지 않음
+- target 이후 수정·새 의존성이 있으면 direct revert를 허용하지 않고 forward repair를 추천
+- root/merge/non-ancestor 또는 ancestry scan limit 초과에서 자동 repair 기준점을 추측하지 않음
+- repair 응답에 과거 본문·commit message·private comparison material이 포함되지 않음
 
 ## 9. 클라이언트 호환 matrix
 

@@ -87,6 +87,7 @@ export class GitHubRestClient {
   public async getCommit(commitSha: string): Promise<{
     readonly tree: { readonly sha: string };
     readonly message?: string;
+    readonly parents: readonly { readonly sha: string }[];
   }> {
     return this.requiredBody(
       await this.request('GET', `${this.#repositoryPath}/git/commits/${encodeURIComponent(commitSha)}`),

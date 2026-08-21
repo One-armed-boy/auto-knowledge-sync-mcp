@@ -60,6 +60,9 @@ describe('MCP contract', () => {
       },
     });
     expect(apply.structuredContent).toMatchObject({ ok: true, status: 'committed' });
+    const applyData = apply.structuredContent as {
+      readonly data: { readonly head: string };
+    };
 
     const get = await client.callTool({
       name: 'get_knowledge',
@@ -112,6 +115,28 @@ describe('MCP contract', () => {
       ok: true,
       status: 'completed',
       data: { scanned_entries: 1, checks_run: ['taxonomy'] },
+    });
+
+    const repair = await client.callTool({
+      name: 'maintain_knowledge',
+      arguments: {
+        mode: 'repair-plan',
+        repair: { target_commit: applyData.data.head, strategy: 'auto' },
+      },
+    });
+    expect(repair.structuredContent).toMatchObject({
+      ok: true,
+      status: 'completed',
+      data: {
+        repair_plan: {
+          target_commit: applyData.data.head,
+          recommended_strategy: 'forward-repair',
+          history_rewrite: false,
+          force_push: false,
+          atomic_commit_required: true,
+          ready_for_proposal: true,
+        },
+      },
     });
 
     const impact = await client.callTool({

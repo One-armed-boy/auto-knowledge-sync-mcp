@@ -103,6 +103,65 @@ async function application(
 }
 
 describe('KnowledgeService', () => {
+  it('plans a history-safe revert without moving the repository ref', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    const first = await repository.commitUpsert(
+      'memory-head-0',
+      validEntry(),
+      {
+        operationId: 'repair-seed',
+        idempotencyKey: 'repair-seed',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const target = await repository.commitUpsert(
+      first.head,
+      validEntry({
+        confidence: 'medium',
+        updated_at: '2026-08-20T12:00:00.000Z',
+      }),
+      {
+        operationId: 'repair-target',
+        idempotencyKey: 'repair-target',
+        riskLevel: 'medium',
+      },
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+
+    const result = await service.maintain({
+      mode: 'repair-plan',
+      repair: { targetHead: target.head, strategy: 'auto' },
+    });
+
+    expect(result).toMatchObject({
+      status: 'completed',
+      repository_head: target.head,
+      repair_plan: {
+        target_commit: target.head,
+        parent_commit: first.head,
+        current_head: target.head,
+        recommended_strategy: 'revert',
+        selected_strategy: 'revert',
+        history_rewrite: false,
+        force_push: false,
+        atomic_commit_required: true,
+        ready_for_proposal: true,
+      },
+    });
+    expect(String(result.plan_digest)).toMatch(/^sha256:[0-9a-f]{64}$/u);
+    expect((await repository.snapshot()).head).toBe(target.head);
+    expect(JSON.stringify(result)).not.toContain(COMPLETE_BODY);
+  });
+
   it('applies a planned multi-entry merge as one atomic repository revision', async () => {
     const sourceTwoId = '018f1e50-7a2b-7c3d-8e4f-2123456789ab';
     const targetId = '018f1e50-7a2b-7c3d-8e4f-4123456789ab';

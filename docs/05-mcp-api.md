@@ -308,6 +308,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
   "budget_ms": 200,
   "transformation": null,
   "structural_change": null,
+  "repair": null,
   "plan_digest": null,
   "structural_transformation": null,
   "idempotency_key": null
@@ -319,6 +320,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - `scan`: read-only, 제한된 유지보수 후보 반환
 - `plan`: merge/split/reclassify/deprecate의 graph·evidence·review·검색 노출 impact 반환
 - `propose`: 호스트가 작성한 merge/split/reclassify/deprecate transformation 검증
+- `repair-plan`: target commit의 부모·현재 HEAD를 비교해 `revert` 또는 `forward-repair` 영향 계획 반환
 
 구조 변경은 항상 `approval_required`다. `scan`은 재현 가능한 metadata에서 후보를 파생하며 로컬 영속 큐를 만들지 않는다.
 `scope.entry_ids`와 `scope.knowledge_types`는 교집합으로 적용한다. 기본 check는 `stale`, exact normalized
@@ -333,6 +335,30 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 반환한다. 본문이나 private fragment는 포함하지 않는다. 같은 HEAD에서는 프로세스 메모리의
 일시적 metadata를 재사용하고, HEAD 변경 시 교체한다. 이 캐시는 영속 저장소가 아니며 GitHub
 canonical tree를 대체하지 않는다.
+
+`repair-plan`은 다음처럼 호출한다.
+
+```json
+{
+  "mode": "repair-plan",
+  "repair": {
+    "target_commit": "<commit-sha>",
+    "strategy": "auto"
+  }
+}
+```
+
+`strategy`는 `auto | revert | forward-repair`다. planner는 target commit이 현재 HEAD의 조상인지
+최대 200개 commit 범위에서 확인하고, target의 단일 부모 snapshot과 현재 snapshot의 managed
+artifact를 비교한다. target 이후 같은 artifact가 수정됐거나 새 relation/evidence/review/regression
+의존성이 생겼거나 inverse가 실제 파일 삭제를 요구하면 `forward-repair`를 추천한다. 명시적으로
+요청한 `revert`가 이 조건을 위반하면 `ready_for_proposal=false`와 `revert_blockers`를 반환한다.
+
+결과에는 artifact ID와 action만 들어가며 과거 본문·commit message·diff 원문은 반환하지 않는다.
+planner는 branch ref를 이동하거나 commit을 생성하지 않는다. 실제 복구는 현재 HEAD를 base로 하는
+완결된 challenge/structural proposal과 별도 승인을 거쳐 새 non-force atomic commit으로 작성해야 한다.
+`history_rewrite`와 `force_push`는 항상 `false`다. merge commit, root commit, 비조상 commit 또는
+bounded ancestry를 초과한 이력은 자동 기준점을 추측하지 않고 blocker로 남긴다.
 
 `plan`은 `structural_change`의 source/target ID와 reclassify target type만 받으며 새 문서 내용은 만들지
 않는다. 결과에는 incoming relation entry, 보존해야 할 evidence ID, 해결해야 할 open review, 기본 검색에서

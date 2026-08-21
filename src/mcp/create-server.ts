@@ -155,7 +155,8 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     'maintain_knowledge',
     {
       title: 'Inspect or restructure the knowledge base',
-      description: 'Run a bounded stateless health scan or submit an always-approved structural proposal.',
+      description:
+        'Run a bounded health scan, plan history-safe repair, or submit an always-approved structural proposal.',
       inputSchema: maintainKnowledgeInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
@@ -179,6 +180,13 @@ export function createMcpServer(service: KnowledgeService): McpServer {
                   targetKnowledgeType: input.structural_change.target_knowledge_type,
                 },
           planDigest: input.plan_digest,
+          repair:
+            input.repair === null
+              ? null
+              : {
+                  targetHead: input.repair.target_commit,
+                  strategy: input.repair.strategy,
+                },
           budgetMs: input.budget_ms,
           transformationEntry:
             input.transformation === null ? null : toDomainEntry(input.transformation.entry),

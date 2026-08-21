@@ -123,7 +123,12 @@ export class FakeGitHub {
       const commit = this.commits.get(sha);
       return commit === undefined
         ? json(404, { message: 'Not Found' })
-        : json(200, { sha, message: commit.message, tree: { sha: commit.tree }, parents: commit.parents });
+        : json(200, {
+            sha,
+            message: commit.message,
+            tree: { sha: commit.tree },
+            parents: commit.parents.map((parent) => ({ sha: parent })),
+          });
     }
     if (method === 'PATCH' && path === '/git/refs/heads/main') {
       if (!this.pushPermission) return json(403, { message: 'protected' });
