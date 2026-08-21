@@ -101,9 +101,7 @@ export function parseChallengeReview(source: string, path: string): ChallengeRev
 }
 
 export function renderIndex(entries: readonly KnowledgeEntry[]): string {
-  const sorted = [...entries].sort((left, right) =>
-    left.frontmatter.title.localeCompare(right.frontmatter.title, 'en-US'),
-  );
+  const sorted = [...entries].sort(compareIndexEntries);
   const lines = [
     '# Knowledge Index',
     '',
@@ -116,6 +114,38 @@ export function renderIndex(entries: readonly KnowledgeEntry[]): string {
     );
   }
   return `${lines.join('\n')}\n`;
+}
+
+function compareIndexEntries(left: KnowledgeEntry, right: KnowledgeEntry): number {
+  const leftTitleKey = left.frontmatter.title.normalize('NFKC').toLowerCase();
+  const rightTitleKey = right.frontmatter.title.normalize('NFKC').toLowerCase();
+  const titleKeyComparison = compareCodePoints(leftTitleKey, rightTitleKey);
+  if (titleKeyComparison !== 0) return titleKeyComparison;
+
+  const titleComparison = compareCodePoints(left.frontmatter.title, right.frontmatter.title);
+  if (titleComparison !== 0) return titleComparison;
+
+  const typeComparison = compareCodePoints(
+    left.frontmatter.knowledge_type,
+    right.frontmatter.knowledge_type,
+  );
+  if (typeComparison !== 0) return typeComparison;
+
+  const statusComparison = compareCodePoints(left.frontmatter.status, right.frontmatter.status);
+  if (statusComparison !== 0) return statusComparison;
+
+  const pathComparison = compareCodePoints(knowledgePath(left), knowledgePath(right));
+  if (pathComparison !== 0) return pathComparison;
+
+  // The path contains only an ID prefix. Keep the full immutable ID as the
+  // final tie-breaker for the (rare) prefix collision case.
+  return compareCodePoints(left.frontmatter.id, right.frontmatter.id);
+}
+
+function compareCodePoints(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
 }
 
 function slugify(value: string): string {

@@ -65,7 +65,8 @@
 - M4 deterministic retrieval 평가(Recall@5/MRR·안전성): 완료
 - M4 typed 1-hop relation·contradiction/alternative lane: 완료
 - M4 GitHub remote-inclusive performance harness: 완료 (실제 private test repository baseline 대기)
-- 다음 단계: deterministic INDEX.md generation
+- M4 deterministic `INDEX.md` generation: 완료
+- 다음 단계: M5 evolving knowledge beta (`challenge_knowledge` lifecycle)
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

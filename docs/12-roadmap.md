@@ -201,7 +201,7 @@ GitHub remote-inclusive latency 측정과 나머지 파생 산출물은 다음 �
 - [x] 10k-document SQLite index benchmark harness와 초기 baseline
 - [x] GitHub GET-only remote-inclusive benchmark harness (real private test repository baseline 대기)
 - [x] query intent와 token budget
-- deterministic INDEX.md generation
+- [x] deterministic INDEX.md generation
 - [x] retrieval eval dataset와 harness
 - optional vector adapter interface와 실험 구현
 
