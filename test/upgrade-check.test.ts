@@ -41,6 +41,9 @@ describe('upgrade check', () => {
     expect(report.checks).toContainEqual(
       expect.objectContaining({ id: 'supply-chain-verification', status: 'warn' }),
     );
+    expect(report.next_steps).toContainEqual(
+      expect.stringContaining('stable runtime descriptor'),
+    );
     expect(formatUpgradeCheckText(report)).toContain('status: UPGRADE_AVAILABLE');
   });
 

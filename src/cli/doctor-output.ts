@@ -23,10 +23,11 @@ export interface DoctorReport {
 }
 
 export interface DoctorClientCommands {
-  readonly mode: 'local' | 'docker';
+  readonly mode: 'local' | 'docker' | 'docker-compose';
   readonly codex: string;
   readonly claude: string;
   readonly image_ref?: string;
+  readonly runtime_file?: string;
 }
 
 export interface DoctorError {

@@ -85,6 +85,7 @@
 - M6 image digest pinning·read-only upgrade check: 완료
 - M6 SBOM·keyless signing·provenance·platform vulnerability CI: 완료
 - M6 설치·문제해결·보안 정책과 local fresh-install gate: 완료 (실제 private repo·WSL 수동 gate 대기)
+- M6 stable Compose runtime·PAT 회전·원자적 image digest 교체: 완료 (client 재등록 불필요)
 - 다음 단계: M2 실제 disposable private repository gate와 M4 remote latency baseline 실행
 - 라이선스 목표: Apache-2.0
 
@@ -134,6 +135,21 @@ node dist/cli.js serve --stdio \
   --config-file /absolute/path/to/config.yaml \
   --token-file /absolute/path/to/github_pat
 ```
+
+Docker를 Codex·Claude Code에 연결할 때는 digest를 client 명령에 직접 넣지 않고 stable Compose runtime을
+한 번 생성하는 경로가 권장됩니다. 이 명령의 JSON 결과에 두 client의 등록 명령이 포함됩니다.
+
+```bash
+node dist/cli.js runtime init \
+  --runtime-file /absolute/path/to/runtime.compose.yaml \
+  --image-ref ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<64-hex-digest> \
+  --host-config-file /absolute/path/to/config.yaml \
+  --host-token-file /absolute/path/to/github_pat
+```
+
+PAT는 동일 파일 경로에서 교체하고, 검증된 release image는 `runtime update-image --verified-release`로
+descriptor만 갱신하므로 MCP를 재등록하지 않습니다. 상세 절차와 직접 `docker run` 호환 경로는
+[설치·운영 문서](docs/09-installation-operations.md)를 따릅니다.
 
 GitHub 없이 M1 fake를 실행하는 개발 전용 명령은 다음과 같습니다.
 

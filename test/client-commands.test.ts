@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { generateClientCommands } from '../src/cli/client-commands.js';
+import {
+  generateClientCommands,
+  generateRuntimeClientCommands,
+} from '../src/cli/client-commands.js';
 
 describe('client command generator', () => {
   it('generates shell-safe local Codex and Claude commands', () => {
@@ -66,5 +69,21 @@ describe('client command generator', () => {
         hostTokenFile: '/home/user/github_pat',
       }),
     ).toThrow(expect.objectContaining({ code: 'CONFIG_INVALID' }));
+  });
+
+  it('generates stable Docker Compose registrations from an owner-controlled runtime file', () => {
+    const commands = generateRuntimeClientCommands('/home/user/knowledge runtime/compose.yaml');
+
+    expect(commands).toEqual({
+      mode: 'docker-compose',
+      codex:
+        "codex mcp add auto-knowledge-sync -- docker compose --file '/home/user/knowledge runtime/compose.yaml' run --rm --no-deps --no-TTY mcp",
+      claude:
+        "claude mcp add --transport stdio --scope user auto-knowledge-sync -- docker compose --file '/home/user/knowledge runtime/compose.yaml' run --rm --no-deps --no-TTY mcp",
+      runtime_file: '/home/user/knowledge runtime/compose.yaml',
+    });
+    expect(() => generateRuntimeClientCommands('compose.yaml')).toThrow(
+      expect.objectContaining({ code: 'CONFIG_INVALID' }),
+    );
   });
 });

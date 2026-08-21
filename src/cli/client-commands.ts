@@ -14,10 +14,11 @@ export interface ClientCommandOptions {
 }
 
 export interface ClientCommands {
-  readonly mode: 'local' | 'docker';
+  readonly mode: 'local' | 'docker' | 'docker-compose';
   readonly codex: string;
   readonly claude: string;
   readonly image_ref?: string;
+  readonly runtime_file?: string;
 }
 
 const SAFE_VOLUME_NAME = /^[A-Za-z0-9_.-]+$/u;
@@ -90,6 +91,29 @@ export function generateClientCommands(options: ClientCommandOptions): ClientCom
     codex: `codex mcp add auto-knowledge-sync -- ${command}`,
     claude: `claude mcp add --transport stdio --scope user auto-knowledge-sync -- ${command}`,
     image_ref: options.imageRef,
+  };
+}
+
+export function generateRuntimeClientCommands(runtimeFile: string): ClientCommands {
+  assertAbsolute(runtimeFile, 'The Docker Compose runtime descriptor path must be absolute.');
+  const command = [
+    'docker',
+    'compose',
+    '--file',
+    runtimeFile,
+    'run',
+    '--rm',
+    '--no-deps',
+    '--no-TTY',
+    'mcp',
+  ]
+    .map(shellQuote)
+    .join(' ');
+  return {
+    mode: 'docker-compose',
+    codex: `codex mcp add auto-knowledge-sync -- ${command}`,
+    claude: `claude mcp add --transport stdio --scope user auto-knowledge-sync -- ${command}`,
+    runtime_file: runtimeFile,
   };
 }
 

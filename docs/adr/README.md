@@ -20,5 +20,6 @@
 | [0016](0016-keep-local-multilingual-ner-experimental.md) | local multilingual NER 비승격·external-only 유지 | Accepted |
 | [0017](0017-use-rebuildable-node-sqlite-fts5-cache.md) | 재생성 가능한 Node SQLite FTS5 lexical cache | Accepted |
 | [0018](0018-gate-release-tags-on-platform-supply-chain-evidence.md) | platform 공급망 gate 후 release tag 승격 | Accepted |
+| [0019](0019-stable-compose-runtime-descriptor.md) | stable Compose runtime descriptor로 재등록 없는 PAT·image 교체 | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

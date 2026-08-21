@@ -259,14 +259,15 @@ Exit gate:
 - [x] image digest pinning과 read-only upgrade check
 - [x] SBOM, keyless signing, provenance, platform별 vulnerability CI
 - [x] 설치·문제해결·보안 정책 문서와 local fresh-install gate
+- [x] owner-only stable Compose runtime descriptor와 원자적 image digest 교체
 
 Exit gate:
 
 - [ ] macOS, Linux, WSL fresh install (local/CI contract 완료, 실제 WSL·private repo 수동 gate 대기)
 - [ ] prerequisite 이후 median setup ≤5분 (local gate는 budget만 자동 검증)
-- PAT 교체와 image upgrade에 MCP 재등록 불필요
+- [x] PAT 교체와 image upgrade에 MCP 재등록 불필요 (stable runtime contract gate)
 - supported clients의 tool discovery/read/write smoke test
-- unsigned/unverified image 경고
+- [x] unsigned/unverified image 경고 (`upgrade --check` supply-chain WARN과 명시적 verified-release ack)
 
 ## 10. M7 — 보안·성능 beta
 

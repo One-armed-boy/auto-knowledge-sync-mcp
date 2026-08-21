@@ -36,7 +36,8 @@ npm run gate:fresh-install
 ```
 
 gate는 임시 directory에 최소 config를 생성하고 owner-only 권한, Codex·Claude Code 명령 생성,
-immutable image와 read-only Docker flags, in-memory MCP initialize/tool discovery를 검사한다. 결과는
+immutable image와 read-only Docker flags, PAT 회전·image digest 변경 뒤에도 동일한 stable runtime 등록
+명령이 유지되는지, in-memory MCP initialize/tool discovery를 검사한다. 결과는
 비밀과 원문 없이 JSON으로 출력하며 `setup_seconds`, `within_five_minute_budget`,
 `remote_repository_gate: not_run`을 포함한다. 이 gate는 GitHub에 commit하거나 PAT를 읽지 않는다.
 
@@ -138,9 +139,9 @@ application version, source revision, immutable image reference, 지원 reposito
 
 상세 결정과 실패 candidate 처리 경계는 [ADR-0018](adr/0018-gate-release-tags-on-platform-supply-chain-evidence.md)에 기록한다.
 
-이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 현재
-`upgrade --check`는 어떤 파일·repository·client 설정도 바꾸지 않는 preflight이며 실제 digest 변경은
-검증 후 별도 명시적 작업이다.
+이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 stable runtime descriptor에 기록한다.
+현재 `upgrade --check`는 어떤 파일·repository·client 설정도 바꾸지 않는 preflight이며 실제 digest 변경은
+검증 후 `runtime update-image --verified-release`로 수행하는 별도 명시적 작업이다.
 
 ## 3. 호스트 파일
 
@@ -281,7 +282,47 @@ custom policy 같은 선택 설정을 명시할 수 있다. vector는 현재 ima
 
 자동 감지한 기본 branch가 직접 쓰기를 금지하면 init은 임의로 ruleset을 변경하지 않는다. 사용자가 같은 repository의 writable knowledge branch를 지정해야 하며, PR-only repository는 v1 write 대상으로 사용할 수 없다.
 
-## 7. 런타임 Docker 명령
+## 7. 권장 stable Compose 런타임
+
+Codex와 Claude Code에는 image digest 자체가 아니라 owner-only runtime descriptor 경로를 등록한다.
+먼저 host CLI에서 descriptor를 한 번 생성한다. config와 PAT는 기존 absolute path의 owner-only regular
+file이어야 하며 descriptor directory는 `0700`, 파일은 `0600`으로 생성된다. 기존 내용이 다르면 덮어쓰지
+않는다.
+
+```sh
+auto-knowledge-sync runtime init \
+  --runtime-file /absolute/path/to/runtime.compose.yaml \
+  --image-ref ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<64-hex-digest> \
+  --host-config-file /absolute/path/to/config.yaml \
+  --host-token-file /absolute/path/to/github_pat
+```
+
+JSON 결과의 `client_commands`에 Codex와 Claude Code 등록 명령이 함께 나온다. 생성된 descriptor는 다음
+고정 command를 실행하며 image digest, config/PAT bind와 cache volume은 descriptor 안에서 관리한다.
+
+```sh
+docker compose --file /absolute/path/to/runtime.compose.yaml \
+  run --rm --no-deps --no-TTY mcp
+```
+
+descriptor에는 PAT 값이나 지식 원문이 들어가지 않는다. PAT 회전은 동일 경로의 파일 내용을 안전하게
+교체하는 것으로 끝나고, 검증된 image upgrade는 descriptor만 원자적으로 갱신한다. 두 경우 모두 client
+등록 command는 바뀌지 않는다. 이미 실행 중인 MCP container는 종료·재시작해야 새 PAT inode 또는 image를
+사용한다. 이는 client 설정 삭제·재등록이 아니라 해당 client의 MCP process 재시작이다. container와 local
+cache가 사라져도 GitHub SSOT에는 영향이 없다.
+
+```sh
+auto-knowledge-sync runtime update-image \
+  --runtime-file /absolute/path/to/runtime.compose.yaml \
+  --image-ref ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<new-64-hex-digest> \
+  --verified-release
+```
+
+`--verified-release`는 검증을 대신하지 않는다. 먼저 `upgrade --check`, Cosign signature와 GitHub
+provenance 검증을 완료했다는 명시적 확인이다. mutable tag는 거부된다. descriptor를 임의로 확장하거나
+권한을 완화하면 strict reader가 자동 image update를 거부한다.
+
+### 7.1 직접 Docker 등록 호환 경로
 
 stdio에는 TTY를 할당하지 않는다.
 
@@ -303,6 +344,7 @@ cache 경로는 별도 설정 없이 `/var/lib/auto-knowledge-sync`다. Docker �
 경로가 필요한 경우에만 `--cache-dir /absolute/path`를 추가한다. 상대 경로와 최종 symlink directory는
 거부한다.
 
+이 직접 명령은 개발·호환용이며 image digest가 command에 포함되므로 upgrade 때 client 재등록이 필요하다.
 MCP 설정의 command/args는 shell expansion을 보장하지 않으므로 installer는 `~`와 `$HOME`이 아닌 실제 absolute path를 출력한다.
 
 ## 8. Codex 등록
@@ -310,7 +352,8 @@ MCP 설정의 command/args는 shell expansion을 보장하지 않으므로 insta
 현재 CLI 형태의 기준:
 
 ```sh
-codex mcp add auto-knowledge-sync -- docker run --rm -i <generated-args...>
+codex mcp add auto-knowledge-sync -- docker compose \
+  --file /absolute/path/to/runtime.compose.yaml run --rm --no-deps --no-TTY mcp
 ```
 
 확인:
@@ -328,7 +371,8 @@ Claude Code는 local stdio server와 user scope를 공식 지원한다. [공식 
 
 ```sh
 claude mcp add --transport stdio --scope user auto-knowledge-sync \
-  -- docker run --rm -i <generated-args...>
+  -- docker compose --file /absolute/path/to/runtime.compose.yaml \
+  run --rm --no-deps --no-TTY mcp
 ```
 
 확인:
@@ -353,8 +397,9 @@ MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출�
 - 민감 원문 최소화
 - 무거운 정리는 가능한 경우 서브에이전트로 위임
 
-`doctor --client-commands`는 실제 absolute path를 사용한 Codex·Claude Code 사용자 범위 등록 명령을
-생성한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
+`runtime init`은 두 client의 권장 stable 등록 명령을 출력한다. 기존 descriptor에서 명령만 다시 확인하려면
+`doctor --client-commands --runtime-file /absolute/path/to/runtime.compose.yaml`을 사용한다. 실제 absolute
+path만 허용한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
 
 연결 후 모델이 지식을 누락하지 않도록 다음 template 중 해당 client의 사용자 지침에 추가한다.
 
@@ -409,8 +454,17 @@ JSON 모두 `status: fail`, 프로세스 exit code `1`을 반환한다. 경고�
 exit code `0`이다. config/PAT/auth 같은 startup 실패는 `checks: []`와 함께 `error.code`,
 `error.message`, `error.remediation`을 같은 JSON envelope에 담는다.
 
-기본 command generator는 host에 설치된 `auto-knowledge-sync` 실행 파일을 사용한다. Docker 명령이
-필요하면 mutable tag를 허용하지 않도록 digest와 host mount 경로를 명시한다.
+기본 command generator는 host에 설치된 `auto-knowledge-sync` 실행 파일을 사용한다. 권장 Docker 경로는
+stable runtime descriptor를 가리키므로 PAT나 image digest가 client 설정에 들어가지 않는다.
+
+```sh
+node dist/cli.js doctor --config-file /home/user/config.yaml \
+  --token-file /home/user/github_pat --client-commands \
+  --runtime-file /home/user/runtime.compose.yaml
+```
+
+직접 Docker 명령이 필요한 호환 경로에서는 mutable tag를 허용하지 않도록 digest와 host mount 경로를
+명시한다.
 
 ```sh
 node dist/cli.js doctor --config-file /home/user/config.yaml \
@@ -464,7 +518,7 @@ SSO가 필요한 경우 조직 정책에 따라 PAT를 승인한다. 권한을 �
 candidate의 version·repository·schema 범위를 먼저 확인한다. `supply-chain-verification: WARN`은 실패가
 아니라 현재 CLI가 외부 verifier를 내장하지 않는다는 뜻이다. release artifact checksum을 확인한 뒤,
 documented Cosign certificate identity와 GitHub attestation signer workflow를 별도로 검증하고서만 digest를
-client 명령에 반영한다. mutable tag, same-version digest replacement, downgrade는 적용하지 않는다.
+stable runtime descriptor에 반영한다. mutable tag, same-version digest replacement, downgrade는 적용하지 않는다.
 
 ### 보안 신고
 
@@ -477,7 +531,7 @@ PAT, private Markdown, source comparison material, raw logs를 신고 내용에 
 2. GitHub release의 `verified-release-<release-tag>` artifact를 내려받음
 3. `upgrade --check`로 version, image repository, digest identity, repository/config schema를 read-only preflight
 4. signature와 provenance 검증
-5. client별 등록 명령의 image digest 갱신
+5. stable runtime descriptor의 image digest 원자적 갱신
 6. 새 이미지 첫 실행에서 자동 migration
 7. `repository_status`와 smoke test
 
@@ -537,9 +591,9 @@ gh attestation verify \
 성공 판정에도 `supply-chain-verification: WARN`을 유지한다. 이 경고는 위 identity-bound verification을
 사용자가 완료해야 한다는 의미이며, 경고가 있는 후보를 MCP가 자동 적용하지 않는다.
 
-현재 client command는 digest를 직접 포함하므로 image 교체 시 등록 명령 갱신이 한 번 필요하다. roadmap의
-“image upgrade에 MCP 재등록 불필요” exit gate는 stable host launcher/installer가 구현될 때까지 미충족이다.
-PAT 파일 교체는 mount path가 유지되므로 재등록이 필요 없다.
+검증을 마친 뒤 `runtime update-image --verified-release`로 descriptor의 image만 바꾼다. Codex·Claude Code에
+등록된 Compose command는 그대로 유지된다. PAT도 동일 경로의 owner-only regular file을 교체하면 재등록할
+필요가 없다. 직접 `docker run` command를 client에 등록한 호환 경로만 새 digest로 재등록해야 한다.
 
 구버전 이미지는 남아 있어도 최신 schema에 write할 수 없으므로 잘못된 downgrade를 막는다. 자세한 정책은 [`10-migrations.md`](10-migrations.md)에 있다.
 

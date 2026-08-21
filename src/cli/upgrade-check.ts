@@ -272,7 +272,7 @@ function nextSteps(status: UpgradeCheckReport['status']): readonly string[] {
   if (status === 'up_to_date') return ['Keep the current digest; no client configuration change is needed.'];
   return [
     'Verify the candidate release signature and provenance before installing it.',
-    'After verification, regenerate the client command with the candidate image_ref.',
+    'After verification, update the stable runtime descriptor image_ref; direct Docker registrations must be regenerated.',
     'Run doctor after the first start to verify migration compatibility.',
   ];
 }

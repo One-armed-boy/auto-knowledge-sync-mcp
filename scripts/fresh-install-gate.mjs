@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
-import { generateClientCommands } from '../dist/cli/client-commands.js';
+import { generateClientCommands, generateRuntimeClientCommands } from '../dist/cli/client-commands.js';
 import { readUserConfigWithMetadata, writeInitConfig } from '../dist/adapters/config/user-config.js';
+import { updateRuntimeDescriptorImage, writeRuntimeDescriptor } from '../dist/cli/runtime-descriptor.js';
 
 const START = performance.now();
 const repository = 'owner/fresh-install-gate';
 const digest = `ghcr.io/owner/auto-knowledge-sync-mcp@sha256:${'a'.repeat(64)}`;
+const upgradedDigest = `ghcr.io/owner/auto-knowledge-sync-mcp@sha256:${'b'.repeat(64)}`;
 const profile = requestedProfile(process.argv.slice(2)) ?? detectProfile();
 const staticOnly = process.argv.includes('--static');
 const temporaryDirectory = await mkdtemp(join(tmpdir(), 'auto-knowledge-sync-fresh-'));
@@ -28,6 +30,8 @@ try {
     approvalMode: 'always',
   });
   const configuration = await readUserConfigWithMetadata(initialized.path);
+  const tokenPath = join(temporaryDirectory, 'github_pat');
+  await writeFile(tokenPath, 'github_pat_synthetic_fresh_install', { mode: 0o600 });
   const configMode = (await stat(initialized.path)).mode & 0o077;
   checks.push(check('minimal-init', configuration.config.repositorySlug === repository, 'Minimal init produced a readable config.'));
   checks.push(
@@ -42,7 +46,7 @@ try {
 
   const localCommands = generateClientCommands({
     configFile: initialized.path,
-    tokenFile: join(temporaryDirectory, 'github_pat'),
+    tokenFile: tokenPath,
   });
   checks.push(
     check(
@@ -57,7 +61,7 @@ try {
     tokenFile: '/run/secrets/github_pat',
     imageRef: digest,
     hostConfigFile: initialized.path,
-    hostTokenFile: join(temporaryDirectory, 'github_pat'),
+    hostTokenFile: tokenPath,
   });
   checks.push(
     check(
@@ -66,6 +70,29 @@ try {
         dockerCommands.codex.includes('--cap-drop=ALL') &&
         dockerCommands.codex.includes(digest),
       'Docker client command is read-only and digest pinned.',
+    ),
+  );
+
+  const runtimeFile = join(temporaryDirectory, 'runtime', 'compose.yaml');
+  await writeRuntimeDescriptor(runtimeFile, {
+    imageRef: digest,
+    hostConfigFile: initialized.path,
+    hostTokenFile: tokenPath,
+  });
+  const stableRegistration = generateRuntimeClientCommands(runtimeFile);
+  const runtimeBeforeRotation = await readFile(runtimeFile, 'utf8');
+  await writeFile(tokenPath, 'github_pat_synthetic_rotated', { mode: 0o600 });
+  await updateRuntimeDescriptorImage(runtimeFile, upgradedDigest);
+  const runtimeAfterUpgrade = await readFile(runtimeFile, 'utf8');
+  checks.push(
+    check(
+      'stable-runtime-registration',
+      runtimeBeforeRotation.includes(digest) &&
+        runtimeAfterUpgrade.includes(upgradedDigest) &&
+        !runtimeAfterUpgrade.includes('github_pat_synthetic_rotated') &&
+        JSON.stringify(generateRuntimeClientCommands(runtimeFile)) ===
+          JSON.stringify(stableRegistration),
+      'PAT rotation and digest-pinned image updates preserve the Codex and Claude registration command.',
     ),
   );
 

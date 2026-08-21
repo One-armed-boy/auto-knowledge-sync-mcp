@@ -23,9 +23,16 @@ import {
   createDoctorErrorReport,
   formatDoctorText,
 } from './cli/doctor-output.js';
-import { generateClientCommands } from './cli/client-commands.js';
+import {
+  generateClientCommands,
+  generateRuntimeClientCommands,
+} from './cli/client-commands.js';
 import type { ClientCommands } from './cli/client-commands.js';
 import { parseImmutableImageReference } from './cli/image-reference.js';
+import {
+  updateRuntimeDescriptorImage,
+  writeRuntimeDescriptor,
+} from './cli/runtime-descriptor.js';
 import {
   createUpgradeCheckErrorReport,
   createUpgradeCheckReport,
@@ -57,6 +64,14 @@ function main(arguments_: readonly string[]): void {
     runAsync(async () => diagnoseRepository(arguments_));
     return;
   }
+  if (arguments_[0] === 'runtime' && arguments_[1] === 'init') {
+    runAsync(async () => initializeRuntime(arguments_));
+    return;
+  }
+  if (arguments_[0] === 'runtime' && arguments_[1] === 'update-image') {
+    runAsync(async () => updateRuntimeImage(arguments_));
+    return;
+  }
   if (arguments_[0] === 'upgrade' && arguments_.includes('--check')) {
     runAsync(async () => checkUpgrade(arguments_));
     return;
@@ -66,10 +81,59 @@ function main(arguments_: readonly string[]): void {
       '  auto-knowledge-sync serve --stdio --repository owner/name [--config-file path] [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path] [--cache-dir path]\n' +
       '  auto-knowledge-sync serve --stdio --memory [--approval-mode mode] [--privacy-rules-file path]\n' +
       '  auto-knowledge-sync init --repository owner/name [--token-file path] [--output-dir path] [--branch name] [--advanced] [--approval-mode mode] [--privacy-rules-file path]\n' +
-      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name] [--json] [--client-commands [--image-ref ref --host-config-file path --host-token-file path]]\n' +
+      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name] [--json] [--client-commands [--runtime-file path | --image-ref ref --host-config-file path --host-token-file path]]\n' +
+      '  auto-knowledge-sync runtime init --runtime-file /absolute/path --image-ref image@sha256:digest --host-config-file /absolute/path --host-token-file /absolute/path [--cache-volume name]\n' +
+      '  auto-knowledge-sync runtime update-image --runtime-file /absolute/path --image-ref image@sha256:digest --verified-release\n' +
       '  auto-knowledge-sync upgrade --check --current-image ref --release-manifest /absolute/path [--config-file path | --repository owner/name] [--token-file path] [--branch name] [--json]\n',
   );
   process.exitCode = 2;
+}
+
+async function initializeRuntime(arguments_: readonly string[]): Promise<void> {
+  const runtimeFile = requiredOption(arguments_, '--runtime-file');
+  const imageRef = requiredOption(arguments_, '--image-ref');
+  const hostConfigFile = requiredOption(arguments_, '--host-config-file');
+  const hostTokenFile = requiredOption(arguments_, '--host-token-file');
+  const cacheVolume = option(arguments_, '--cache-volume');
+  const result = await writeRuntimeDescriptor(runtimeFile, {
+    imageRef,
+    hostConfigFile,
+    hostTokenFile,
+    ...(cacheVolume === undefined ? {} : { cacheVolume }),
+  });
+  process.stdout.write(
+    `${JSON.stringify({
+      ok: true,
+      status: result.status,
+      runtime_file: result.path,
+      image_ref: result.imageRef,
+      registration_change_required: false,
+      client_commands: generateRuntimeClientCommands(runtimeFile),
+    })}\n`,
+  );
+}
+
+async function updateRuntimeImage(arguments_: readonly string[]): Promise<void> {
+  if (!arguments_.includes('--verified-release')) {
+    throw new AppError(
+      'CONFIG_INVALID',
+      'runtime update-image requires --verified-release.',
+      false,
+      'Run upgrade --check against a trusted release manifest before acknowledging the update.',
+    );
+  }
+  const runtimeFile = requiredOption(arguments_, '--runtime-file');
+  const imageRef = requiredOption(arguments_, '--image-ref');
+  const result = await updateRuntimeDescriptorImage(runtimeFile, imageRef);
+  process.stdout.write(
+    `${JSON.stringify({
+      ok: true,
+      status: result.status,
+      runtime_file: result.path,
+      image_ref: result.imageRef,
+      registration_change_required: false,
+    })}\n`,
+  );
 }
 
 async function checkUpgrade(arguments_: readonly string[]): Promise<void> {
@@ -241,6 +305,22 @@ function createRequestedClientCommands(
       'Pass the generated absolute config path to doctor.',
     );
   }
+  const runtimeFile = option(arguments_, '--runtime-file');
+  if (runtimeFile !== undefined) {
+    const incompatibleOptions = [
+      '--image-ref',
+      '--host-config-file',
+      '--host-token-file',
+      '--cache-volume',
+    ].filter((name) => option(arguments_, name) !== undefined);
+    if (incompatibleOptions.length > 0) {
+      throw new AppError(
+        'CONFIG_INVALID',
+        '--runtime-file cannot be combined with direct Docker client command options.',
+      );
+    }
+    return generateRuntimeClientCommands(runtimeFile);
+  }
   const tokenFile = runtime.tokenFile ?? '/run/secrets/github_pat';
   const imageRef = option(arguments_, '--image-ref');
   const hostConfigFile = option(arguments_, '--host-config-file');
@@ -362,6 +442,12 @@ function option(arguments_: readonly string[], name: string): string | undefined
   if (value === undefined || value.startsWith('--')) {
     throw new AppError('CONFIG_INVALID', `${name} requires a value.`);
   }
+  return value;
+}
+
+function requiredOption(arguments_: readonly string[], name: string): string {
+  const value = option(arguments_, name);
+  if (value === undefined) throw new AppError('CONFIG_INVALID', `${name} is required.`);
   return value;
 }
 
