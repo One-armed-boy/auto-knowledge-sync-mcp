@@ -27,6 +27,38 @@ docker build --tag auto-knowledge-sync-mcp:local .
 DOCKER_IMAGE=auto-knowledge-sync-mcp:local npx vitest run test/docker-image.test.ts
 ```
 
+### 2.2 Fresh-install gate
+
+source checkout에서 다음 gate를 실행하면 원격 repository나 PAT 없이 최소 설치 계약을 확인한다.
+
+```sh
+npm run gate:fresh-install
+```
+
+gate는 임시 directory에 최소 config를 생성하고 owner-only 권한, Codex·Claude Code 명령 생성,
+immutable image와 read-only Docker flags, in-memory MCP initialize/tool discovery를 검사한다. 결과는
+비밀과 원문 없이 JSON으로 출력하며 `setup_seconds`, `within_five_minute_budget`,
+`remote_repository_gate: not_run`을 포함한다. 이 gate는 GitHub에 commit하거나 PAT를 읽지 않는다.
+
+호스트별 계약은 [`spec/fresh-install-matrix.json`](../spec/fresh-install-matrix.json)에 고정한다.
+
+| profile | 실행 환경 | 추가 전제 |
+|---|---|---|
+| linux | Linux + Docker Engine | Docker daemon 실행 |
+| macos | macOS + Docker Desktop | Docker Desktop 실행, file sharing 허용 |
+| windows | Windows + Docker Desktop | Docker Desktop 실행, absolute Windows path |
+| wsl | WSL2 + Docker Desktop integration | WSL distribution 안에서 실행 |
+
+```sh
+node scripts/fresh-install-gate.mjs --profile linux
+node scripts/fresh-install-gate.mjs --profile macos --static
+node scripts/fresh-install-gate.mjs --profile wsl --static
+```
+
+`--static`은 Docker daemon이 없는 환경에서 파일·명령·설정 계약만 확인한다. hosted CI는 Linux,
+macOS, Windows에서 gate를 실행하지만 WSL2의 distribution 설치와 재부팅은 자동화하지 않는다. 따라서
+실제 WSL2 실행은 release 전 수동 gate이며, 결과를 임의로 통과 처리하지 않는다.
+
 Dockerfile은 Node 24 patch release를 고정하고 build dependency와 production dependency를 분리한 뒤,
 최종 stage에 `dist`, production dependency, package metadata만 복사한다. 최종 process는 `node` 사용자로
 실행하며 daemon healthcheck를 두지 않는다. Docker build context도 package metadata, TypeScript 설정,
@@ -368,6 +400,43 @@ planned extensions
 ```
 
 출력은 `PASS | WARN | FAIL`, 안전한 이유와 한 가지 다음 행동을 제공한다. `--json`은 자동화 가능한 stable schema를 사용한다.
+
+## 14. 문제 해결과 보안 운영
+
+### `config path must be absolute` 또는 권한 오류
+
+`~`, `$HOME`, 상대 경로와 symlink를 제거하고 실제 absolute path를 사용한다. config directory는
+`0700`, config와 PAT는 `0600`이어야 한다. Windows에서는 NTFS ACL을 owner-only로 설정하고 Docker
+Desktop file sharing 대상에 directory를 추가한다.
+
+### Docker가 image를 시작하지 않거나 MCP tool이 보이지 않음
+
+1. `docker version`으로 daemon 연결을 확인한다.
+2. `docker image inspect <digest-pinned-image>`로 image와 entrypoint를 확인한다.
+3. stdio에 `-t`/`--tty`를 붙이지 않는다.
+4. `--read-only`, `--cap-drop=ALL`, `no-new-privileges`, PAT/config read-only mount를 유지한다.
+5. `docker run ... serve --stdio --memory`로 GitHub와 무관한 tool discovery를 먼저 확인한다.
+
+WSL에서는 Linux 경로(`/mnt/c/...`)와 Docker Desktop이 노출한 Windows 경로를 섞지 않는다. PAT와
+config는 WSL 파일시스템에 두고 Docker Desktop의 해당 경로 공유를 명시한다.
+
+### `doctor`가 PAT 또는 repository 권한을 거부함
+
+PAT 값을 command line, config, issue, log에 넣지 않는다. regular file인지와 `0600`을 확인하고,
+fine-grained PAT에 대상 private repository의 Metadata read와 Contents read/write만 부여한다. organization
+SSO가 필요한 경우 조직 정책에 따라 PAT를 승인한다. 권한을 넓혀서 오류를 우회하지 않는다.
+
+### `upgrade --check`가 `blocked` 또는 supply-chain WARN을 반환함
+
+candidate의 version·repository·schema 범위를 먼저 확인한다. `supply-chain-verification: WARN`은 실패가
+아니라 현재 CLI가 외부 verifier를 내장하지 않는다는 뜻이다. release artifact checksum을 확인한 뒤,
+documented Cosign certificate identity와 GitHub attestation signer workflow를 별도로 검증하고서만 digest를
+client 명령에 반영한다. mutable tag, same-version digest replacement, downgrade는 적용하지 않는다.
+
+### 보안 신고
+
+PAT, private Markdown, source comparison material, raw logs를 신고 내용에 첨부하지 않는다. 안전한
+신고 경로와 지원 release 범위는 repository root의 [`SECURITY.md`](../SECURITY.md)를 따른다.
 
 ## 12. 업그레이드
 

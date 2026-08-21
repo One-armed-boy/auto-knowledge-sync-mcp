@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-const workflows = ['ci.yml', 'release-image.yml'] as const;
+const workflows = ['ci.yml', 'fresh-install.yml', 'release-image.yml'] as const;
 
 describe('GitHub workflow action integrity', () => {
   it.each(workflows)('%s pins every external action to a full commit SHA', async (workflow) => {

@@ -255,12 +255,12 @@ Exit gate:
 - [x] config compatibility adapters
 - [x] image digest pinning과 read-only upgrade check
 - [x] SBOM, keyless signing, provenance, platform별 vulnerability CI
-- 설치·문제해결·보안 정책 문서
+- [x] 설치·문제해결·보안 정책 문서와 local fresh-install gate
 
 Exit gate:
 
-- macOS, Linux, WSL fresh install
-- prerequisite 이후 median setup ≤5분
+- [ ] macOS, Linux, WSL fresh install (local/CI contract 완료, 실제 WSL·private repo 수동 gate 대기)
+- [ ] prerequisite 이후 median setup ≤5분 (local gate는 budget만 자동 검증)
 - PAT 교체와 image upgrade에 MCP 재등록 불필요
 - supported clients의 tool discovery/read/write smoke test
 - unsigned/unverified image 경고

@@ -28,6 +28,7 @@
 | [지식 저장소 명세](docs/04-knowledge-repository.md) | 디렉터리, 문서, 근거, 관계 스키마 |
 | [MCP API 명세](docs/05-mcp-api.md) | 7개 도구의 계약과 오류 모델 |
 | [보안·프라이버시](docs/06-security-privacy.md) | 위협 모델, fail-closed 파이프라인 |
+| [보안 신고 정책](SECURITY.md) | 취약점 신고와 공개 정책 |
 | [GitHub 저장·동시성](docs/07-github-storage.md) | PAT, 원자적 커밋, 충돌, 복구 |
 | [검색·지식 생명주기](docs/08-search-lifecycle.md) | 색인, 랭킹, challenge, 유지보수 |
 | [설치·운영](docs/09-installation-operations.md) | Docker, Codex, Claude Code, 설정 |
@@ -83,7 +84,8 @@
 - M6 Codex·Claude Code instruction template: 완료
 - M6 image digest pinning·read-only upgrade check: 완료
 - M6 SBOM·keyless signing·provenance·platform vulnerability CI: 완료
-- 다음 단계: M6 설치·문제해결·보안 정책과 fresh-install gate
+- M6 설치·문제해결·보안 정책과 local fresh-install gate: 완료 (실제 private repo·WSL 수동 gate 대기)
+- 다음 단계: M6 fresh-install 외부 matrix와 M2 실제 private repository gate
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -93,6 +95,7 @@
 ```bash
 npm ci
 npm run check
+npm run gate:fresh-install
 npm run eval:privacy
 npm run eval:leakage
 npm run eval:retrieval

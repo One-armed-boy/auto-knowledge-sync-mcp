@@ -1,0 +1,49 @@
+name: Fresh install matrix
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: ${{ matrix.profile }} fresh-install contract
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: linux
+            runner: ubuntu-24.04
+            command: '--profile linux'
+          - profile: macos
+            runner: macos-14
+            command: '--profile macos'
+          - profile: windows
+            runner: windows-2025
+            command: '--profile windows'
+          - profile: wsl
+            runner: windows-2025
+            command: '--profile wsl --static'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run fresh-install gate
+        run: npm run gate:fresh-install -- ${{ matrix.command }}

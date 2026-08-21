@@ -21,4 +21,19 @@ export default tseslint.config(
       '@typescript-eslint/no-magic-numbers': 'off',
     },
   },
+  {
+    files: ['scripts/**/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      globals: {
+        clearTimeout: 'readonly',
+        process: 'readonly',
+        setTimeout: 'readonly',
+      },
+      parserOptions: {
+        project: false,
+        projectService: false,
+      },
+    },
+  },
 );

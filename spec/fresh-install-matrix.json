@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "profiles": {
+    "linux": {
+      "runner": "ubuntu-24.04",
+      "path_style": "posix",
+      "docker_command": "docker"
+    },
+    "macos": {
+      "runner": "macos-14",
+      "path_style": "posix",
+      "docker_command": "docker",
+      "note": "Docker Desktop must be installed and running."
+    },
+    "windows": {
+      "runner": "windows-2025",
+      "path_style": "windows",
+      "docker_command": "docker",
+      "note": "Docker Desktop must be installed and running."
+    },
+    "wsl": {
+      "runner": "manual-wsl2",
+      "path_style": "posix",
+      "docker_command": "docker",
+      "note": "Run inside a WSL2 distribution with Docker Desktop integration enabled."
+    }
+  },
+  "common_prerequisites": {
+    "node_major": 24,
+    "docker": "Docker Desktop or Docker Engine with stdio support",
+    "pat": "fine-grained GitHub PAT file, regular file, owner-only permissions"
+  },
+  "remote_gate": "requires a user-provided private repository and PAT; never exercised by the local gate"
+}

@@ -136,6 +136,7 @@ baseline artifact와 M4 exit-gate 완료 표시는 외부 실행 이후에만 �
 - high/critical finding 시 정식 tag 미승격, identity-bound Cosign/GitHub attestation 검증 계약
 - release action 40자리 SHA pin과 signed bundle/checksum evidence 완결성
 - 모든 GitHub workflow 외부 action의 40자리 commit SHA pin
+- fresh-install gate의 Linux/macOS/Windows/WSL path·permission·MCP discovery contract
 - upgrade check의 downgrade, same-version digest replacement, cross-repository, schema incompatibility 차단
 - doctor text/JSON envelope와 Codex·Claude command generator
 - proposal TTL and restart
