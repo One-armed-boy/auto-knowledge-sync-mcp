@@ -81,7 +81,8 @@
 - M6 Codex·Claude Code command generator: 완료
 - M6 config compatibility adapter: 완료 (legacy read-only, no overwrite)
 - M6 Codex·Claude Code instruction template: 완료
-- 다음 단계: M6 image digest pinning·upgrade check
+- M6 image digest pinning·read-only upgrade check: 완료
+- 다음 단계: M6 SBOM·signing·provenance·vulnerability CI
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

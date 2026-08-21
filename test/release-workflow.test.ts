@@ -26,6 +26,11 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('type=sha,prefix=sha-,format=long');
     expect(source).toContain("['linux/amd64', 'linux/arm64']");
     expect(source).toContain("writeFileSync('image-digest.txt'");
+    expect(source).toContain("writeFileSync('release-manifest.json'");
+    expect(source).toContain('application_version: packageJson.version');
+    expect(source).toContain('repository_schema: { minimum: 1, maximum: 1, target: 1 }');
+    expect(source).toContain('config_schema: { minimum: 0, maximum: 1, target: 1 }');
+    expect(source).toContain("platforms: ['linux/amd64', 'linux/arm64']");
     expect(source).toContain('if-no-files-found: error');
 
     const actionReferences = [...source.matchAll(/^\s*uses:\s+([^@\s]+)@([^\s#]+)/gmu)];

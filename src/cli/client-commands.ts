@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 
 import { AppError } from '../domain/errors.js';
+import { assertRunnableImageReference } from './image-reference.js';
 
 export interface ClientCommandOptions {
   readonly configFile: string;
@@ -19,7 +20,6 @@ export interface ClientCommands {
   readonly image_ref?: string;
 }
 
-const IMMUTABLE_IMAGE = /@sha256:[0-9a-f]{64}$/u;
 const SAFE_VOLUME_NAME = /^[A-Za-z0-9_.-]+$/u;
 
 export function generateClientCommands(options: ClientCommandOptions): ClientCommands {
@@ -44,7 +44,7 @@ export function generateClientCommands(options: ClientCommandOptions): ClientCom
     };
   }
 
-  assertImageReference(options.imageRef);
+  assertRunnableImageReference(options.imageRef);
   const hostConfigFile = options.hostConfigFile;
   const hostTokenFile = options.hostTokenFile;
   if (hostConfigFile === undefined || hostTokenFile === undefined) {
@@ -91,17 +91,6 @@ export function generateClientCommands(options: ClientCommandOptions): ClientCom
     claude: `claude mcp add --transport stdio --scope user auto-knowledge-sync -- ${command}`,
     image_ref: options.imageRef,
   };
-}
-
-function assertImageReference(imageRef: string): void {
-  if (!IMMUTABLE_IMAGE.test(imageRef) && !imageRef.endsWith(':local')) {
-    throw new AppError(
-      'CONFIG_INVALID',
-      'The Docker image reference must be an immutable sha256 digest.',
-      false,
-      'Pass ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<64-hex-digest>; :local is allowed for development.',
-    );
-  }
 }
 
 function assertAbsolute(path: string, message: string): void {

@@ -57,5 +57,14 @@ describe('client command generator', () => {
         imageRef: 'auto-knowledge-sync-mcp:local',
       }),
     ).toThrow(expect.objectContaining({ code: 'CONFIG_INVALID' }));
+    expect(() =>
+      generateClientCommands({
+        configFile: '/config/config.yaml',
+        tokenFile: '/run/secrets/github_pat',
+        imageRef: `ghcr.io/Acme/auto-knowledge-sync-mcp@sha256:${'a'.repeat(64)}`,
+        hostConfigFile: '/home/user/config.yaml',
+        hostTokenFile: '/home/user/github_pat',
+      }),
+    ).toThrow(expect.objectContaining({ code: 'CONFIG_INVALID' }));
   });
 });

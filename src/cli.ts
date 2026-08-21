@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { readFile } from 'node:fs/promises';
+
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import {
@@ -23,6 +25,13 @@ import {
 } from './cli/doctor-output.js';
 import { generateClientCommands } from './cli/client-commands.js';
 import type { ClientCommands } from './cli/client-commands.js';
+import { parseImmutableImageReference } from './cli/image-reference.js';
+import {
+  createUpgradeCheckErrorReport,
+  createUpgradeCheckReport,
+  formatUpgradeCheckText,
+  readReleaseManifest,
+} from './cli/upgrade-check.js';
 import { createMcpServer } from './mcp/create-server.js';
 
 interface RuntimeOptions {
@@ -32,6 +41,7 @@ interface RuntimeOptions {
   readonly privacyRulesFile?: string;
   readonly cacheDirectory?: string;
   readonly configWarnings?: readonly string[];
+  readonly configSchemaVersion: 0 | 1;
 }
 
 function main(arguments_: readonly string[]): void {
@@ -47,14 +57,56 @@ function main(arguments_: readonly string[]): void {
     runAsync(async () => diagnoseRepository(arguments_));
     return;
   }
+  if (arguments_[0] === 'upgrade' && arguments_.includes('--check')) {
+    runAsync(async () => checkUpgrade(arguments_));
+    return;
+  }
   process.stderr.write(
     'Usage:\n' +
       '  auto-knowledge-sync serve --stdio --repository owner/name [--config-file path] [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path] [--cache-dir path]\n' +
       '  auto-knowledge-sync serve --stdio --memory [--approval-mode mode] [--privacy-rules-file path]\n' +
       '  auto-knowledge-sync init --repository owner/name [--token-file path] [--output-dir path] [--branch name] [--advanced] [--approval-mode mode] [--privacy-rules-file path]\n' +
-      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name] [--json] [--client-commands [--image-ref ref --host-config-file path --host-token-file path]]\n',
+      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name] [--json] [--client-commands [--image-ref ref --host-config-file path --host-token-file path]]\n' +
+      '  auto-knowledge-sync upgrade --check --current-image ref --release-manifest /absolute/path [--config-file path | --repository owner/name] [--token-file path] [--branch name] [--json]\n',
   );
   process.exitCode = 2;
+}
+
+async function checkUpgrade(arguments_: readonly string[]): Promise<void> {
+  let application: GitHubApplication | undefined;
+  try {
+    const currentImageRef = option(arguments_, '--current-image');
+    const releaseManifestPath = option(arguments_, '--release-manifest');
+    if (currentImageRef === undefined || releaseManifestPath === undefined) {
+      throw new AppError(
+        'CONFIG_INVALID',
+        'upgrade --check requires --current-image and --release-manifest.',
+      );
+    }
+    parseImmutableImageReference(currentImageRef);
+    const candidate = await readReleaseManifest(releaseManifestPath);
+    const runtime = await resolveRuntime(arguments_);
+    application = await githubApplication(arguments_, runtime);
+    const diagnostics = await application.repository.diagnostics();
+    const repositorySchema = diagnosticRepositorySchema(diagnostics);
+    const report = createUpgradeCheckReport({
+      currentVersion: await applicationVersion(),
+      currentImageRef,
+      repositorySchema,
+      configSchema: runtime.configSchemaVersion,
+      candidate,
+    });
+    process.stdout.write(
+      arguments_.includes('--json') ? `${JSON.stringify(report)}\n` : formatUpgradeCheckText(report),
+    );
+    if (!report.ok) process.exitCode = 1;
+  } catch (error: unknown) {
+    if (!arguments_.includes('--json')) throw error;
+    process.stdout.write(`${JSON.stringify(createUpgradeCheckErrorReport(error))}\n`);
+    process.exitCode = 1;
+  } finally {
+    application?.close();
+  }
 }
 
 async function serve(arguments_: readonly string[]): Promise<void> {
@@ -100,7 +152,7 @@ async function initializeRepository(arguments_: readonly string[]): Promise<void
   if (option(arguments_, '--config-file') !== undefined) {
     throw new AppError(
       'CONFIG_INVALID',
-      'init creates a new config file; --config-file is only supported by serve and doctor.',
+      'init creates a new config file; --config-file is only supported by serve, doctor, and upgrade --check.',
     );
   }
   const advanced = arguments_.includes('--advanced');
@@ -267,7 +319,40 @@ async function resolveRuntime(
     ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
     ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
     ...(userConfigResult === undefined ? {} : { configWarnings: userConfigResult.warnings }),
+    configSchemaVersion: userConfigResult?.sourceSchemaVersion ?? 1,
   };
+}
+
+function diagnosticRepositorySchema(diagnostics: Readonly<Record<string, unknown>>): number {
+  const compatibility = diagnostics.compatibility;
+  if (typeof compatibility !== 'object' || compatibility === null || Array.isArray(compatibility)) {
+    throw new AppError('MIGRATION_FAILED', 'Repository compatibility diagnostics are unavailable.');
+  }
+  const schema = (compatibility as Readonly<Record<string, unknown>>).repository_schema;
+  if (typeof schema !== 'number' || !Number.isInteger(schema)) {
+    throw new AppError(
+      'MIGRATION_FAILED',
+      'The repository must be initialized before an upgrade can be checked.',
+      false,
+      'Run init and doctor before checking an image upgrade.',
+    );
+  }
+  return schema;
+}
+
+async function applicationVersion(): Promise<string> {
+  try {
+    const value: unknown = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    );
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const version = (value as Readonly<Record<string, unknown>>).version;
+      if (typeof version === 'string') return version;
+    }
+  } catch {
+    // Report one stable error below without exposing local filesystem details.
+  }
+  throw new AppError('CONFIG_INVALID', 'The running application version cannot be determined.');
 }
 
 function option(arguments_: readonly string[], name: string): string | undefined {

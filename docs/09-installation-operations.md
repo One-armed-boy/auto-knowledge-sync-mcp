@@ -33,8 +33,8 @@ Dockerfile은 Node 24 patch release를 고정하고 build dependency와 producti
 `src`만 허용하는 allowlist라서 작업 디렉터리의 임의 secret/config 파일을 daemon에 전달하지 않는다. CI는 `--read-only`, capability 전체 제거,
 `no-new-privileges`, 제한된 `/tmp` tmpfs 조건에서 in-memory stdio MCP를 시작하고 initialize 및 tool
 discovery를 수행한다. GitHub mode에서는 아래 런타임 명령처럼 PAT read-only mount와 cache volume이
-추가로 필요하다. multi-architecture publish는 아래 release workflow가 담당하며, installer의 digest
-pinning과 SBOM/signing/provenance는 뒤따르는 M6 release 단계의 별도 gate다.
+추가로 필요하다. multi-architecture publish와 installer 입력용 digest pinning metadata는 아래 release
+workflow가 담당하며, SBOM/signing/provenance는 뒤따르는 M6 release 단계의 별도 gate다.
 
 ### 2.1 Multi-architecture release
 
@@ -44,17 +44,24 @@ GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release
 `v0.2.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 publish 직후 registry manifest를 digest로 다시 읽어 두 platform의 존재를 확인한다. 성공한 run은
-`image-digest-<release-tag>` artifact에 다음 형식의 immutable reference 한 줄을 30일간 보관한다.
+`image-digest-<release-tag>` artifact에 다음 형식의 immutable reference 한 줄과
+`release-manifest.json`을 30일간 보관한다.
 
 ```text
 ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<manifest-digest>
 ```
 
+release manifest는 application version, source revision, immutable image reference, 지원 repository/config
+schema 범위와 `linux/amd64`·`linux/arm64` platform을 담는다. `upgrade --check`는 이 bounded JSON 파일을
+입력으로 사용하며 symlink, 상대 경로, mutable image tag, malformed digest를 거부한다.
+
 release workflow의 외부 action은 mutable major tag가 아니라 검토된 release commit SHA로 고정한다.
 이 단계는 multi-architecture build와 digest 산출만 담당하며, SBOM·signature·provenance attestation은
 후속 M6 공급망 gate에서 추가한다.
 
-이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 업그레이드는 init/upgrade 명령이 digest를 바꾸는 명시적 작업이다.
+이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 현재
+`upgrade --check`는 어떤 파일·repository·client 설정도 바꾸지 않는 preflight이며 실제 digest 변경은
+검증 후 별도 명시적 작업이다.
 
 ## 3. 호스트 파일
 
@@ -351,11 +358,51 @@ planned extensions
 ## 12. 업그레이드
 
 1. release notes와 supported schema range 표시
-2. 새 digest를 내려받고 signature 검증
-3. `upgrade --check`로 read-only preflight
-4. upgrade가 출력한 client별 재등록 명령으로 image digest 갱신
-5. 새 이미지 첫 실행에서 자동 migration
-6. `repository_status`와 smoke test
+2. GitHub release artifact의 `release-manifest.json`과 새 digest를 내려받음
+3. `upgrade --check`로 version, image repository, digest identity, repository/config schema를 read-only preflight
+4. signature와 provenance 검증
+5. client별 등록 명령의 image digest 갱신
+6. 새 이미지 첫 실행에서 자동 migration
+7. `repository_status`와 smoke test
+
+host CLI에서 검사하는 예시는 다음과 같다. 이 명령은 현재 repository에 read request만 수행하며 config,
+PAT, release manifest, GitHub repository를 수정하지 않는다.
+
+```sh
+auto-knowledge-sync upgrade --check \
+  --current-image ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<current-digest> \
+  --release-manifest /absolute/path/to/release-manifest.json \
+  --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat
+```
+
+Docker-only 사용자는 현재 digest의 image에 config, PAT와 manifest를 모두 read-only mount한다.
+
+```sh
+docker run --rm \
+  --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --mount type=bind,src=<ABSOLUTE_CONFIG_FILE>,dst=/config/config.yaml,readonly \
+  --mount type=bind,src=<ABSOLUTE_PAT_FILE>,dst=/run/secrets/github_pat,readonly \
+  --mount type=bind,src=<ABSOLUTE_RELEASE_MANIFEST>,dst=/release/release-manifest.json,readonly \
+  ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<current-digest> \
+  upgrade --check \
+  --current-image ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<current-digest> \
+  --release-manifest /release/release-manifest.json \
+  --config-file /config/config.yaml --token-file /run/secrets/github_pat
+```
+
+후보가 downgrade이거나, 같은 version이 다른 digest를 가리키거나, image repository가 바뀌거나, schema
+범위가 맞지 않으면 `status: blocked`와 exit code `1`을 반환한다. 같은 digest면 `up_to_date`, 안전한 새
+digest면 `upgrade_available`이다. `--json`은 동일한 판정을 schema version 1 JSON으로 출력한다.
+
+현재 단계에서는 release signature/provenance를 아직 검증하지 않으므로 성공 판정에도
+`supply-chain-verification: WARN`이 반드시 포함된다. 이 경고가 있는 후보는 자동 적용하지 않는다.
+다음 M6 공급망 gate가 검증을 구현하기 전까지 digest 갱신에는 수동 검토가 필요하다.
+
+현재 client command는 digest를 직접 포함하므로 image 교체 시 등록 명령 갱신이 한 번 필요하다. roadmap의
+“image upgrade에 MCP 재등록 불필요” exit gate는 stable host launcher/installer가 구현될 때까지 미충족이다.
+PAT 파일 교체는 mount path가 유지되므로 재등록이 필요 없다.
 
 구버전 이미지는 남아 있어도 최신 schema에 write할 수 없으므로 잘못된 downgrade를 막는다. 자세한 정책은 [`10-migrations.md`](10-migrations.md)에 있다.
 

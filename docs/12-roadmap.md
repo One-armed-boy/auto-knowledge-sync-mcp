@@ -253,7 +253,7 @@ Exit gate:
 - [x] Codex·Claude Code command generator
 - [x] 두 client용 capture/search instruction template
 - [x] config compatibility adapters
-- image digest pinning과 upgrade check
+- [x] image digest pinning과 read-only upgrade check
 - SBOM, signing, provenance, vulnerability CI
 - 설치·문제해결·보안 정책 문서
 

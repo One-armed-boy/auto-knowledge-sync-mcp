@@ -89,19 +89,35 @@ jobs:
           docker buildx imagetools inspect --raw "$IMAGE_REFERENCE" > image-manifest.json
           node -e "const manifest = JSON.parse(require('node:fs').readFileSync('image-manifest.json', 'utf8')); const platforms = new Set((manifest.manifests || []).map((item) => item.platform?.os + '/' + item.platform?.architecture)); for (const required of ['linux/amd64', 'linux/arm64']) { if (!platforms.has(required)) { console.error('Published manifest is missing ' + required + '.'); process.exit(1); } }"
 
-      - name: Record immutable image reference
+      - name: Record immutable release metadata
         env:
           IMAGE_NAME_WITH_REGISTRY: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: >-
-          node -e "require('node:fs').writeFileSync('image-digest.txt',
-          process.env.IMAGE_NAME_WITH_REGISTRY + '@' + process.env.IMAGE_DIGEST + '\n',
-          { encoding: 'utf8', mode: 0o600 });"
+          SOURCE_REVISION: ${{ github.sha }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const packageJson = require('./package.json');
+          const imageRef = process.env.IMAGE_NAME_WITH_REGISTRY + '@' + process.env.IMAGE_DIGEST;
+          const manifest = {
+            schema_version: 1,
+            application_version: packageJson.version,
+            source_revision: process.env.SOURCE_REVISION,
+            image_ref: imageRef,
+            repository_schema: { minimum: 1, maximum: 1, target: 1 },
+            config_schema: { minimum: 0, maximum: 1, target: 1 },
+            platforms: ['linux/amd64', 'linux/arm64'],
+          };
+          fs.writeFileSync('image-digest.txt', imageRef + '\n', { encoding: 'utf8', mode: 0o600 });
+          fs.writeFileSync('release-manifest.json', JSON.stringify(manifest, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+          NODE
 
       - name: Upload immutable image reference
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: image-digest-${{ github.event.release.tag_name }}
-          path: image-digest.txt
+          path: |
+            image-digest.txt
+            release-manifest.json
           if-no-files-found: error
           retention-days: 30
