@@ -1,6 +1,7 @@
 import type {
   ChallengeReview,
   EvidenceCard,
+  RetrievalRegressionCase,
   ScannableArtifact,
   SecurityFinding,
   SourceContext,
@@ -116,20 +117,29 @@ export class BasicPrivacyScanner implements PrivacyScanner {
       }
     }
 
-    const knownIds = new Set([
-      artifact.frontmatter.id,
-      ...('evidence_ids' in artifact.frontmatter ? artifact.frontmatter.evidence_ids : []),
-      ...('supersedes' in artifact.frontmatter ? artifact.frontmatter.supersedes : []),
-      ...('superseded_by' in artifact.frontmatter ? artifact.frontmatter.superseded_by : []),
-      ...('relations' in artifact.frontmatter
-        ? artifact.frontmatter.relations.map((relation) => relation.target_id)
-        : []),
-    ]);
+    const knownIds = isRetrievalRegressionCase(artifact)
+      ? new Set([
+          artifact.id,
+          ...artifact.target_entry_ids,
+          ...artifact.expected_entry_ids,
+          ...artifact.forbidden_entry_ids,
+        ])
+      : new Set([
+          artifact.frontmatter.id,
+          ...('evidence_ids' in artifact.frontmatter ? artifact.frontmatter.evidence_ids : []),
+          ...('supersedes' in artifact.frontmatter ? artifact.frontmatter.supersedes : []),
+          ...('superseded_by' in artifact.frontmatter ? artifact.frontmatter.superseded_by : []),
+          ...('relations' in artifact.frontmatter
+            ? artifact.frontmatter.relations.map((relation) => relation.target_id)
+            : []),
+        ]);
     if (containsHighEntropyToken(candidateText, knownIds)) {
       findings.push({ code: 'blocked-pattern', category: 'high-entropy-token' });
     }
 
-    const candidateCode = extractCodeBlocks(artifact.markdownBody);
+    const candidateCode = isRetrievalRegressionCase(artifact)
+      ? []
+      : extractCodeBlocks(artifact.markdownBody);
     if (sourceContext.containedSourceCode && candidateCode.length > 0) {
       if (sourceContext.privateComparisonFragments.length === 0) {
         findings.push({
@@ -157,6 +167,16 @@ export class BasicPrivacyScanner implements PrivacyScanner {
 }
 
 function collectScannableText(artifact: ScannableArtifact): string[] {
+  if (isRetrievalRegressionCase(artifact)) {
+    return [
+      artifact.title,
+      artifact.query,
+      ...artifact.target_entry_ids,
+      ...artifact.expected_entry_ids,
+      ...artifact.forbidden_entry_ids,
+      ...artifact.version_context.flatMap((scope) => [scope.system, scope.version]),
+    ];
+  }
   if (isEvidenceCard(artifact)) {
     return [
       artifact.frontmatter.title,
@@ -186,11 +206,17 @@ function collectScannableText(artifact: ScannableArtifact): string[] {
 }
 
 function isEvidenceCard(artifact: ScannableArtifact): artifact is EvidenceCard {
-  return 'evidence_type' in artifact.frontmatter;
+  return 'frontmatter' in artifact && 'evidence_type' in artifact.frontmatter;
 }
 
 function isChallengeReview(artifact: ScannableArtifact): artifact is ChallengeReview {
-  return 'review_type' in artifact.frontmatter;
+  return 'frontmatter' in artifact && 'review_type' in artifact.frontmatter;
+}
+
+function isRetrievalRegressionCase(
+  artifact: ScannableArtifact,
+): artifact is RetrievalRegressionCase {
+  return 'query' in artifact && 'target_entry_ids' in artifact;
 }
 
 export function detectBuiltInSensitiveSpans(text: string): readonly BuiltInSensitiveSpan[] {

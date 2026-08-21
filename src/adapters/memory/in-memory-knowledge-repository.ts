@@ -7,6 +7,7 @@ import type {
   KnowledgeEntry,
   RepositoryMutationBatch,
   RepositorySnapshot,
+  RetrievalRegressionCase,
 } from '../../domain/types.js';
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
 
@@ -15,6 +16,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
   readonly #entries = new Map<string, KnowledgeEntry>();
   readonly #evidence = new Map<string, EvidenceCard>();
   readonly #reviews = new Map<string, ChallengeReview>();
+  readonly #regressionCases = new Map<string, RetrievalRegressionCase>();
   readonly #operationResults = new Map<string, { digest: string; result: CommitResult }>();
   #revision = 0;
 
@@ -24,6 +26,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       entries: [...this.#entries.values()],
       evidence: [...this.#evidence.values()],
       reviews: [...this.#reviews.values()],
+      regressionCases: [...this.#regressionCases.values()],
     });
   }
 
@@ -45,6 +48,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     metadata: CommitMetadata,
     evidenceCards: readonly EvidenceCard[] = [],
     challengeReview?: ChallengeReview,
+    regressionCases: readonly RetrievalRegressionCase[] = [],
   ): Promise<CommitResult> {
     return this.commitBatch(
       expectedHead,
@@ -52,6 +56,7 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
         entries: [entry],
         evidenceCards,
         challengeReviews: challengeReview === undefined ? [] : [challengeReview],
+        regressionCases,
       },
       metadata,
     );
@@ -89,12 +94,16 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     for (const entry of batch.entries) this.#entries.set(entry.frontmatter.id, entry);
     for (const card of batch.evidenceCards) this.#evidence.set(card.frontmatter.id, card);
     for (const review of batch.challengeReviews) this.#reviews.set(review.frontmatter.id, review);
+    for (const testCase of batch.regressionCases ?? []) {
+      this.#regressionCases.set(testCase.id, testCase);
+    }
     this.#revision += 1;
     const result: CommitResult = {
       head: this.revisionHead(),
       changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
       changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
       changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
+      changedRegressionCaseIds: (batch.regressionCases ?? []).map((testCase) => testCase.id),
       duplicate: false,
     };
     this.#operationResults.set(metadata.idempotencyKey, { digest, result });
@@ -111,6 +120,7 @@ function assertUniqueBatchIds(batch: RepositoryMutationBatch): void {
     batch.entries.map((entry) => entry.frontmatter.id),
     batch.evidenceCards.map((card) => card.frontmatter.id),
     batch.challengeReviews.map((review) => review.frontmatter.id),
+    (batch.regressionCases ?? []).map((testCase) => testCase.id),
   ];
   if (groups.some((ids) => new Set(ids).size !== ids.length)) {
     throw new AppError(

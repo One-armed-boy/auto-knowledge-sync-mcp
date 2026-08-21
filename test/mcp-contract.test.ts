@@ -13,6 +13,7 @@ import {
   mcpEvidence,
   validEntry,
   mcpReview,
+  validRegressionCase,
 } from './fixtures.js';
 
 describe('MCP contract', () => {
@@ -162,6 +163,12 @@ describe('MCP contract', () => {
           ],
           evidence: [],
           reviews: [],
+          regression_cases: [
+            validRegressionCase({
+              target_entry_ids: [validEntry().frontmatter.id],
+              expected_entry_ids: [validEntry().frontmatter.id],
+            }),
+          ],
         },
         idempotency_key: 'contract-structural-reclassify',
         expected_head: impactData.data.repository_head,

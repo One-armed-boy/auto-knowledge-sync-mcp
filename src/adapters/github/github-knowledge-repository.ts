@@ -9,6 +9,7 @@ import type {
   KnowledgeEntry,
   RepositoryMutationBatch,
   RepositorySnapshot,
+  RetrievalRegressionCase,
 } from '../../domain/types.js';
 import type { Clock } from '../../ports/clock.js';
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
@@ -22,10 +23,13 @@ import {
   parseChallengeReview,
   parseEvidenceCard,
   parseKnowledgeEntry,
+  parseRetrievalRegressionCase,
   renderIndex,
   serializeChallengeReview,
   serializeEvidenceCard,
   serializeKnowledgeEntry,
+  retrievalRegressionCasePath,
+  serializeRetrievalRegressionCase,
 } from './repository-codec.js';
 import {
   createManifest,
@@ -50,6 +54,8 @@ interface LoadedState {
   readonly pathsById: ReadonlyMap<string, string>;
   readonly evidencePathsById: ReadonlyMap<string, string>;
   readonly reviewPathsById: ReadonlyMap<string, string>;
+  readonly regressionCases: readonly RetrievalRegressionCase[];
+  readonly regressionCasePathsById: ReadonlyMap<string, string>;
 }
 
 export interface BootstrapResult {
@@ -76,6 +82,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       entries: state.entries,
       evidence: state.evidence,
       reviews: state.reviews,
+      regressionCases: state.regressionCases,
     };
   }
 
@@ -90,6 +97,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       entries: state.entries,
       evidence: state.evidence,
       reviews: state.reviews,
+      regressionCases: state.regressionCases,
     };
     if (previousHead === 'uninitialized' || previousHead === state.head) {
       return { snapshot, changedPaths: [], changes: [], requiresFullSync: false };
@@ -103,7 +111,10 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     }
     const changedPaths = changedManagedPaths(previousTree, state.tree);
     const requiresFullSync = changedPaths.some(
-      (path) => path !== 'INDEX.md' && !isKnowledgeDocumentPath(path),
+      (path) =>
+        path !== 'INDEX.md' &&
+        !isKnowledgeDocumentPath(path) &&
+        !isRegressionCasePath(path),
     );
     if (requiresFullSync) {
       return { snapshot, changedPaths, changes: [], requiresFullSync: true };
@@ -145,6 +156,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     metadata: CommitMetadata,
     evidenceCards: readonly EvidenceCard[] = [],
     challengeReview?: ChallengeReview,
+    regressionCases: readonly RetrievalRegressionCase[] = [],
   ): Promise<CommitResult> {
     return this.commitBatch(
       expectedHead,
@@ -152,6 +164,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         entries: [entry],
         evidenceCards,
         challengeReviews: challengeReview === undefined ? [] : [challengeReview],
+        regressionCases,
       },
       metadata,
     );
@@ -182,6 +195,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
           changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
           changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
           changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
+          changedRegressionCaseIds: (batch.regressionCases ?? []).map((testCase) => testCase.id),
           duplicate: true,
         };
       }
@@ -241,6 +255,19 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         changes.push({ path: oldReviewPath, mode: '100644', type: 'blob', sha: null });
       }
     }
+    for (const testCase of batch.regressionCases ?? []) {
+      const newCasePath = retrievalRegressionCasePath(testCase);
+      const oldCasePath = state.regressionCasePathsById.get(testCase.id);
+      changes.push({
+        path: newCasePath,
+        mode: '100644',
+        type: 'blob',
+        sha: await this.client.createBlob(serializeRetrievalRegressionCase(testCase)),
+      });
+      if (oldCasePath !== undefined && oldCasePath !== newCasePath) {
+        changes.push({ path: oldCasePath, mode: '100644', type: 'blob', sha: null });
+      }
+    }
     const tree = await this.client.createTree(state.treeSha, changes);
     const commit = await this.client.createCommit(
       commitMessage(batch, metadata, fingerprint),
@@ -259,6 +286,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
             changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
             changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
             changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
+            changedRegressionCaseIds: (batch.regressionCases ?? []).map((testCase) => testCase.id),
             duplicate: false,
           };
         }
@@ -278,6 +306,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
       changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
       changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
+      changedRegressionCaseIds: (batch.regressionCases ?? []).map((testCase) => testCase.id),
       duplicate: false,
     };
   }
@@ -505,6 +534,25 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       reviews.push(review);
       reviewPathsById.set(review.frontmatter.id, item.path);
     }
+    const regressionItems = state.tree.filter(
+      (item) => item.type === 'blob' && /^evals\/regression-cases\/[^/]+\.json$/u.test(item.path),
+    );
+    const regressionCases: RetrievalRegressionCase[] = [];
+    const regressionCasePathsById = new Map<string, string>();
+    for (const item of regressionItems) {
+      const testCase = parseRetrievalRegressionCase(await this.client.getBlob(item.sha), item.path);
+      if (regressionCasePathsById.has(testCase.id)) {
+        throw new AppError(
+          'GITHUB_RESPONSE_INVALID',
+          'The repository contains duplicate retrieval regression case IDs.',
+          false,
+          'Resolve duplicate regression case files before allowing writes.',
+          [{ category: 'duplicate-regression-case-id', path: item.path }],
+        );
+      }
+      regressionCases.push(testCase);
+      regressionCasePathsById.set(testCase.id, item.path);
+    }
     return {
       head,
       treeSha: state.treeSha,
@@ -515,6 +563,8 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
       pathsById,
       evidencePathsById,
       reviewPathsById,
+      regressionCases,
+      regressionCasePathsById,
     };
   }
 
@@ -548,6 +598,10 @@ function isManaged(path: string): boolean {
 
 function isKnowledgeDocumentPath(path: string): boolean {
   return /^knowledge\/.+\.md$/u.test(path);
+}
+
+function isRegressionCasePath(path: string): boolean {
+  return /^evals\/regression-cases\/[^/]+\.json$/u.test(path);
 }
 
 function changedManagedPaths(
@@ -601,6 +655,7 @@ function commitMessage(
   const entryIds = batch.entries.map((entry) => entry.frontmatter.id);
   const evidenceIds = batch.evidenceCards.map((card) => card.frontmatter.id);
   const reviewIds = batch.challengeReviews.map((review) => review.frontmatter.id);
+  const regressionCaseIds = (batch.regressionCases ?? []).map((testCase) => testCase.id);
   return [
     batch.entries.length === 1
       ? `knowledge(capture): upsert ${batch.entries[0]?.frontmatter.knowledge_type ?? 'entry'}`
@@ -609,6 +664,7 @@ function commitMessage(
     `Entry-IDs: ${entryIds.join(',') || 'none'}`,
     `Evidence-IDs: ${evidenceIds.join(',') || 'none'}`,
     `Review-IDs: ${reviewIds.join(',') || 'none'}`,
+    `Regression-Case-IDs: ${regressionCaseIds.join(',') || 'none'}`,
     `Operation-ID: ${metadata.operationId}`,
     'Schema-Version: 1',
     'Tool-Version: 0.2.0',
@@ -622,6 +678,7 @@ function assertValidBatch(batch: RepositoryMutationBatch): void {
     batch.entries.map((entry) => entry.frontmatter.id),
     batch.evidenceCards.map((card) => card.frontmatter.id),
     batch.challengeReviews.map((review) => review.frontmatter.id),
+    (batch.regressionCases ?? []).map((testCase) => testCase.id),
   ];
   if (batch.entries.length === 0 || groups.some((ids) => new Set(ids).size !== ids.length)) {
     throw new AppError(
@@ -632,7 +689,11 @@ function assertValidBatch(batch: RepositoryMutationBatch): void {
     );
   }
   const managedChanges =
-    1 + batch.entries.length * 2 + batch.evidenceCards.length * 2 + batch.challengeReviews.length * 2;
+    1 +
+    batch.entries.length * 2 +
+    batch.evidenceCards.length * 2 +
+    batch.challengeReviews.length * 2 +
+    (batch.regressionCases ?? []).length * 2;
   if (managedChanges > 201) {
     throw new AppError(
       'INCOMPLETE_ENTRY',
@@ -658,6 +719,12 @@ function assertNoPathCollisions(batch: RepositoryMutationBatch, state: LoadedSta
         (review) => [review.frontmatter.id, challengeReviewPath(review)] as const,
       ),
       existing: state.reviewPathsById,
+    },
+    {
+      submitted: (batch.regressionCases ?? []).map(
+        (testCase) => [testCase.id, retrievalRegressionCasePath(testCase)] as const,
+      ),
+      existing: state.regressionCasePathsById,
     },
   ];
   const collisions: string[] = [];

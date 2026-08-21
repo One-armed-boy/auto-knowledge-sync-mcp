@@ -17,6 +17,7 @@ import {
   validChallengeReview,
   validEntry,
   validEvidence,
+  validRegressionCase,
   withRunnableIndependentExample,
 } from './fixtures.js';
 
@@ -152,6 +153,12 @@ describe('KnowledgeService', () => {
       ],
       structuralEvidenceCards: [],
       structuralChallengeReviews: [],
+      structuralRegressionCases: [
+        validRegressionCase({
+          target_entry_ids: [targetId],
+          expected_entry_ids: [targetId],
+        }),
+      ],
       idempotencyKey: 'merge-structural-proposal',
       expectedHead: String(plan.repository_head),
     });
@@ -224,9 +231,48 @@ describe('KnowledgeService', () => {
           },
         ],
         idempotencyKey: 'private-structural-proposal',
+        structuralRegressionCases: [
+          validRegressionCase({
+            target_entry_ids: [ENTRY_ID],
+            expected_entry_ids: [ENTRY_ID],
+          }),
+        ],
       }),
     ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
     expect((await repository.snapshot()).head).toBe('memory-head-1');
+  });
+
+  it('stores a capture regression case in the same commit as its entry', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    await service.initialize();
+    const proposal = await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      regressionCases: [validRegressionCase()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'capture-with-regression-case',
+    });
+    const committed = await service.applyProposal({
+      proposalId: String(proposal.proposal_id),
+      proposalDigest: String(proposal.proposal_digest),
+      idempotencyKey: 'apply-capture-with-regression-case',
+      expectedHead: String(proposal.base_head),
+    });
+
+    expect(committed).toMatchObject({
+      status: 'committed',
+      changed_regression_case_ids: [validRegressionCase().id],
+    });
+    expect((await repository.snapshot()).regressionCases).toEqual([validRegressionCase()]);
   });
 
   it('reuses an index that already represents the current repository head', async () => {

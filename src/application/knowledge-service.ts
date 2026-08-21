@@ -15,6 +15,7 @@ import {
   type StructuralImpactPlan,
 } from '../domain/structural-impact.js';
 import { validateStructuralMutation } from '../domain/structural-mutation-validator.js';
+import { validateRetrievalRegressionCases } from '../domain/retrieval-regression-validator.js';
 import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
@@ -27,6 +28,7 @@ import type {
   RetrievalMode,
   RiskLevel,
   RepositoryMutationBatch,
+  RetrievalRegressionCase,
   ScannableArtifact,
   SearchIntent,
   SearchHit,
@@ -58,6 +60,7 @@ const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
 export interface CaptureCommand {
   readonly entry: KnowledgeEntry;
   readonly evidenceCards?: readonly EvidenceCard[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
@@ -76,6 +79,7 @@ export interface ChallengeCommand {
   readonly revisedEntry?: KnowledgeEntry | null;
   readonly review?: ChallengeReview | null;
   readonly evidenceCards?: readonly EvidenceCard[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
   readonly sourceContext: SourceContext;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
@@ -103,9 +107,11 @@ export interface MaintainCommand {
   readonly budgetMs?: number;
   readonly transformationEntry?: KnowledgeEntry | null;
   readonly evidenceCards?: readonly EvidenceCard[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
   readonly structuralEntries?: readonly KnowledgeEntry[];
   readonly structuralEvidenceCards?: readonly EvidenceCard[];
   readonly structuralChallengeReviews?: readonly ChallengeReview[];
+  readonly structuralRegressionCases?: readonly RetrievalRegressionCase[];
   readonly sourceContext?: SourceContext;
   readonly idempotencyKey?: string | null;
   readonly expectedHead?: string | null;
@@ -332,6 +338,7 @@ export class KnowledgeService {
       {
         entry: command.revisedEntry,
         evidenceCards: command.evidenceCards ?? [],
+        regressionCases: command.regressionCases ?? [],
         challengeReview: command.review,
         sourceContext: command.sourceContext,
         idempotencyKey: command.idempotencyKey,
@@ -413,6 +420,17 @@ export class KnowledgeService {
       proposal.evidenceCards,
       snapshot,
     );
+    const proposalSnapshot = applyBatchToSnapshot(snapshot, {
+      entries: [proposal.entry],
+      evidenceCards: [],
+      challengeReviews: [],
+      regressionCases: proposal.regressionCases,
+    });
+    validateRetrievalRegressionCases(
+      proposalSnapshot,
+      proposal.regressionCases,
+      [proposal.entry.frontmatter.id],
+    );
     if (proposal.operation === 'challenge') {
       if (existing === undefined || proposal.challengeReview === undefined) {
         throw new AppError(
@@ -443,6 +461,9 @@ export class KnowledgeService {
     if (proposal.challengeReview !== undefined) {
       await this.assertSafe(proposal.challengeReview, sourceContext);
     }
+    for (const testCase of proposal.regressionCases) {
+      await this.assertSafe(testCase, sourceContext);
+    }
 
     const result = await this.repository.commitUpsert(
       command.expectedHead,
@@ -454,6 +475,7 @@ export class KnowledgeService {
       },
       proposal.evidenceCards,
       proposal.challengeReview,
+      proposal.regressionCases,
     );
     const response: Record<string, unknown> = {
       status: 'committed',
@@ -461,6 +483,7 @@ export class KnowledgeService {
       changed_entry_ids: result.changedEntryIds,
       changed_evidence_ids: result.changedEvidenceIds,
       changed_review_ids: result.changedReviewIds,
+      changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
@@ -468,6 +491,7 @@ export class KnowledgeService {
         proposal.entry,
         proposal.evidenceCards,
         proposal.challengeReview,
+        proposal.regressionCases,
       ),
       result: response,
     });
@@ -555,6 +579,7 @@ export class KnowledgeService {
           entries: input.structuralEntries ?? [],
           evidenceCards: input.structuralEvidenceCards ?? [],
           challengeReviews: input.structuralChallengeReviews ?? [],
+          regressionCases: input.structuralRegressionCases ?? [],
         },
         sourceContext: input.sourceContext ?? {
           containedSourceCode: false,
@@ -580,6 +605,7 @@ export class KnowledgeService {
       {
         entry: input.transformationEntry,
         evidenceCards: input.evidenceCards ?? [],
+        regressionCases: input.regressionCases ?? [],
         sourceContext: input.sourceContext ?? {
           containedSourceCode: false,
           privateComparisonFragments: [],
@@ -617,6 +643,7 @@ export class KnowledgeService {
       entries: snapshot.entries.length,
       evidence_cards: snapshot.evidence.length,
       challenge_reviews: snapshot.reviews.length,
+      retrieval_regression_cases: snapshot.regressionCases?.length ?? 0,
       index,
       approval_mode: this.config.approvalMode,
       storage_adapter: this.repository.adapterName,
@@ -677,6 +704,7 @@ export class KnowledgeService {
           entries: prior.entries,
           evidenceCards: prior.evidenceCards,
           challengeReviews: prior.challengeReviews,
+          regressionCases: prior.regressionCases,
         }) !== inputDigest
       ) {
         throw idempotencyConflict();
@@ -698,6 +726,7 @@ export class KnowledgeService {
       entries: command.batch.entries,
       evidenceCards: command.batch.evidenceCards,
       challengeReviews: command.batch.challengeReviews,
+      regressionCases: command.batch.regressionCases ?? [],
       structuralChange: command.change,
       planDigest: command.planDigest,
       operationId: randomUUID(),
@@ -732,6 +761,7 @@ export class KnowledgeService {
       entries: proposal.entries,
       evidenceCards: proposal.evidenceCards,
       challengeReviews: proposal.challengeReviews,
+      regressionCases: proposal.regressionCases,
     };
     this.validateStructuralBatch(snapshot, proposal.structuralChange, plan, batch);
     const sourceContext: SourceContext = {
@@ -752,6 +782,7 @@ export class KnowledgeService {
       changed_entry_ids: result.changedEntryIds,
       changed_evidence_ids: result.changedEvidenceIds,
       changed_review_ids: result.changedReviewIds,
+      changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
@@ -775,8 +806,17 @@ export class KnowledgeService {
     plan: StructuralImpactPlan,
     batch: RepositoryMutationBatch,
   ): void {
+    if ((batch.regressionCases ?? []).length === 0) {
+      throw new AppError(
+        'INCOMPLETE_ENTRY',
+        'A structural commit requires at least one retrieval regression case.',
+        false,
+        'Attach a query case whose expected result includes a changed entry.',
+      );
+    }
     validateStructuralMutation(snapshot, change, plan, batch);
     const nextSnapshot = applyBatchToSnapshot(snapshot, batch);
+    validateRetrievalRegressionCases(nextSnapshot, batch.regressionCases ?? [], plan.affectedEntryIds);
     for (const entry of batch.entries) {
       const existing = snapshot.entries.find(
         (candidate) => candidate.frontmatter.id === entry.frontmatter.id,
@@ -842,6 +882,7 @@ export class KnowledgeService {
       ...batch.entries,
       ...batch.evidenceCards,
       ...batch.challengeReviews,
+      ...(batch.regressionCases ?? []),
     ]) {
       await this.assertSafe(artifact, sourceContext);
     }
@@ -862,10 +903,12 @@ export class KnowledgeService {
       );
     }
     const evidenceCards = command.evidenceCards ?? [];
+    const regressionCases = command.regressionCases ?? [];
     const inputDigest = mutationInputDigest(
       command.entry,
       evidenceCards,
       command.challengeReview,
+      regressionCases,
     );
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
     if (completed !== undefined) {
@@ -905,11 +948,19 @@ export class KnowledgeService {
         existing,
       );
     }
+    const proposalSnapshot = applyBatchToSnapshot(snapshot, {
+      entries: [command.entry],
+      evidenceCards: [],
+      challengeReviews: [],
+      regressionCases,
+    });
+    validateRetrievalRegressionCases(proposalSnapshot, regressionCases, [command.entry.frontmatter.id]);
     await this.assertSafe(command.entry, command.sourceContext);
     for (const card of evidenceCards) await this.assertSafe(card, command.sourceContext);
     if (command.challengeReview !== undefined) {
       await this.assertSafe(command.challengeReview, command.sourceContext);
     }
+    for (const testCase of regressionCases) await this.assertSafe(testCase, command.sourceContext);
     const riskLevel = classifyRisk(command.entry, evidenceCards, existing, snapshot, options);
 
     const digest = digestOf({
@@ -917,13 +968,19 @@ export class KnowledgeService {
       entry: command.entry,
       evidenceCards,
       challengeReview: command.challengeReview,
+      regressionCases,
       riskLevel,
     });
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
       if (
         prior.kind !== 'single-entry' ||
-        mutationInputDigest(prior.entry, prior.evidenceCards, prior.challengeReview) !==
+        mutationInputDigest(
+          prior.entry,
+          prior.evidenceCards,
+          prior.challengeReview,
+          prior.regressionCases,
+        ) !==
         inputDigest
       ) {
         throw new AppError(
@@ -944,6 +1001,7 @@ export class KnowledgeService {
         baseHead: expectedHead,
         entry: command.entry,
         evidenceCards,
+        regressionCases,
         ...(command.challengeReview === undefined
           ? {}
           : { challengeReview: command.challengeReview }),
@@ -968,6 +1026,7 @@ export class KnowledgeService {
       },
       evidenceCards,
       command.challengeReview,
+      regressionCases,
     );
     const response: Record<string, unknown> = {
       status: 'committed',
@@ -975,6 +1034,7 @@ export class KnowledgeService {
       changed_entry_ids: result.changedEntryIds,
       changed_evidence_ids: result.changedEvidenceIds,
       changed_review_ids: result.changedReviewIds,
+      changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
     };
     this.#mutationOutcomes.set(command.idempotencyKey, { inputDigest, result: response });
@@ -997,6 +1057,7 @@ export class KnowledgeService {
           entry_ids: proposal.entries.map((entry) => entry.frontmatter.id),
           evidence_ids: proposal.evidenceCards.map((card) => card.frontmatter.id),
           review_ids: proposal.challengeReviews.map((review) => review.frontmatter.id),
+          regression_case_ids: proposal.regressionCases.map((testCase) => testCase.id),
           source_comparison_required_on_apply: proposal.containedSourceCode,
         },
       };
@@ -1013,6 +1074,7 @@ export class KnowledgeService {
         entry_id: proposal.entry.frontmatter.id,
         evidence_ids: proposal.entry.frontmatter.evidence_ids,
         review_id: proposal.challengeReview?.frontmatter.id ?? null,
+        regression_case_ids: proposal.regressionCases.map((testCase) => testCase.id),
         title: proposal.entry.frontmatter.title,
         status: proposal.entry.frontmatter.status,
         source_comparison_required_on_apply: proposal.containedSourceCode,
@@ -1119,6 +1181,11 @@ export class KnowledgeService {
     this.admissionValidator.validateSnapshot(snapshot);
     this.evidenceValidator.validateSnapshot(snapshot);
     this.challengeReviewValidator.validateSnapshot(snapshot);
+    validateRetrievalRegressionCases(
+      snapshot,
+      snapshot.regressionCases ?? [],
+      snapshot.entries.map((entry) => entry.frontmatter.id),
+    );
     for (const entry of snapshot.entries) {
       await this.assertSafe(entry, {
         containedSourceCode: false,
@@ -1133,6 +1200,12 @@ export class KnowledgeService {
     }
     for (const review of snapshot.reviews) {
       await this.assertSafe(review, {
+        containedSourceCode: false,
+        privateComparisonFragments: [],
+      });
+    }
+    for (const testCase of snapshot.regressionCases ?? []) {
+      await this.assertSafe(testCase, {
         containedSourceCode: false,
         privateComparisonFragments: [],
       });
@@ -1259,8 +1332,9 @@ function mutationInputDigest(
   entry: KnowledgeEntry,
   evidenceCards: readonly EvidenceCard[],
   challengeReview: ChallengeReview | undefined,
+  regressionCases: readonly RetrievalRegressionCase[] = [],
 ): string {
-  return digestOf({ entry, evidenceCards, challengeReview });
+  return digestOf({ entry, evidenceCards, challengeReview, regressionCases });
 }
 
 function structuralInputDigest(
@@ -1275,11 +1349,16 @@ function applyBatchToSnapshot(
   snapshot: RepositorySnapshot,
   batch: RepositoryMutationBatch,
 ): RepositorySnapshot {
+  const submittedCaseIds = new Set((batch.regressionCases ?? []).map((testCase) => testCase.id));
   return {
     head: snapshot.head,
     entries: replaceArtifacts(snapshot.entries, batch.entries),
     evidence: replaceArtifacts(snapshot.evidence, batch.evidenceCards),
     reviews: replaceArtifacts(snapshot.reviews, batch.challengeReviews),
+    regressionCases: [
+      ...(snapshot.regressionCases ?? []).filter((testCase) => !submittedCaseIds.has(testCase.id)),
+      ...(batch.regressionCases ?? []),
+    ],
   };
 }
 

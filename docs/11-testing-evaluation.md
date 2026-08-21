@@ -63,6 +63,12 @@ return, stale 표시, relation/contradiction recall을 결정적으로 검사한
 모든 forbidden silent return과 stale flag failure 0이었다. 이는 lexical/relation adapter와 체크인된
 합성 corpus의 회귀 결과이지 실제 사용자 질의 품질의 보장은 아니다.
 
+각 canonical mutation에 함께 저장하는 `evals/regression-cases/*.json`은 별도의 commit-bound regression
+계약이다. case는 변경 entry를 target으로 가져야 하고, 구조 변경은 최소 한 case를 요구한다. 제품 코드의
+`evaluateRetrievalRegressionCases`는 현재 snapshot에서 case를 실행해 expected 누락과 forbidden 반환만
+집계하며 query·본문을 결과에 복제하지 않는다. 따라서 corpus 전체 benchmark와 개별 commit 회귀를 분리해
+관리하면서도, Git history의 각 의미 변경이 어떤 검색 기대를 보존해야 하는지 추적할 수 있다.
+
 GitHub remote-inclusive gate는 `npm run eval:github -- --repository … --token-file …`로 별도 실행한다.
 이 평가는 일회성 임시 SQLite cache에서 cold search, remote HEAD 확인을 포함하는 warm search p95,
 그리고 `repository_status`를 측정한다. fetch wrapper는 각 operation의 GitHub REST request 시간과

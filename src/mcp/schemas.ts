@@ -163,6 +163,51 @@ export const challengeReviewSchema = z
   })
   .strict();
 
+export const retrievalRegressionCaseSchema = z
+  .object({
+    schema_version: z.literal(1),
+    id: uuidV7,
+    title: z.string().min(8).max(200),
+    query: z.string().min(1).max(2_000),
+    target_entry_ids: z.array(uuidV7).min(1).max(100),
+    expected_entry_ids: z.array(uuidV7).min(1).max(100),
+    forbidden_entry_ids: z.array(uuidV7).max(100),
+    statuses: z.array(statusSchema).min(1).max(5),
+    knowledge_types: z
+      .array(z.enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide']))
+      .max(5),
+    version_context: z
+      .array(z.object({ system: z.string().min(1).max(100), version: z.string().min(1).max(160) }).strict())
+      .max(30),
+    include_deprecated: z.boolean(),
+    include_contradictions: z.boolean(),
+    intent: z.enum(['explain', 'decide', 'troubleshoot', 'verify', 'explore']),
+    created_at: dateTime,
+    updated_at: dateTime,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (new Set(value.target_entry_ids).size !== value.target_entry_ids.length) {
+      context.addIssue({ code: 'custom', path: ['target_entry_ids'], message: 'duplicate target ID' });
+    }
+    if (new Set(value.expected_entry_ids).size !== value.expected_entry_ids.length) {
+      context.addIssue({ code: 'custom', path: ['expected_entry_ids'], message: 'duplicate expected ID' });
+    }
+    if (new Set(value.forbidden_entry_ids).size !== value.forbidden_entry_ids.length) {
+      context.addIssue({ code: 'custom', path: ['forbidden_entry_ids'], message: 'duplicate forbidden ID' });
+    }
+    if (value.expected_entry_ids.some((id) => value.forbidden_entry_ids.includes(id))) {
+      context.addIssue({
+        code: 'custom',
+        path: ['forbidden_entry_ids'],
+        message: 'expected and forbidden IDs must be disjoint',
+      });
+    }
+    if (Date.parse(value.updated_at) < Date.parse(value.created_at)) {
+      context.addIssue({ code: 'custom', path: ['updated_at'], message: 'updated_at precedes created_at' });
+    }
+  });
+
 export const sourceContextSchema = z
   .object({
     contained_source_code: z.boolean(),
@@ -215,6 +260,7 @@ export const captureKnowledgeInputSchema = z
     idempotency_key: mutationId,
     entry: knowledgeEntrySchema,
     evidence: z.array(evidenceCardSchema).max(100).default([]),
+    regression_cases: z.array(retrievalRegressionCaseSchema).max(20).default([]),
     source_context: sourceContextSchema,
     capture_reason: z.string().max(1_000).optional(),
     expected_head: z.string().min(1).max(200).nullable().default(null),
@@ -230,6 +276,7 @@ export const challengeKnowledgeInputSchema = z
       .object({
         review: challengeReviewSchema,
         evidence: z.array(evidenceCardSchema).max(100),
+        regression_cases: z.array(retrievalRegressionCaseSchema).max(20).default([]),
       })
       .strict(),
     revised_entry: knowledgeEntrySchema.nullable().default(null),
@@ -290,6 +337,7 @@ export const maintainKnowledgeInputSchema = z
       .object({
         entry: knowledgeEntrySchema,
         evidence: z.array(evidenceCardSchema).max(100).default([]),
+        regression_cases: z.array(retrievalRegressionCaseSchema).max(20).default([]),
       })
       .strict()
       .nullable()
@@ -299,6 +347,7 @@ export const maintainKnowledgeInputSchema = z
         entries: z.array(knowledgeEntrySchema).min(1).max(100),
         evidence: z.array(evidenceCardSchema).max(100).default([]),
         reviews: z.array(challengeReviewSchema).max(100).default([]),
+        regression_cases: z.array(retrievalRegressionCaseSchema).max(20).default([]),
       })
       .strict()
       .nullable()

@@ -196,7 +196,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 }
 ```
 
-`evidence`는 URL 나열이 아니라 완결된 canonical evidence card 배열이다. 기존 카드 ID는 배열에 다시 보내지 않아도 되지만 현재 HEAD에 실제로 존재해야 한다. 새 카드와 수정 카드는 지식 문서가 참조해야 하며, 두 파일은 하나의 Git commit에 원자적으로 반영된다. 승인 proposal digest와 idempotency fingerprint에는 카드 전체 내용이 포함된다.
+`evidence`는 URL 나열이 아니라 완결된 canonical evidence card 배열이다. 기존 카드 ID는 배열에 다시 보내지 않아도 되지만 현재 HEAD에 실제로 존재해야 한다. 새 카드와 수정 카드는 지식 문서가 참조해야 하며, 두 파일은 하나의 Git commit에 원자적으로 반영된다. `regression_cases`를 보내면 query·기대/금지 entry·filter가 같은 commit에 저장되고, case target은 이번에 변경되는 entry여야 한다. 승인 proposal digest와 idempotency fingerprint에는 카드와 regression case 전체 내용이 포함된다.
 
 새 `entry`와 수정본은 knowledge document `schema_version: 2`를 사용한다. 원격의 v1 문서는 읽기·검색할 수 있지만 mutation 입력으로 제출하면 완결된 v2 독립 예제로 갱신할 때까지 거부된다.
 
@@ -341,6 +341,10 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 `INDEX.md`를 하나의 Git tree와 하나의 non-force Git commit으로 만들고 마지막에 ref를 한 번만 갱신한다.
 중간 blob/tree/commit 생성 실패나 HEAD 변경은 ref를 바꾸지 않는다. 삭제는 이 API에 포함되지 않으며 과거
 문서는 superseded/deprecated 상태로 보존된다.
+
+구조 변경은 `structural_transformation.regression_cases`를 최소 하나 포함해야 한다. case의
+`expected_entry_ids`에는 변경 대상이 하나 이상 포함되어야 하며, `forbidden_entry_ids`는 deprecated·superseded
+문서의 조용한 재등장을 막는 데 사용한다.
 
 ## 8. `repository_status`
 

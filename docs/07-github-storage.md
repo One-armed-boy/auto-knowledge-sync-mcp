@@ -91,6 +91,8 @@ Risk-Level: low
 - commit 한 개는 하나의 논리 작업이다.
 - 지식 문서가 새 근거를 참조하면 두 파일은 같은 commit에 있어야 하며 dangling evidence reference를 허용하지 않는다.
 - disputed 전이·해결은 해당 challenge review와 같은 commit에 있어야 한다.
+- retrieval regression case는 변경 entry와 같은 commit에 있어야 하며 commit message의
+  `Regression-Case-IDs`에 식별자만 기록한다.
 - author/committer는 사용자 설정 또는 명시적인 MCP bot identity다.
 - 업무 프로젝트, client, ticket 이름을 message에 넣지 않는다.
 - idempotency metadata는 비밀이 아닌 random ID와 digest만 포함한다.

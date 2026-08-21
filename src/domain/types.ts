@@ -138,7 +138,25 @@ export interface ChallengeReview {
   readonly markdownBody: string;
 }
 
-export type ScannableArtifact = KnowledgeEntry | EvidenceCard | ChallengeReview;
+export interface RetrievalRegressionCase {
+  readonly schema_version: 1;
+  readonly id: string;
+  readonly title: string;
+  readonly query: string;
+  readonly target_entry_ids: readonly string[];
+  readonly expected_entry_ids: readonly string[];
+  readonly forbidden_entry_ids: readonly string[];
+  readonly statuses: readonly KnowledgeStatus[];
+  readonly knowledge_types: readonly KnowledgeType[];
+  readonly version_context: readonly SearchVersionContext[];
+  readonly include_deprecated: boolean;
+  readonly include_contradictions: boolean;
+  readonly intent: SearchIntent;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export type ScannableArtifact = KnowledgeEntry | EvidenceCard | ChallengeReview | RetrievalRegressionCase;
 
 export interface SourceContext {
   readonly containedSourceCode: boolean;
@@ -162,6 +180,7 @@ export interface CommitResult {
   readonly changedEntryIds: readonly string[];
   readonly changedEvidenceIds: readonly string[];
   readonly changedReviewIds: readonly string[];
+  readonly changedRegressionCaseIds?: readonly string[];
   readonly duplicate: boolean;
 }
 
@@ -170,6 +189,7 @@ export interface RepositorySnapshot {
   readonly entries: readonly KnowledgeEntry[];
   readonly evidence: readonly EvidenceCard[];
   readonly reviews: readonly ChallengeReview[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
 }
 
 export interface SearchQuery {
@@ -226,6 +246,7 @@ export interface SingleEntryProposal extends ProposalBase {
   readonly entry: KnowledgeEntry;
   readonly evidenceCards: readonly EvidenceCard[];
   readonly challengeReview?: ChallengeReview;
+  readonly regressionCases: readonly RetrievalRegressionCase[];
   readonly operation: 'capture' | 'challenge' | 'maintain';
 }
 
@@ -234,6 +255,7 @@ export interface StructuralProposal extends ProposalBase {
   readonly entries: readonly KnowledgeEntry[];
   readonly evidenceCards: readonly EvidenceCard[];
   readonly challengeReviews: readonly ChallengeReview[];
+  readonly regressionCases: readonly RetrievalRegressionCase[];
   readonly structuralChange: {
     readonly kind: 'merge' | 'split' | 'reclassify' | 'deprecate';
     readonly sourceEntryIds: readonly string[];
@@ -250,4 +272,5 @@ export interface RepositoryMutationBatch {
   readonly entries: readonly KnowledgeEntry[];
   readonly evidenceCards: readonly EvidenceCard[];
   readonly challengeReviews: readonly ChallengeReview[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
 }

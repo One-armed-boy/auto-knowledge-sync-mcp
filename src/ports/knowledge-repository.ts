@@ -6,6 +6,7 @@ import type {
   KnowledgeEntry,
   RepositoryMutationBatch,
   RepositorySnapshot,
+  RetrievalRegressionCase,
 } from '../domain/types.js';
 import type { SearchIndexChange } from './search-index.js';
 
@@ -20,6 +21,7 @@ export interface KnowledgeRepository {
     metadata: CommitMetadata,
     evidenceCards?: readonly EvidenceCard[],
     challengeReview?: ChallengeReview,
+    regressionCases?: readonly RetrievalRegressionCase[],
   ): Promise<CommitResult>;
   commitBatch(
     expectedHead: string,

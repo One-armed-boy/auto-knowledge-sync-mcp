@@ -3,11 +3,13 @@ import type {
   EvidenceCard,
   KnowledgeEntry,
   PublicSourceEvidenceFrontmatter,
+  RetrievalRegressionCase,
 } from '../src/domain/types.js';
 
 export const ENTRY_ID = '018f1e50-7a2b-7c3d-8e4f-0123456789ab';
 export const EVIDENCE_ID = '018f1e50-7a2b-7c3d-8e4f-1123456789ab';
 export const REVIEW_ID = '018f1e50-7a2b-7c3d-8e4f-3123456789ab';
+export const REGRESSION_CASE_ID = '018f1e50-7a2b-7c3d-8e4f-5123456789ab';
 export const EVIDENCE_CLAIM =
   'A conditional write rejects a stale expected revision instead of replacing newer state.';
 
@@ -181,6 +183,29 @@ A separate synthetic distributed experiment is still needed before making claims
 ## Revision notes
 This independently written review records the challenge without copying any private system or source material.
 `,
+  };
+}
+
+export function validRegressionCase(
+  overrides: Partial<RetrievalRegressionCase> = {},
+): RetrievalRegressionCase {
+  return {
+    schema_version: 1,
+    id: REGRESSION_CASE_ID,
+    title: 'Optimistic concurrency retrieval regression',
+    query: 'optimistic concurrency repository writes',
+    target_entry_ids: [ENTRY_ID],
+    expected_entry_ids: [ENTRY_ID],
+    forbidden_entry_ids: [],
+    statuses: ['verified', 'provisional', 'disputed'],
+    knowledge_types: [],
+    version_context: [],
+    include_deprecated: false,
+    include_contradictions: true,
+    intent: 'explain',
+    created_at: '2026-08-20T10:00:00.000Z',
+    updated_at: '2026-08-20T10:00:00.000Z',
+    ...overrides,
   };
 }
 

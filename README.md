@@ -70,7 +70,8 @@
 - M5 stateless `maintain_knowledge` scan (stale/duplicate/relation/taxonomy): 완료
 - M5 merge/split/reclassify/deprecate read-only impact planner: 완료
 - M5 plan-digest-bound atomic multi-entry structural proposal writer: 완료
-- 다음 단계: M5 commit당 retrieval regression case 연결
+- M5 commit별 retrieval regression case 연결: 완료
+- 다음 단계: M5 200ms bounded inline maintenance
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

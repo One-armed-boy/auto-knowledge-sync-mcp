@@ -46,6 +46,12 @@ private GitHub repository의 구성된 기본 브랜치 HEAD가 유일한 지식
 
 `INDEX.md`는 frontmatter에서 결정적으로 재생성하는 인간용 목차다. 성능 인덱스가 아니며 검색 정확성의 근거로 사용하지 않는다. 렌더러는 현재 시각·HEAD·입력 배열 순서·호스트 locale에 의존하지 않는다. 항목은 NFKC 정규화 후 소문자화한 제목의 UTF-16 code-unit 순서로 정렬하고, 동률이면 원본 제목·knowledge type·status·canonical path·전체 immutable ID 순으로 비교한다. canonical path에는 immutable ID prefix가 들어가므로 duplicate title도 입력 순서에 따라 바뀌지 않는다. 출력은 고정된 설명 문구와 마지막 LF를 사용한다.
 
+`evals/regression-cases/*.json`은 canonical 지식 변경과 함께 저장되는 검색 회귀 계약이다. 각 case는 query, 대상 entry ID,
+기대 entry ID, 금지 entry ID와 검색 filter를 포함하며, 새·수정 entry를 최소 하나 이상 target으로 가리켜야 한다.
+구조적 merge/split/reclassify/deprecate commit은 최소 한 case를 반드시 동반한다. case와 변경 entry는 같은 Git
+commit에 저장되고, JSON 본문에는 사용자 프로젝트명·private query·민감정보를 넣지 않는다. 로컬 SQLite 인덱스는
+이 case를 저장하지 않으며, 필요할 때 원격 snapshot에서 재생성해 평가한다.
+
 조직명·사내 도메인 같은 사용자별 privacy deny rule은 원격 `policies/`에 넣지 않는다. 이 규칙은 로컬 설정 파일로만 제공한다.
 
 ## 3. 파일과 식별자

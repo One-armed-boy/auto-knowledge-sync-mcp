@@ -94,6 +94,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
         service.capture({
           entry: toDomainEntry(input.entry),
           evidenceCards: input.evidence.map(toDomainEvidence),
+          regressionCases: input.regression_cases,
           sourceContext: toSourceContext(input.source_context),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
@@ -118,6 +119,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
           revisedEntry: input.revised_entry === null ? null : toDomainEntry(input.revised_entry),
           review: toDomainReview(input.challenge.review),
           evidenceCards: input.challenge.evidence.map(toDomainEvidence),
+          regressionCases: input.challenge.regression_cases,
           sourceContext: toSourceContext(input.source_context),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
@@ -183,6 +185,8 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             input.transformation === null
               ? []
               : input.transformation.evidence.map(toDomainEvidence),
+          regressionCases:
+            input.transformation === null ? [] : input.transformation.regression_cases,
           structuralEntries:
             input.structural_transformation === null
               ? []
@@ -195,6 +199,10 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             input.structural_transformation === null
               ? []
               : input.structural_transformation.reviews.map(toDomainReview),
+          structuralRegressionCases:
+            input.structural_transformation === null
+              ? []
+              : input.structural_transformation.regression_cases,
           ...(input.source_context === undefined
             ? {}
             : { sourceContext: toSourceContext(input.source_context) }),

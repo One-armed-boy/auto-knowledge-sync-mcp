@@ -228,7 +228,7 @@ Exit gate:
 - [x] merge/split/reclassify/deprecate read-only impact planner
 - [x] plan-digest-bound atomic multi-entry structural proposal writer
 - 200ms bounded inline maintenance
-- commit당 retrieval regression case 연결
+- [x] commit당 retrieval regression case 연결
 - revert/forward-repair planner
 
 Exit gate:

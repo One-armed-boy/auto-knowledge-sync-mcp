@@ -24,6 +24,7 @@ import {
   validChallengeReview,
   validEntry,
   validEvidence,
+  validRegressionCase,
 } from './fixtures.js';
 
 class TestClock implements Clock {
@@ -72,6 +73,7 @@ describe('GitHub SSOT repository', () => {
         ],
         evidenceCards: [validEvidence()],
         challengeReviews: [],
+        regressionCases: [validRegressionCase()],
       },
       {
         operationId: 'github-structural-batch',
@@ -83,6 +85,8 @@ describe('GitHub SSOT repository', () => {
     expect(fake.commits.size).toBe(commitsBefore + 1);
     expect(result.changedEntryIds).toHaveLength(3);
     expect([...fake.files().keys()].filter((path) => path.startsWith('knowledge/'))).toHaveLength(3);
+    expect(fake.files().has(`evals/regression-cases/${validRegressionCase().id}.json`)).toBe(true);
+    expect((await repo.snapshot()).regressionCases).toHaveLength(1);
     expect(fake.files().get('INDEX.md')?.match(/^- \[/gmu)).toHaveLength(3);
   });
 

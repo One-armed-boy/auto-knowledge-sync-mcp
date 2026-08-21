@@ -6,11 +6,13 @@ import type {
   EvidenceCard,
   KnowledgeEntry,
   KnowledgeType,
+  RetrievalRegressionCase,
 } from '../../domain/types.js';
 import {
   challengeReviewSchema,
   evidenceCardSchema,
   knowledgeEntrySchema,
+  retrievalRegressionCaseSchema,
 } from '../../mcp/schemas.js';
 
 const TYPE_DIRECTORIES: Readonly<Record<KnowledgeType, string>> = {
@@ -37,6 +39,10 @@ export function evidencePath(card: EvidenceCard): string {
 export function challengeReviewPath(review: ChallengeReview): string {
   const year = String(new Date(review.frontmatter.created_at).getUTCFullYear());
   return `reviews/challenges/${year}/${slugify(review.frontmatter.title)}--${review.frontmatter.id.slice(0, 8)}.md`;
+}
+
+export function retrievalRegressionCasePath(testCase: RetrievalRegressionCase): string {
+  return `evals/regression-cases/${testCase.id}.json`;
 }
 
 export function serializeKnowledgeEntry(entry: KnowledgeEntry): string {
@@ -97,6 +103,41 @@ export function parseChallengeReview(source: string, path: string): ChallengeRev
     return { frontmatter: parsed.frontmatter, markdownBody: parsed.markdown_body };
   } catch {
     throw invalidEntry(path, 'challenge-review-schema-validation');
+  }
+}
+
+export function serializeRetrievalRegressionCase(testCase: RetrievalRegressionCase): string {
+  return `${JSON.stringify(
+    {
+      schema_version: testCase.schema_version,
+      id: testCase.id,
+      title: testCase.title,
+      query: testCase.query,
+      target_entry_ids: testCase.target_entry_ids,
+      expected_entry_ids: testCase.expected_entry_ids,
+      forbidden_entry_ids: testCase.forbidden_entry_ids,
+      statuses: testCase.statuses,
+      knowledge_types: testCase.knowledge_types,
+      version_context: testCase.version_context,
+      include_deprecated: testCase.include_deprecated,
+      include_contradictions: testCase.include_contradictions,
+      intent: testCase.intent,
+      created_at: testCase.created_at,
+      updated_at: testCase.updated_at,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+export function parseRetrievalRegressionCase(
+  source: string,
+  path: string,
+): RetrievalRegressionCase {
+  try {
+    return retrievalRegressionCaseSchema.parse(JSON.parse(source));
+  } catch {
+    throw invalidEntry(path, 'retrieval-regression-schema-validation');
   }
 }
 
