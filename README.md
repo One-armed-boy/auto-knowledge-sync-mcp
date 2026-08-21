@@ -75,7 +75,8 @@
 - M5 revert/forward-repair history impact planner: 완료 (new commit only, history rewrite/force push 금지)
 - M5 repeated consolidation regression suite: 완료 (merge → reclassify → deprecate → split → merge, 각 단계 atomic commit·retrieval 검증)
 - M6 multi-stage non-root read-only Docker image: 완료 (CI image build·stdio discovery smoke test)
-- 다음 단계: M6 multi-architecture release build
+- M6 multi-architecture release build: 완료 (GHCR amd64/arm64 manifest·immutable digest artifact)
+- 다음 단계: M6 minimal `init`, optional `init --advanced`
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

@@ -247,7 +247,7 @@ Exit gate:
 작업:
 
 - [x] multi-stage non-root read-only Docker image
-- multi-architecture release build
+- [x] multi-architecture release build
 - minimal `init`, optional `init --advanced`
 - `doctor` text/JSON output
 - Codex·Claude Code command generator

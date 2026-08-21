@@ -33,8 +33,26 @@ Dockerfile은 Node 24 patch release를 고정하고 build dependency와 producti
 `src`만 허용하는 allowlist라서 작업 디렉터리의 임의 secret/config 파일을 daemon에 전달하지 않는다. CI는 `--read-only`, capability 전체 제거,
 `no-new-privileges`, 제한된 `/tmp` tmpfs 조건에서 in-memory stdio MCP를 시작하고 initialize 및 tool
 discovery를 수행한다. GitHub mode에서는 아래 런타임 명령처럼 PAT read-only mount와 cache volume이
-추가로 필요하다. multi-architecture publish, digest pinning, SBOM/signing/provenance는 뒤따르는 M6
-release 단계의 별도 gate다.
+추가로 필요하다. multi-architecture publish는 아래 release workflow가 담당하며, installer의 digest
+pinning과 SBOM/signing/provenance는 뒤따르는 M6 release 단계의 별도 gate다.
+
+### 2.1 Multi-architecture release
+
+GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
+`linux/amd64`와 `linux/arm64`를 하나의 GHCR manifest로 publish한다. release tag는 `v`와
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.2.0`은
+`v0.2.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+
+publish 직후 registry manifest를 digest로 다시 읽어 두 platform의 존재를 확인한다. 성공한 run은
+`image-digest-<release-tag>` artifact에 다음 형식의 immutable reference 한 줄을 30일간 보관한다.
+
+```text
+ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<manifest-digest>
+```
+
+release workflow의 외부 action은 mutable major tag가 아니라 검토된 release commit SHA로 고정한다.
+이 단계는 multi-architecture build와 digest 산출만 담당하며, SBOM·signature·provenance attestation은
+후속 M6 공급망 gate에서 추가한다.
 
 이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 업그레이드는 init/upgrade 명령이 digest를 바꾸는 명시적 작업이다.
 
