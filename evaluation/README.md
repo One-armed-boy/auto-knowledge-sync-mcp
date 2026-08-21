@@ -72,3 +72,30 @@ They discard candidate output and report only aggregate metrics, safe case IDs, 
 
 The optional detector spike commands remain pinned to the historical v1 corpus until their own
 language/model fixtures and reviewed baselines are versioned. They do not inherit v2 claims implicitly.
+
+## GitHub remote-inclusive performance
+
+`npm run eval:github --` measures the actual read-only GitHub REST path with an ephemeral SQLite
+cache. It records a cold `search_knowledge` equivalent, repeated warm searches (which still check the
+remote HEAD), and `repository_status`. Each operation separately reports end-to-end time, GitHub request
+time, and request count. User approval delay and mutations are deliberately excluded.
+
+The command needs an already initialized repository containing at least one admissible knowledge entry.
+When `--query` is omitted, it selects the first entry's alias or title only in process and requires that
+the query actually returns a result; the query, title, entry content, repository slug, branch name, and
+PAT never appear in the report. The report contains only truncated SHA-256 fingerprints and aggregate
+metrics. It uses a temporary cache directory and removes it after every run.
+
+```bash
+npm run eval:github -- \
+  --repository owner/private-knowledge \
+  --token-file /absolute/path/to/github_pat \
+  --runs 20 \
+  --warmup-runs 3
+```
+
+For a representative known-match query, add `--query`. The harness issues only `GET` requests, so it
+does not create commits, blobs, or temporary files in the knowledge repository. The current SLOs are:
+cold search under 10 seconds, warm remote-inclusive search p95 under 3 seconds, and
+`repository_status` under 10 seconds. A failed SLO is a measured release-gate failure, not a reason to
+relax the threshold silently. Do not check a report from a private repository into this source repository.

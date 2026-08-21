@@ -199,6 +199,7 @@ GitHub remote-inclusive latency 측정과 나머지 파생 산출물은 다음 �
 - [x] typed 1-hop relation projection와 contradiction/alternative lane
 - [x] `search_knowledge`, `get_knowledge`
 - [x] 10k-document SQLite index benchmark harness와 초기 baseline
+- [x] GitHub GET-only remote-inclusive benchmark harness (real private test repository baseline 대기)
 - [x] query intent와 token budget
 - deterministic INDEX.md generation
 - [x] retrieval eval dataset와 harness
@@ -207,7 +208,7 @@ GitHub remote-inclusive latency 측정과 나머지 파생 산출물은 다음 �
 Exit gate:
 
 - [x] 10k-document local lexical/relation performance SLO
-- [ ] GitHub remote-inclusive performance SLO
+- [ ] GitHub remote-inclusive performance SLO (GET-only harness·fake contract 완료, 실제 private test repository baseline 대기)
 - [x] Recall@5 ≥0.85, MRR ≥0.70
 - [x] stale/version/deprecated/relation safety cases 100%
 - [x] vector off 상태가 완전한 기본 제품

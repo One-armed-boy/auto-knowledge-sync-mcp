@@ -63,6 +63,19 @@ return, stale 표시, relation/contradiction recall을 결정적으로 검사한
 모든 forbidden silent return과 stale flag failure 0이었다. 이는 lexical/relation adapter와 체크인된
 합성 corpus의 회귀 결과이지 실제 사용자 질의 품질의 보장은 아니다.
 
+GitHub remote-inclusive gate는 `npm run eval:github -- --repository … --token-file …`로 별도 실행한다.
+이 평가는 일회성 임시 SQLite cache에서 cold search, remote HEAD 확인을 포함하는 warm search p95,
+그리고 `repository_status`를 측정한다. fetch wrapper는 각 operation의 GitHub REST request 시간과
+횟수를 aggregate로 분리하지만 URL, request body, response body, repository slug, branch, query,
+PAT는 기록하지 않는다. 커밋·blob·tree·ref write를 하지 않는 GET-only harness이며, 실제 private test
+repository와 fine-grained PAT가 있을 때만 실행 가능하다. query가 0건이면 latency를 기록하지 않고
+실패하므로 empty lookup을 valid latency로 오인하지 않는다.
+
+SLO는 cold search 10초, warm remote-inclusive search p95 3초, repository status 10초다. 사용자 승인
+대기와 mutation latency는 독립된 향후 write-path 평가 대상으로 이 gate에 포함하지 않는다. 현재
+checkout에는 실제 private test repository/PAT가 없으므로 harness와 fake contract만 확인했으며, real
+baseline artifact와 M4 exit-gate 완료 표시는 외부 실행 이후에만 추가한다.
+
 ## 4. 테스트 피라미드
 
 ### Unit
