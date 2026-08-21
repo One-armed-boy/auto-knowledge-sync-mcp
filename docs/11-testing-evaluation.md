@@ -153,6 +153,7 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 - release action 40자리 SHA pin과 signed bundle/checksum evidence 완결성
 - 모든 GitHub workflow 외부 action의 40자리 commit SHA pin
 - fresh-install gate의 Linux/macOS/Windows/WSL path·permission·MCP discovery contract
+- STDIO client smoke gate의 initialize·discovery·write·read·search contract
 - disposable private repository gate의 confirmation·approval·atomic write·cold SSOT recovery·redaction contract
 - upgrade check의 downgrade, same-version digest replacement, cross-repository, schema incompatibility 차단
 - doctor text/JSON envelope와 Codex·Claude command generator

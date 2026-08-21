@@ -86,6 +86,7 @@
 - M6 SBOM·keyless signing·provenance·platform vulnerability CI: 완료
 - M6 설치·문제해결·보안 정책과 local fresh-install gate: 완료 (실제 private repo·WSL 수동 gate 대기)
 - M6 stable Compose runtime·PAT 회전·원자적 image digest 교체: 완료 (client 재등록 불필요)
+- M6 STDIO client smoke gate: 완료 (실제 사용자 client 설정을 변경하지 않는 protocol-level gate)
 - 다음 단계: M2 실제 disposable private repository gate와 M4 remote latency baseline 실행
 - 라이선스 목표: Apache-2.0
 

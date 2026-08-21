@@ -41,6 +41,21 @@ immutable image와 read-only Docker flags, PAT 회전·image digest 변경 뒤�
 비밀과 원문 없이 JSON으로 출력하며 `setup_seconds`, `within_five_minute_budget`,
 `remote_repository_gate: not_run`을 포함한다. 이 gate는 GitHub에 commit하거나 PAT를 읽지 않는다.
 
+### 2.2.1 STDIO client smoke gate
+
+Codex와 Claude Code의 사용자 설정 파일을 자동으로 수정하지 않는 protocol-level gate도 제공한다.
+이 gate는 실제 stdio child process를 시작해 initialize, 7개 tool discovery, capture proposal/apply,
+read-after-write, search-after-write를 순서대로 검증한다.
+
+```sh
+npm run gate:client-smoke
+```
+
+`generated_client_contracts`는 두 client에 대해 생성된 등록 명령의 계약을 나타내고,
+`external_client_processes`는 의도적으로 `not_run`이다. 실제 Codex/Claude Code 설치에서의 `mcp add/get/list`,
+tool discovery와 read/write 확인은 사용자의 client 설정을 변경할 수 있으므로 release 전 수동 gate로
+실행한다. 결과 schema는 [`client-smoke-gate-report.schema.json`](../spec/schemas/client-smoke-gate-report.schema.json)이다.
+
 호스트별 계약은 [`spec/fresh-install-matrix.json`](../spec/fresh-install-matrix.json)에 고정한다.
 
 | profile | 실행 환경 | 추가 전제 |
