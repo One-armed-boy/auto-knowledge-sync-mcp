@@ -38,7 +38,8 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     'search_knowledge',
     {
       title: 'Search technical knowledge',
-      description: 'Search the disposable local index derived from the remote knowledge SSOT.',
+      description:
+        'Search the disposable local index derived from the remote knowledge SSOT and return a bounded inline maintenance health hint.',
       inputSchema: searchKnowledgeInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

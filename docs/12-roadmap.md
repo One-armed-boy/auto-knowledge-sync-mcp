@@ -227,7 +227,7 @@ Exit gate:
 - [x] deterministic duplicate-title, broken relation, taxonomy, stale detectors
 - [x] merge/split/reclassify/deprecate read-only impact planner
 - [x] plan-digest-bound atomic multi-entry structural proposal writer
-- 200ms bounded inline maintenance
+- [x] 200ms bounded inline maintenance (validated frontmatter, ephemeral cache, p95 evaluator)
 - [x] commit당 retrieval regression case 연결
 - revert/forward-repair planner
 

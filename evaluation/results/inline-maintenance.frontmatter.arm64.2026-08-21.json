@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "inline-maintenance.frontmatter.v1",
+  "runtime": "v24.14.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "documents": 10000,
+  "runs": 50,
+  "metrics": {
+    "p50_ms": 68.66,
+    "p95_ms": 110.96,
+    "max_ms": 136.53,
+    "complete_scans": 50,
+    "partial_scans": 0
+  },
+  "scope": "Validated frontmatter scan only; remote HEAD lookup, repository snapshot, privacy validation, and derived-index refresh are measured separately.",
+  "slo": {
+    "p95_under_200ms": true
+  }
+}

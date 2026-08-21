@@ -45,6 +45,12 @@ SLO:
 
 GitHub network latency와 사용자 승인 대기는 별도 측정한다. vector 기능은 모델 다운로드, embed, query, memory, disk를 분리 보고한다.
 
+`npm run eval:inline-maintenance`는 서비스가 HEAD별로 보관하는 검증된 frontmatter 파생본을
+10,000개 synthetic entry에 적용해 200ms budget을 반복 측정한다. 이 결과는 snapshot 로딩,
+GitHub HEAD 조회, privacy 재검사, SQLite 갱신을 포함하지 않는 순수 metadata scan baseline이다.
+그 경계 밖의 원격·index 비용은 각각의 검색/원격 성능 평가에서 따로 보고하며, 인라인 경로가
+로컬 영속 큐나 원격 정본을 생성하지 않는지도 계약 테스트로 확인한다.
+
 `npm run eval:search`는 동일한 SQLite FTS5 indexer에 10,000개 synthetic document, 50,000개
 section, 10,000개 typed relation을 넣어 full rebuild, 실제 hit가 있는 warm lexical query,
 1-hop relation expansion, 단일 변경 문서 incremental update를 측정한다. v1은 query serial을 alias와

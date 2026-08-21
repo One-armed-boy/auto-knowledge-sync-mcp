@@ -71,7 +71,8 @@
 - M5 merge/split/reclassify/deprecate read-only impact planner: 완료
 - M5 plan-digest-bound atomic multi-entry structural proposal writer: 완료
 - M5 commit별 retrieval regression case 연결: 완료
-- 다음 단계: M5 200ms bounded inline maintenance
+- M5 200ms bounded inline maintenance: 완료 (`inline_maintenance`, ephemeral validated-frontmatter cache)
+- 다음 단계: M5 revert/forward-repair planner
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -129,4 +130,4 @@ node dist/cli.js serve --stdio \
 
 현재 등록되는 도구는 `search_knowledge`, `get_knowledge`, `capture_knowledge`, `challenge_knowledge`, `apply_proposal`, `maintain_knowledge`, `repository_status`입니다. 모든 mutation은 완결성·민감정보·코드 독립성 검사를 거치며, 기본 승인 모드는 `always`입니다.
 
-`npm run check`는 lint, strict typecheck, 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드와 102건의 versioned privacy suite를 실행합니다. v2는 정확한 v1 SHA에 한국어·영어·일본어 contextual identifier와 Python·Go·Java·Rust clone/benign control을 추가합니다. `npm run eval:leakage`는 같은 테스트 묶음에 포함된 전체 현재 sink canary gate만 따로 실행합니다. 평가 report에는 payload가 아니라 안전한 case ID·category·집계 지표만 포함됩니다.
+`npm run check`는 lint, strict typecheck, 단위·MCP·GitHub 계약 테스트, 프로덕션 빌드와 102건의 versioned privacy suite를 실행합니다. v2는 정확한 v1 SHA에 한국어·영어·일본어 contextual identifier와 Python·Go·Java·Rust clone/benign control을 추가합니다. `npm run eval:leakage`는 같은 테스트 묶음에 포함된 전체 현재 sink canary gate만 따로 실행합니다. `npm run eval:inline-maintenance`는 10,000개 synthetic frontmatter에 대한 호출 기반 metadata 검사 p95가 200ms 이내인지 측정합니다. 평가 report에는 payload가 아니라 안전한 case ID·category·집계 지표만 포함됩니다.

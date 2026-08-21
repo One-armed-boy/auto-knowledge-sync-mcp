@@ -17,6 +17,7 @@
     "eval:privacy": "npm run build --silent && npm run eval:privacy:built",
     "eval:privacy:built": "node dist/evaluation/run-privacy-evaluation.js",
     "eval:leakage": "npm run build --silent && vitest run test/leakage-canary.test.ts",
+    "eval:inline-maintenance": "npm run build --silent && node dist/evaluation/run-inline-maintenance-performance.js",
     "eval:search": "npm run build --silent && node dist/evaluation/run-search-performance.js",
     "eval:github": "npm run build --silent && node dist/evaluation/run-github-remote-performance.js",
     "eval:retrieval": "npm run build --silent && node dist/evaluation/run-retrieval-evaluation.js",

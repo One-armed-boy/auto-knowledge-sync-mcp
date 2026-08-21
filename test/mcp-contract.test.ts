@@ -186,7 +186,15 @@ describe('MCP contract', () => {
     });
     expect(search.structuredContent).toMatchObject({
       ok: true,
-      data: { result_count: 1 },
+      data: {
+        result_count: 1,
+        inline_maintenance: {
+          source: 'validated-frontmatter',
+          index_fresh: true,
+          budget_ms: 200,
+          budget_exhausted: false,
+        },
+      },
     });
   });
 

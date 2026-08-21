@@ -5,6 +5,7 @@ import { AdmissionValidator } from '../domain/admission-validator.js';
 import type { AdmissionOperation } from '../domain/admission-validator.js';
 import { ChallengeReviewValidator } from '../domain/challenge-review-validator.js';
 import {
+  MAINTENANCE_CHECKS,
   scanMaintenance,
   type MaintenanceCheck,
   type MaintenanceScope,
@@ -126,6 +127,31 @@ interface MutationCommand extends CaptureCommand {
   readonly challengeReview?: ChallengeReview;
 }
 
+interface InlineMaintenanceSnapshot {
+  readonly head: string;
+  readonly entries: readonly KnowledgeEntry[];
+}
+
+interface InlineMaintenanceReport {
+  readonly status: 'healthy' | 'attention' | 'partial';
+  readonly source: 'validated-frontmatter';
+  readonly repository_head: string;
+  readonly index_head: string;
+  readonly index_fresh: boolean;
+  readonly checks_run: readonly MaintenanceCheck[];
+  readonly scanned_entries: number;
+  readonly candidate_count: number;
+  readonly candidates: readonly {
+    readonly entry_id: string;
+    readonly reasons: readonly string[];
+    readonly related_entry_ids: readonly string[];
+  }[];
+  readonly budget_ms: number;
+  readonly elapsed_ms: number;
+  readonly budget_exhausted: boolean;
+  readonly candidate_limit_reached: boolean;
+}
+
 export class KnowledgeService {
   #initialization: Promise<void> | undefined;
   #validatedRepositoryHead: string | undefined;
@@ -142,6 +168,7 @@ export class KnowledgeService {
       readonly result: Record<string, unknown>;
     }
   >();
+  #inlineMaintenanceSnapshot: InlineMaintenanceSnapshot | undefined;
 
   public constructor(
     private readonly repository: KnowledgeRepository,
@@ -173,6 +200,7 @@ export class KnowledgeService {
     } else {
       await this.refreshIndex();
     }
+    const inlineMaintenance = await this.runInlineMaintenance();
     const retrievalMode = input.retrievalMode ?? 'auto';
     const searchQuery = {
       query: input.query,
@@ -222,6 +250,7 @@ export class KnowledgeService {
       ...(retrievalMode !== 'lexical' && !relationCapable
         ? ['Relation expansion is unavailable in the configured search adapter; lexical results were returned.']
         : []),
+      ...inlineMaintenanceWarnings(inlineMaintenance),
     ];
     const relationLanes = {
       contradictions: budgetedRelations
@@ -244,6 +273,7 @@ export class KnowledgeService {
       retrieval_mode_effective:
         retrievalMode === 'lexical' || !relationCapable ? 'lexical' : 'lexical+relation',
       warnings,
+      inline_maintenance: inlineMaintenance,
       meaning_of_empty:
         budgetedHits.length === 0
           ? 'No related repository result; not evidence of absence.'
@@ -258,6 +288,7 @@ export class KnowledgeService {
   ): Promise<Record<string, unknown>> {
     await this.initialize();
     const snapshot = await this.safeSnapshot();
+    const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const entry = snapshot.entries.find((candidate) => candidate.frontmatter.id === entryId);
     if (entry === undefined) {
       throw new AppError(
@@ -288,6 +319,7 @@ export class KnowledgeService {
               markdown_body: review.markdownBody,
             }))
         : [],
+      inline_maintenance: inlineMaintenance,
     };
   }
 
@@ -302,6 +334,7 @@ export class KnowledgeService {
   public async challenge(command: ChallengeCommand): Promise<Record<string, unknown>> {
     await this.initialize();
     const snapshot = await this.safeSnapshot();
+    const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const target = snapshot.entries.find(
       (entry) => entry.frontmatter.id === command.targetEntryId,
     );
@@ -322,6 +355,7 @@ export class KnowledgeService {
       return {
         status: 'needs_revision',
         target_entry_id: command.targetEntryId,
+        inline_maintenance: inlineMaintenance,
         remediation:
           'Provide a complete revised_entry and canonical challenge review; the MCP server does not invent factual resolutions.',
       };
@@ -350,6 +384,7 @@ export class KnowledgeService {
 
   public async applyProposal(command: ApplyProposalCommand): Promise<Record<string, unknown>> {
     await this.initialize();
+    const inlineMaintenance = await this.runInlineMaintenance();
     const applied = this.#appliedProposals.get(command.proposalId);
     if (applied !== undefined) {
       if (
@@ -357,7 +392,7 @@ export class KnowledgeService {
         applied.applyIdempotencyKey === command.idempotencyKey &&
         applied.expectedHead === command.expectedHead
       ) {
-        return { ...applied.result, duplicate: true };
+        return { ...applied.result, inline_maintenance: inlineMaintenance, duplicate: true };
       }
       if (applied.applyIdempotencyKey === command.idempotencyKey) {
         throw new AppError(
@@ -396,6 +431,7 @@ export class KnowledgeService {
     }
 
     const snapshot = await this.safeSnapshot();
+    const currentInlineMaintenance = await this.runInlineMaintenance(snapshot);
     if (snapshot.head !== command.expectedHead) {
       throw new AppError(
         'HEAD_CONFLICT',
@@ -405,7 +441,7 @@ export class KnowledgeService {
       );
     }
     if (proposal.kind === 'structural-batch') {
-      return this.applyStructuralProposal(command, proposal, snapshot);
+      return this.applyStructuralProposal(command, proposal, snapshot, currentInlineMaintenance);
     }
     const existing = snapshot.entries.find(
       (entry) => entry.frontmatter.id === proposal.entry.frontmatter.id,
@@ -485,6 +521,7 @@ export class KnowledgeService {
       changed_review_ids: result.changedReviewIds,
       changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
+      inline_maintenance: currentInlineMaintenance,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
       inputDigest: mutationInputDigest(
@@ -549,11 +586,13 @@ export class KnowledgeService {
       }
       const snapshot = await this.safeSnapshot();
       const plan = planStructuralImpact(snapshot, input.structuralChange);
+      const inlineMaintenance = await this.runInlineMaintenance(snapshot);
       return {
         status: 'completed',
         repository_head: snapshot.head,
         plan_digest: digestOf({ repositoryHead: snapshot.head, plan }),
         impact_plan: structuralImpactResponse(plan),
+        inline_maintenance: inlineMaintenance,
       };
     }
 
@@ -634,6 +673,7 @@ export class KnowledgeService {
     }
     await this.initialize();
     const snapshot = await this.safeSnapshot();
+    const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const index = this.searchIndex.state();
     return {
       server_version: '0.2.0',
@@ -648,6 +688,7 @@ export class KnowledgeService {
       approval_mode: this.config.approvalMode,
       storage_adapter: this.repository.adapterName,
       health: index.head === snapshot.head ? 'healthy' : 'degraded',
+      inline_maintenance: inlineMaintenance,
       migration: { state: 'ready', pending: [] },
       diagnostics,
     };
@@ -662,6 +703,7 @@ export class KnowledgeService {
     readonly expectedHead?: string | null;
   }): Promise<Record<string, unknown>> {
     const snapshot = await this.safeSnapshot();
+    const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const expectedHead = command.expectedHead ?? snapshot.head;
     if (expectedHead !== snapshot.head) throw headConflictForProposal();
     const plan = planStructuralImpact(snapshot, command.change);
@@ -680,6 +722,7 @@ export class KnowledgeService {
         repository_head: snapshot.head,
         plan_digest: currentPlanDigest,
         impact_plan: structuralImpactResponse(plan),
+        inline_maintenance: inlineMaintenance,
         remediation: 'Resolve every structural impact blocker before submitting a proposal.',
       };
     }
@@ -694,7 +737,7 @@ export class KnowledgeService {
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
     if (completed !== undefined) {
       if (completed.inputDigest !== inputDigest) throw idempotencyConflict();
-      return { ...completed.result, duplicate: true };
+      return { ...completed.result, inline_maintenance: inlineMaintenance, duplicate: true };
     }
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
@@ -709,7 +752,7 @@ export class KnowledgeService {
       ) {
         throw idempotencyConflict();
       }
-      return this.approvalResult(prior);
+      return this.approvalResult(prior, inlineMaintenance);
     }
 
     const proposal: StructuralProposal = {
@@ -737,13 +780,14 @@ export class KnowledgeService {
       expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
     };
     this.proposalStore.put(proposal);
-    return this.approvalResult(proposal);
+    return this.approvalResult(proposal, inlineMaintenance);
   }
 
   private async applyStructuralProposal(
     command: ApplyProposalCommand,
     proposal: StructuralProposal,
     snapshot: RepositorySnapshot,
+    inlineMaintenance: InlineMaintenanceReport,
   ): Promise<Record<string, unknown>> {
     const plan = planStructuralImpact(snapshot, proposal.structuralChange);
     if (
@@ -784,6 +828,7 @@ export class KnowledgeService {
       changed_review_ids: result.changedReviewIds,
       changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
+      inline_maintenance: inlineMaintenance,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
       inputDigest: structuralInputDigest(proposal.structuralChange, proposal.planDigest, batch),
@@ -893,6 +938,7 @@ export class KnowledgeService {
     options: MutationOptions,
   ): Promise<Record<string, unknown>> {
     const snapshot = await this.safeSnapshot();
+    const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const expectedHead = command.expectedHead ?? snapshot.head;
     if (expectedHead !== snapshot.head) {
       throw new AppError(
@@ -920,7 +966,7 @@ export class KnowledgeService {
           'Use a new idempotency key for a different mutation.',
         );
       }
-      return { ...completed.result, duplicate: true };
+      return { ...completed.result, inline_maintenance: inlineMaintenance, duplicate: true };
     }
     const existing = snapshot.entries.find(
       (entry) => entry.frontmatter.id === command.entry.frontmatter.id,
@@ -990,7 +1036,7 @@ export class KnowledgeService {
           'Use a new idempotency key for a different mutation.',
         );
       }
-      return this.approvalResult(prior);
+      return this.approvalResult(prior, inlineMaintenance);
     }
 
     if (this.requiresApproval(options, riskLevel)) {
@@ -1013,7 +1059,7 @@ export class KnowledgeService {
         expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
       } as const;
       this.proposalStore.put(proposal);
-      return this.approvalResult(proposal);
+      return this.approvalResult(proposal, inlineMaintenance);
     }
 
     const result = await this.repository.commitUpsert(
@@ -1036,13 +1082,17 @@ export class KnowledgeService {
       changed_review_ids: result.changedReviewIds,
       changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
+      inline_maintenance: inlineMaintenance,
     };
     this.#mutationOutcomes.set(command.idempotencyKey, { inputDigest, result: response });
     await this.refreshIndex();
     return response;
   }
 
-  private approvalResult(proposal: Proposal): Record<string, unknown> {
+  private approvalResult(
+    proposal: Proposal,
+    inlineMaintenance?: InlineMaintenanceReport,
+  ): Record<string, unknown> {
     if (proposal.kind === 'structural-batch') {
       return {
         status: 'approval_required',
@@ -1060,6 +1110,7 @@ export class KnowledgeService {
           regression_case_ids: proposal.regressionCases.map((testCase) => testCase.id),
           source_comparison_required_on_apply: proposal.containedSourceCode,
         },
+        ...(inlineMaintenance === undefined ? {} : { inline_maintenance: inlineMaintenance }),
       };
     }
     return {
@@ -1079,6 +1130,7 @@ export class KnowledgeService {
         status: proposal.entry.frontmatter.status,
         source_comparison_required_on_apply: proposal.containedSourceCode,
       },
+      ...(inlineMaintenance === undefined ? {} : { inline_maintenance: inlineMaintenance }),
     };
   }
 
@@ -1127,6 +1179,75 @@ export class KnowledgeService {
     );
   }
 
+  private async runInlineMaintenance(
+    snapshot?: RepositorySnapshot,
+  ): Promise<InlineMaintenanceReport> {
+    if (snapshot !== undefined) this.rememberInlineMaintenanceSnapshot(snapshot);
+    let metadata = this.#inlineMaintenanceSnapshot;
+    if (metadata === undefined) {
+      const current = await this.safeSnapshot();
+      metadata = this.#inlineMaintenanceSnapshot;
+      // `safeSnapshot` always remembers its validated metadata. This fallback is
+      // defensive for custom repository implementations returning no entries.
+      metadata ??= { head: current.head, entries: [] };
+    }
+
+    const budgetMs = normalizeMaintenanceBudget(this.config.maintenanceBudgetMs);
+    const startedAt = performance.now();
+    const scan = scanMaintenance(
+      {
+        head: metadata.head,
+        entries: metadata.entries,
+        evidence: [],
+        reviews: [],
+      },
+      {
+        checks: MAINTENANCE_CHECKS,
+        asOf: this.clock.now(),
+        maximumCandidates: 20,
+        shouldStop: () => performance.now() - startedAt >= budgetMs,
+      },
+    );
+    const elapsedMs = Math.round((performance.now() - startedAt) * 100) / 100;
+    const index = this.searchIndex.state();
+    const indexFresh = index.fresh && index.head === metadata.head;
+    return {
+      status: scan.budgetExhausted
+        ? 'partial'
+        : scan.candidates.length > 0 || !indexFresh
+          ? 'attention'
+          : 'healthy',
+      source: 'validated-frontmatter',
+      repository_head: metadata.head,
+      index_head: index.head,
+      index_fresh: indexFresh,
+      checks_run: scan.checksRun,
+      scanned_entries: scan.scannedEntries,
+      candidate_count: scan.candidates.length,
+      candidates: scan.candidates.map((candidate) => ({
+        entry_id: candidate.entryId,
+        reasons: candidate.reasons,
+        related_entry_ids: candidate.relatedEntryIds,
+      })),
+      budget_ms: budgetMs,
+      elapsed_ms: elapsedMs,
+      budget_exhausted: scan.budgetExhausted,
+      candidate_limit_reached: scan.candidateLimitReached,
+    };
+  }
+
+  private rememberInlineMaintenanceSnapshot(snapshot: RepositorySnapshot): void {
+    this.#inlineMaintenanceSnapshot = {
+      head: snapshot.head,
+      // Inline maintenance never needs bodies, evidence, or private comparison
+      // material. Keep only validated frontmatter in this ephemeral cache.
+      entries: snapshot.entries.map((entry) => ({
+        frontmatter: entry.frontmatter,
+        markdownBody: '',
+      })),
+    };
+  }
+
   private async refreshIndex(): Promise<void> {
     const index = this.searchIndex.state();
     const incrementalRepository = this.repository as Partial<IncrementalKnowledgeRepository>;
@@ -1137,7 +1258,12 @@ export class KnowledgeService {
       typeof incrementalRepository.currentHead === 'function'
     ) {
       const currentHead = await incrementalRepository.currentHead();
-      if (currentHead === index.head) return;
+      if (currentHead === index.head) {
+        if (this.#inlineMaintenanceSnapshot?.head !== index.head) {
+          await this.safeSnapshot();
+        }
+        return;
+      }
     }
     if (
       typeof incrementalRepository.snapshotForIndex === 'function' &&
@@ -1145,6 +1271,7 @@ export class KnowledgeService {
     ) {
       const indexed = await incrementalRepository.snapshotForIndex(index.head);
       await this.assertSnapshotSafe(indexed.snapshot);
+      this.rememberInlineMaintenanceSnapshot(indexed.snapshot);
       if (index.head === indexed.snapshot.head && index.documents === indexed.snapshot.entries.length) {
         return;
       }
@@ -1173,6 +1300,7 @@ export class KnowledgeService {
   private async safeSnapshot(): Promise<RepositorySnapshot> {
     const snapshot = await this.repository.snapshot();
     await this.assertSnapshotSafe(snapshot);
+    this.rememberInlineMaintenanceSnapshot(snapshot);
     return snapshot;
   }
 
@@ -1240,6 +1368,30 @@ function structuralImpactResponse(plan: StructuralImpactPlan): Record<string, un
     atomic_commit_required: plan.atomicCommitRequired,
     ready_for_proposal: plan.readyForProposal,
   };
+}
+
+function normalizeMaintenanceBudget(value: number): number {
+  if (!Number.isFinite(value)) return 200;
+  return Math.min(Math.max(Math.round(value), 10), 5_000);
+}
+
+function inlineMaintenanceWarnings(report: InlineMaintenanceReport): readonly string[] {
+  const warnings: string[] = [];
+  if (!report.index_fresh) {
+    warnings.push(
+      'The derived search index is not at the validated repository HEAD; results may be incomplete until the index refreshes.',
+    );
+  }
+  if (report.budget_exhausted) {
+    warnings.push(
+      `Inline maintenance stopped at its ${String(report.budget_ms)}ms budget; rerun maintenance_knowledge for a complete scan.`,
+    );
+  } else if (report.candidate_count > 0) {
+    warnings.push(
+      `Inline maintenance found ${String(report.candidate_count)} metadata candidate(s); inspect their IDs with maintain_knowledge or get_knowledge.`,
+    );
+  }
+  return warnings;
 }
 
 function digestOf(value: unknown): string {

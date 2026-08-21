@@ -327,6 +327,13 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 `partial`이고 재호출해야 한다. scan은 read-only로 malformed relation을 진단할 수 있지만, 그 snapshot은
 검색·mutation 경로에서 계속 fail-closed다.
 
+`search_knowledge`, `get_knowledge`, mutation, `repository_status` 응답에는 별도의
+`inline_maintenance` metadata가 포함된다. 이는 현재 검증된 HEAD의 frontmatter에서만 파생한
+호출 기반 health hint이며 후보 ID·이유·관련 ID, index freshness, 검사 시간과 200ms budget 상태를
+반환한다. 본문이나 private fragment는 포함하지 않는다. 같은 HEAD에서는 프로세스 메모리의
+일시적 metadata를 재사용하고, HEAD 변경 시 교체한다. 이 캐시는 영속 저장소가 아니며 GitHub
+canonical tree를 대체하지 않는다.
+
 `plan`은 `structural_change`의 source/target ID와 reclassify target type만 받으며 새 문서 내용은 만들지
 않는다. 결과에는 incoming relation entry, 보존해야 할 evidence ID, 해결해야 할 open review, 기본 검색에서
 사라질 source, 필요한 원자적 변경과 blocker가 포함된다. plan digest는 HEAD의 현재 impact에 대한 식별자일

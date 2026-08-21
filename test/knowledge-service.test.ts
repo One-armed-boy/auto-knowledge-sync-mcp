@@ -6,7 +6,13 @@ import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
-import type { KnowledgeEntry, SearchHit, SearchQuery, SecurityFinding } from '../src/domain/types.js';
+import type {
+  KnowledgeEntry,
+  RepositorySnapshot,
+  SearchHit,
+  SearchQuery,
+  SecurityFinding,
+} from '../src/domain/types.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
 import type { SearchIndex, SearchIndexState } from '../src/ports/search-index.js';
@@ -67,6 +73,15 @@ class AlreadyFreshSearchIndex implements SearchIndex {
 
   public state(): SearchIndexState {
     return { head: 'memory-head-0', documents: 0, fresh: true };
+  }
+}
+
+class CountingRepository extends InMemoryKnowledgeRepository {
+  public snapshotCalls = 0;
+
+  public override snapshot(): Promise<RepositorySnapshot> {
+    this.snapshotCalls += 1;
+    return super.snapshot();
   }
 }
 
@@ -290,6 +305,58 @@ describe('KnowledgeService', () => {
     await service.initialize();
 
     expect(index.syncCalls).toBe(0);
+  });
+
+  it('runs inline maintenance from ephemeral validated frontmatter without rereading the SSOT', async () => {
+    const repository = new CountingRepository();
+    await repository.commitUpsert(
+      'memory-head-0',
+      validEntry({ tags: [] }),
+      {
+        operationId: 'inline-maintenance-seed',
+        idempotencyKey: 'inline-maintenance-seed',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+
+    await service.initialize();
+    const snapshotsAfterInitialize = repository.snapshotCalls;
+    const first = await service.search({ query: 'optimistic concurrency' });
+    const second = await service.search({ query: 'optimistic concurrency' });
+
+    expect(repository.snapshotCalls).toBe(snapshotsAfterInitialize);
+    expect(first.inline_maintenance).toMatchObject({
+      status: 'attention',
+      source: 'validated-frontmatter',
+      repository_head: 'memory-head-1',
+      index_fresh: true,
+      scanned_entries: 1,
+      candidate_count: 1,
+      candidates: [
+        {
+          entry_id: ENTRY_ID,
+          reasons: ['taxonomy:missing-tags'],
+          related_entry_ids: [],
+        },
+      ],
+      budget_ms: 200,
+      budget_exhausted: false,
+    });
+    expect(second.inline_maintenance).toMatchObject({
+      repository_head: 'memory-head-1',
+      candidate_count: 1,
+    });
+    expect(JSON.stringify(first.inline_maintenance)).not.toContain(COMPLETE_BODY);
   });
 
   it('completes the proposal, approval, commit, and search vertical slice', async () => {

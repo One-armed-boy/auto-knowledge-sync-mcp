@@ -181,6 +181,18 @@ index를 사용한다. 따라서 cycle이 있어도 한 호출 안에서 재귀�
 - 깨진 relation/status invariant
 - 기본 추가 지연 예산 200ms
 
+서비스 응답에는 `inline_maintenance`가 함께 반환된다. 이 객체는 검증을 통과한 현재 HEAD의
+frontmatter만으로 파생한 후보 ID·이유·관련 ID와 `scanned_entries`, `elapsed_ms`,
+`budget_exhausted`를 포함한다. 본문·근거 원문·private comparison fragment는 인라인 결과에
+복제하지 않는다. `status`가 `attention`이면 후보 또는 index freshness 문제가 있다는 뜻이고,
+`partial`이면 200ms 예산에 도달해 전체를 검사하지 못했다는 뜻이다.
+
+원격 HEAD가 그대로인 동안에는 이 메타데이터를 프로세스 메모리에서만 재사용해 매 호출마다
+결정적 검사를 수행한다. HEAD가 바뀌면 새 snapshot에서 교체하며, 로컬 영속 큐나 별도 정본을
+만들지 않는다. 따라서 GitHub가 유일한 SSOT이고, 컨테이너 재시작·캐시 삭제 후에도 같은
+검사를 다시 파생할 수 있다. `npm run eval:inline-maintenance`는 10,000개 synthetic
+frontmatter에 대한 이 검사 비용의 p95가 200ms 이내인지 측정한다.
+
 ### 관련 문서 challenge
 
 - search 시 contradiction/alternative lane

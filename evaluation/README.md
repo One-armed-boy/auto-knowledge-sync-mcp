@@ -1,5 +1,14 @@
 # Privacy evaluation
 
+## Inline maintenance performance
+
+`npm run eval:inline-maintenance` runs the same bounded frontmatter-only maintenance scan used by
+the service against 10,000 synthetic entries. It reports p50/p95/max latency and whether the scan
+completed before the 200ms budget. The checked-in arm64 baseline is
+`results/inline-maintenance.frontmatter.arm64.2026-08-21.json` (p95 110.96ms, all 50 scans complete).
+The benchmark intentionally excludes GitHub snapshot/HEAD latency, privacy rescanning, and derived
+SQLite index refresh; those are separate remote-inclusive or search benchmarks.
+
 `corpus/privacy.v1.json` is the immutable 57-case base corpus. `corpus/privacy-extension.v2.json`
 pins its exact ID and SHA-256 and adds 45 synthetic contextual multilingual and multi-language code
 cases without duplicating the base. Neither file contains production or user-derived material.
