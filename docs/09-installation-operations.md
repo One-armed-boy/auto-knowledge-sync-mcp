@@ -20,6 +20,22 @@ PAT 파일과 저장소 주소를 준비한 사용자가 5분 안에 연결할 �
 - release notes와 migration compatibility table
 - source build instructions
 
+현재 source checkout에서는 다음 명령으로 release와 같은 runtime stage를 로컬 빌드할 수 있다.
+
+```sh
+docker build --tag auto-knowledge-sync-mcp:local .
+DOCKER_IMAGE=auto-knowledge-sync-mcp:local npx vitest run test/docker-image.test.ts
+```
+
+Dockerfile은 Node 24 patch release를 고정하고 build dependency와 production dependency를 분리한 뒤,
+최종 stage에 `dist`, production dependency, package metadata만 복사한다. 최종 process는 `node` 사용자로
+실행하며 daemon healthcheck를 두지 않는다. Docker build context도 package metadata, TypeScript 설정,
+`src`만 허용하는 allowlist라서 작업 디렉터리의 임의 secret/config 파일을 daemon에 전달하지 않는다. CI는 `--read-only`, capability 전체 제거,
+`no-new-privileges`, 제한된 `/tmp` tmpfs 조건에서 in-memory stdio MCP를 시작하고 initialize 및 tool
+discovery를 수행한다. GitHub mode에서는 아래 런타임 명령처럼 PAT read-only mount와 cache volume이
+추가로 필요하다. multi-architecture publish, digest pinning, SBOM/signing/provenance는 뒤따르는 M6
+release 단계의 별도 gate다.
+
 이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 업그레이드는 init/upgrade 명령이 digest를 바꾸는 명시적 작업이다.
 
 ## 3. 호스트 파일

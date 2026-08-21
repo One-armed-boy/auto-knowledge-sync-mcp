@@ -31,5 +31,13 @@ jobs:
       - name: Run quality gates
         run: npm run check
 
+      - name: Build hardened runtime image
+        run: docker build --tag auto-knowledge-sync-mcp:ci .
+
+      - name: Run read-only container contract
+        env:
+          DOCKER_IMAGE: auto-knowledge-sync-mcp:ci
+        run: npx vitest run test/docker-image.test.ts
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

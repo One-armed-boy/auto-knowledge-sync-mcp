@@ -246,7 +246,7 @@ Exit gate:
 
 작업:
 
-- multi-stage non-root read-only Docker image
+- [x] multi-stage non-root read-only Docker image
 - multi-architecture release build
 - minimal `init`, optional `init --advanced`
 - `doctor` text/JSON output

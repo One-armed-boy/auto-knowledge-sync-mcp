@@ -74,7 +74,8 @@
 - M5 200ms bounded inline maintenance: 완료 (`inline_maintenance`, ephemeral validated-frontmatter cache)
 - M5 revert/forward-repair history impact planner: 완료 (new commit only, history rewrite/force push 금지)
 - M5 repeated consolidation regression suite: 완료 (merge → reclassify → deprecate → split → merge, 각 단계 atomic commit·retrieval 검증)
-- 다음 단계: M6 배포 후보
+- M6 multi-stage non-root read-only Docker image: 완료 (CI image build·stdio discovery smoke test)
+- 다음 단계: M6 multi-architecture release build
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
