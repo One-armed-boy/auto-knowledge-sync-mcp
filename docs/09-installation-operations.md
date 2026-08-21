@@ -266,18 +266,72 @@ MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출�
 - 민감 원문 최소화
 - 무거운 정리는 가능한 경우 서브에이전트로 위임
 
-installer는 사용자 승인 후 해당 client의 사용자 범위 지침 설치 명령을 출력한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
+`doctor --client-commands`는 실제 absolute path를 사용한 Codex·Claude Code 사용자 범위 등록 명령을
+생성한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
 
 ## 11. `doctor`
 
+현재 doctor는 remote repository와 migration compatibility를 네트워크 read-only 경로로 확인한다.
+기본 출력은 사람이 읽는 text이며, `--json`은 schema version이 고정된 자동화용 envelope를 출력한다.
+
 ```text
 doctor checks
-├─ Docker/runtime version
-├─ config parse and defaults
-├─ PAT file safety
-├─ GitHub auth/repository/permissions
+├─ repository private/readable
+├─ PAT push permission report
 ├─ branch and repository schema
-├─ pending migration compatibility
+├─ repository HEAD
+└─ migration compatibility
+```
+
+향후 client/runtime smoke test를 추가하더라도 기존 JSON 필드는 유지한다.
+
+```sh
+node dist/cli.js doctor --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat
+
+node dist/cli.js doctor --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat --json
+
+node dist/cli.js doctor --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat --client-commands
+```
+
+JSON 결과의 핵심 구조는 다음과 같다.
+
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "status": "pass",
+  "checks": [{ "id": "repository-private", "status": "pass", "message": "..." }],
+  "diagnostics": {},
+  "next_steps": ["Start the MCP server with serve --stdio."]
+}
+```
+
+기존 계약과의 호환을 위해 `diagnostics` 원본은 비밀 없이 그대로 보존한다. 실패가 있으면 text와
+JSON 모두 `status: fail`, 프로세스 exit code `1`을 반환한다. 경고만 있으면 `status: warn`과
+exit code `0`이다. config/PAT/auth 같은 startup 실패는 `checks: []`와 함께 `error.code`,
+`error.message`, `error.remediation`을 같은 JSON envelope에 담는다.
+
+기본 command generator는 host에 설치된 `auto-knowledge-sync` 실행 파일을 사용한다. Docker 명령이
+필요하면 mutable tag를 허용하지 않도록 digest와 host mount 경로를 명시한다.
+
+```sh
+node dist/cli.js doctor --config-file /home/user/config.yaml \
+  --token-file /home/user/github_pat --client-commands \
+  --image-ref ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<64-hex-digest> \
+  --host-config-file /home/user/config.yaml \
+  --host-token-file /home/user/github_pat
+```
+
+컨테이너 내부의 `/config/config.yaml`·`/run/secrets/github_pat` 경로를 host 경로로 추정하지 않도록
+Docker mode에서는 `--host-config-file`과 `--host-token-file`을 별도로 요구한다. 생성 명령은 PAT
+값을 포함하지 않고 read-only root, capability drop, no-new-privileges, cache volume을 유지한다.
+
+```text
+planned extensions
+├─ Docker/runtime version
 ├─ cache integrity and free space
 ├─ MCP stdio protocol smoke test
 └─ client registration hints

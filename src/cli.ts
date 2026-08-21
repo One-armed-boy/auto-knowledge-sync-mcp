@@ -15,6 +15,14 @@ import { createGitHubApplication, createInMemoryApplication } from './compositio
 import type { GitHubApplication } from './composition-root.js';
 import { AppError } from './domain/errors.js';
 import type { ApprovalMode } from './domain/types.js';
+import {
+  assertDoctorReport,
+  createDoctorReport,
+  createDoctorErrorReport,
+  formatDoctorText,
+} from './cli/doctor-output.js';
+import { generateClientCommands } from './cli/client-commands.js';
+import type { ClientCommands } from './cli/client-commands.js';
 import { createMcpServer } from './mcp/create-server.js';
 
 interface RuntimeOptions {
@@ -43,7 +51,7 @@ function main(arguments_: readonly string[]): void {
       '  auto-knowledge-sync serve --stdio --repository owner/name [--config-file path] [--token-file path] [--branch name] [--approval-mode mode] [--privacy-rules-file path] [--cache-dir path]\n' +
       '  auto-knowledge-sync serve --stdio --memory [--approval-mode mode] [--privacy-rules-file path]\n' +
       '  auto-knowledge-sync init --repository owner/name [--token-file path] [--output-dir path] [--branch name] [--advanced] [--approval-mode mode] [--privacy-rules-file path]\n' +
-      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name]\n',
+      '  auto-knowledge-sync doctor --repository owner/name [--config-file path] [--token-file path] [--branch name] [--json] [--client-commands [--image-ref ref --host-config-file path --host-token-file path]]\n',
   );
   process.exitCode = 2;
 }
@@ -135,17 +143,70 @@ async function initializeRepository(arguments_: readonly string[]): Promise<void
 }
 
 async function diagnoseRepository(arguments_: readonly string[]): Promise<void> {
-  const application = await githubApplication(arguments_);
+  let application: GitHubApplication | undefined;
   try {
+    const runtime = await resolveRuntime(arguments_);
+    application = await githubApplication(arguments_, runtime);
     const diagnostics = await application.repository.diagnostics();
-    process.stdout.write(`${JSON.stringify({ ok: true, diagnostics })}\n`);
+    const report = createDoctorReport(diagnostics, runtime.config.repositorySlug);
+    const clientCommands = createRequestedClientCommands(arguments_, runtime);
+    const outputReport =
+      clientCommands === undefined ? report : { ...report, client_commands: clientCommands };
+    assertDoctorReport(outputReport);
+    if (arguments_.includes('--json')) {
+      process.stdout.write(`${JSON.stringify(outputReport)}\n`);
+    } else {
+      process.stdout.write(formatDoctorText(outputReport));
+    }
+    if (!outputReport.ok) process.exitCode = 1;
+  } catch (error: unknown) {
+    if (!arguments_.includes('--json')) throw error;
+    const report = createDoctorErrorReport(error);
+    assertDoctorReport(report);
+    process.stdout.write(`${JSON.stringify(report)}\n`);
+    process.exitCode = 1;
   } finally {
-    application.close();
+    application?.close();
   }
 }
 
-async function githubApplication(arguments_: readonly string[]): Promise<GitHubApplication> {
-  const runtime = await resolveRuntime(arguments_);
+function createRequestedClientCommands(
+  arguments_: readonly string[],
+  runtime: RuntimeOptions,
+): ClientCommands | undefined {
+  if (!arguments_.includes('--client-commands')) return undefined;
+  const configFile = option(arguments_, '--config-file');
+  if (configFile === undefined) {
+    throw new AppError(
+      'CONFIG_INVALID',
+      '--client-commands requires --config-file.',
+      false,
+      'Pass the generated absolute config path to doctor.',
+    );
+  }
+  const tokenFile = runtime.tokenFile ?? '/run/secrets/github_pat';
+  const imageRef = option(arguments_, '--image-ref');
+  const hostConfigFile = option(arguments_, '--host-config-file');
+  const hostTokenFile = option(arguments_, '--host-token-file');
+  const cacheVolume = option(arguments_, '--cache-volume');
+  if (imageRef === undefined) {
+    return generateClientCommands({ configFile, tokenFile });
+  }
+  return generateClientCommands({
+    configFile,
+    tokenFile,
+    imageRef,
+    ...(hostConfigFile === undefined ? {} : { hostConfigFile }),
+    ...(hostTokenFile === undefined ? {} : { hostTokenFile }),
+    ...(cacheVolume === undefined ? {} : { cacheVolume }),
+  });
+}
+
+async function githubApplication(
+  arguments_: readonly string[],
+  resolvedRuntime?: RuntimeOptions,
+): Promise<GitHubApplication> {
+  const runtime = resolvedRuntime ?? (await resolveRuntime(arguments_));
   const tokenFile = runtime.tokenFile ?? '/run/secrets/github_pat';
   await readSecretFile(tokenFile);
   return createGitHubApplication({

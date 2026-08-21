@@ -249,8 +249,8 @@ Exit gate:
 - [x] multi-stage non-root read-only Docker image
 - [x] multi-architecture release build
 - [x] minimal `init`, optional `init --advanced`
-- `doctor` text/JSON output
-- Codex·Claude Code command generator
+- [x] `doctor` text/JSON output
+- [x] Codex·Claude Code command generator
 - 두 client용 capture/search instruction template
 - config compatibility adapters
 - image digest pinning과 upgrade check

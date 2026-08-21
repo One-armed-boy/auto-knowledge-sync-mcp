@@ -133,6 +133,7 @@ baseline artifact와 M4 exit-gate 완료 표시는 외부 실행 이후에만 �
 - SQLite FTS and cache corruption
 - Docker mounts and permissions
 - release workflow의 amd64/arm64 manifest와 digest artifact 계약
+- doctor text/JSON envelope와 Codex·Claude command generator
 - proposal TTL and restart
 - migration matrix
 

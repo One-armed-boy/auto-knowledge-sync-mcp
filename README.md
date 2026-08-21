@@ -77,7 +77,9 @@
 - M6 multi-stage non-root read-only Docker image: 완료 (CI image build·stdio discovery smoke test)
 - M6 multi-architecture release build: 완료 (GHCR amd64/arm64 manifest·immutable digest artifact)
 - M6 minimal `init`, optional `init --advanced`: 완료
-- 다음 단계: M6 `doctor` 출력·client command generator·config migration compatibility
+- M6 `doctor` text/JSON output: 완료
+- M6 Codex·Claude Code command generator: 완료
+- 다음 단계: M6 config migration compatibility·client instruction template
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -111,6 +113,11 @@ node dist/cli.js init \
 node dist/cli.js doctor \
   --config-file /absolute/path/to/config.yaml \
   --token-file /absolute/path/to/github_pat
+
+# 자동화용 JSON 또는 Codex·Claude Code 등록 명령
+node dist/cli.js doctor \
+  --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat --json --client-commands
 
 node dist/cli.js serve --stdio \
   --config-file /absolute/path/to/config.yaml \
