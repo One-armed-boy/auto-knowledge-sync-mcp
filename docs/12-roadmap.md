@@ -230,6 +230,7 @@ Exit gate:
 - [x] 200ms bounded inline maintenance (validated frontmatter, ephemeral cache, p95 evaluator)
 - [x] commit당 retrieval regression case 연결
 - [x] revert/forward-repair planner (bounded ancestry, dependency impact, new-commit-only policy)
+- [x] repeated consolidation regression suite (merge → reclassify → deprecate → split → merge)
 
 Exit gate:
 
@@ -237,7 +238,7 @@ Exit gate:
 - prohibited state transition 100% 거부
 - structural change가 항상 two-step approval
 - maintenance inline p95 ≤200ms
-- repeated consolidation regression suite 통과
+- [x] repeated consolidation regression suite 통과
 
 ## 9. M6 — 배포 후보
 

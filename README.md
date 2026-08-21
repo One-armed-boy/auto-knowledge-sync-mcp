@@ -73,7 +73,8 @@
 - M5 commit별 retrieval regression case 연결: 완료
 - M5 200ms bounded inline maintenance: 완료 (`inline_maintenance`, ephemeral validated-frontmatter cache)
 - M5 revert/forward-repair history impact planner: 완료 (new commit only, history rewrite/force push 금지)
-- 다음 단계: M5 repeated consolidation regression suite
+- M5 repeated consolidation regression suite: 완료 (merge → reclassify → deprecate → split → merge, 각 단계 atomic commit·retrieval 검증)
+- 다음 단계: M6 배포 후보
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

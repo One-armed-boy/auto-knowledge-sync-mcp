@@ -75,6 +75,15 @@ return, stale 표시, relation/contradiction recall을 결정적으로 검사한
 집계하며 query·본문을 결과에 복제하지 않는다. 따라서 corpus 전체 benchmark와 개별 commit 회귀를 분리해
 관리하면서도, Git history의 각 의미 변경이 어떤 검색 기대를 보존해야 하는지 추적할 수 있다.
 
+`test/repeated-consolidation.test.ts`는 이 계약을 실제 승인·적용 경로로 반복 실행한다. 합성 corpus를
+한 번 seed한 뒤 `merge → reclassify → deprecate → split → merge`를 각각 계획·proposal·approval·atomic
+commit으로 통과시키고, 매 결과 HEAD에서 새 regression case의 expected/forbidden hit를 검사한다. split과
+두 번째 merge에서는 이전 supersession·alternative inbound edge도 함께 재배선해야 하며, 각 단계는 단일
+repository revision과 하나의 regression-case 변경만 만든다. 마지막에는 service를 재생성해 Git snapshot과
+새 index만으로 최종 검색 계약을 다시 확인한다. 이 suite의 historical case는 해당 commit의 결과 snapshot에
+대한 bound contract로 평가하며, 이후 구조 변경으로 canonical ID가 superseded되는 것이 곧 과거 case의
+기대치를 현재 검색에 강제로 적용한다는 뜻은 아니다.
+
 GitHub remote-inclusive gate는 `npm run eval:github -- --repository … --token-file …`로 별도 실행한다.
 이 평가는 일회성 임시 SQLite cache에서 cold search, remote HEAD 확인을 포함하는 warm search p95,
 그리고 `repository_status`를 측정한다. fetch wrapper는 각 operation의 GitHub REST request 시간과

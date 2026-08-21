@@ -84,11 +84,17 @@ export function validateStructuralMutation(
     }
   }
 
-  const sourceIds = new Set(change.sourceEntryIds);
-  for (const incomingId of plan.incomingRelationEntryIds) {
-    const entry = entriesById.get(incomingId);
-    if (entry !== undefined && relationTargets(entry).some((id) => sourceIds.has(id))) {
-      findings.push({ category: 'incoming-relation-not-rewired', path: incomingId });
+  // Reclassification preserves the canonical ID, so existing inbound edges
+  // remain valid and do not need to be rewritten. Merge/split/deprecate may
+  // replace the referenced IDs and therefore still require an explicit
+  // rewire in every affected entry.
+  if (change.kind !== 'reclassify') {
+    const sourceIds = new Set(change.sourceEntryIds);
+    for (const incomingId of plan.incomingRelationEntryIds) {
+      const entry = entriesById.get(incomingId);
+      if (entry !== undefined && relationTargets(entry).some((id) => sourceIds.has(id))) {
+        findings.push({ category: 'incoming-relation-not-rewired', path: incomingId });
+      }
     }
   }
 
