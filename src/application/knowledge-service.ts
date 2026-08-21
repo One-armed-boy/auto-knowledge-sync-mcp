@@ -4,6 +4,11 @@ import type { AppConfig } from '../adapters/config/config.js';
 import { AdmissionValidator } from '../domain/admission-validator.js';
 import type { AdmissionOperation } from '../domain/admission-validator.js';
 import { ChallengeReviewValidator } from '../domain/challenge-review-validator.js';
+import {
+  scanMaintenance,
+  type MaintenanceCheck,
+  type MaintenanceScope,
+} from '../domain/maintenance-scan.js';
 import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
@@ -33,6 +38,7 @@ import type {
   RelationAwareSearchIndex,
   SearchIndex,
 } from '../ports/search-index.js';
+import { performance } from 'node:perf_hooks';
 
 const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
   'verified',
@@ -77,6 +83,18 @@ export interface SearchCommand {
   readonly tokenBudget?: number;
   readonly includeContradictions?: boolean;
   readonly retrievalMode?: RetrievalMode;
+}
+
+export interface MaintainCommand {
+  readonly mode: 'scan' | 'propose';
+  readonly scope?: MaintenanceScope;
+  readonly checks?: readonly MaintenanceCheck[];
+  readonly budgetMs?: number;
+  readonly transformationEntry?: KnowledgeEntry | null;
+  readonly evidenceCards?: readonly EvidenceCard[];
+  readonly sourceContext?: SourceContext;
+  readonly idempotencyKey?: string | null;
+  readonly expectedHead?: string | null;
 }
 
 interface MutationOptions {
@@ -447,36 +465,39 @@ export class KnowledgeService {
     return response;
   }
 
-  public async maintain(input: {
-    readonly mode: 'scan' | 'propose';
-    readonly budgetMs?: number;
-    readonly transformationEntry?: KnowledgeEntry | null;
-    readonly evidenceCards?: readonly EvidenceCard[];
-    readonly sourceContext?: SourceContext;
-    readonly idempotencyKey?: string | null;
-    readonly expectedHead?: string | null;
-  }): Promise<Record<string, unknown>> {
-    await this.initialize();
+  public async maintain(input: MaintainCommand): Promise<Record<string, unknown>> {
     if (input.mode === 'scan') {
-      const snapshot = await this.safeSnapshot();
-      const candidates = snapshot.entries
-        .filter((entry) => entry.frontmatter.status === 'disputed' || entry.frontmatter.volatility === 'high')
-        .slice(0, 20)
-        .map((entry) => ({
-          entry_id: entry.frontmatter.id,
-          reasons: [
-            ...(entry.frontmatter.status === 'disputed' ? ['disputed'] : []),
-            ...(entry.frontmatter.volatility === 'high' ? ['high-volatility'] : []),
-          ],
-        }));
+      const budgetMs = Math.min(input.budgetMs ?? this.config.maintenanceBudgetMs, 5_000);
+      const startedAt = performance.now();
+      // A scan derives only IDs and aggregate metadata. It intentionally bypasses
+      // admission so an operator can inspect a broken relation without creating a
+      // local queue or accepting the malformed snapshot for search/write paths.
+      const snapshot = await this.repository.snapshot();
+      const scan = scanMaintenance(snapshot, {
+        ...(input.scope === undefined ? {} : { scope: input.scope }),
+        ...(input.checks === undefined ? {} : { checks: input.checks }),
+        asOf: this.clock.now(),
+        shouldStop: () => performance.now() - startedAt >= budgetMs,
+      });
       return {
-        status: 'completed',
+        status: scan.budgetExhausted ? 'partial' : 'completed',
         repository_head: snapshot.head,
-        scanned_entries: snapshot.entries.length,
-        candidates,
-        budget_ms: Math.min(input.budgetMs ?? this.config.maintenanceBudgetMs, 5_000),
+        scanned_entries: scan.scannedEntries,
+        candidates: scan.candidates.map((candidate) => ({
+          entry_id: candidate.entryId,
+          reasons: candidate.reasons,
+          related_entry_ids: candidate.relatedEntryIds,
+        })),
+        checks_run: scan.checksRun,
+        unknown_entry_ids: scan.unknownEntryIds,
+        budget_ms: budgetMs,
+        elapsed_ms: Math.round((performance.now() - startedAt) * 100) / 100,
+        budget_exhausted: scan.budgetExhausted,
+        candidate_limit_reached: scan.candidateLimitReached,
       };
     }
+
+    await this.initialize();
 
     if (
       input.transformationEntry === undefined ||

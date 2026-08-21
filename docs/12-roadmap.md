@@ -220,11 +220,11 @@ Exit gate:
 
 작업:
 
-- `challenge_knowledge`
-- challenge/conflict review schema
-- lifecycle state transition engine
-- `maintain_knowledge` scan/propose
-- duplicate, broken relation, taxonomy, stale detectors
+- [x] `challenge_knowledge`
+- [x] challenge review schema와 open/resolved lifecycle invariant
+- [x] lifecycle state transition engine
+- [x] `maintain_knowledge` bounded scan/propose
+- [x] deterministic duplicate-title, broken relation, taxonomy, stale detectors
 - merge/split/reclassify/deprecate impact planner
 - 200ms bounded inline maintenance
 - commit당 retrieval regression case 연결

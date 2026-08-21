@@ -196,6 +196,12 @@ index를 사용한다. 따라서 cycle이 있어도 한 호출 안에서 재귀�
 
 유지보수 큐를 로컬 정본처럼 저장하지 않는다. stale, relation, status metadata에서 다시 계산한다.
 
+초기 `maintain_knowledge` scan은 entry ID와 frontmatter metadata만 사용한다. stale은 search와 같은
+volatility window를 재사용하고, duplicate는 NFKC 정규화·소문자화한 정확한 title만 후보로 삼으며,
+taxonomy는 tag가 없는 문서만 보수적으로 표시한다. broken relation scan은 write/search 전에 fail-closed될
+repository corruption을 진단할 수 있지만 수정하거나 본문을 반환하지 않는다. 후보와 이유는 ID 순으로
+결정적으로 정렬되고, 최대 20개만 반환한다.
+
 ## 12. challenge 해결
 
 1. 대상 문서와 claim 범위 식별

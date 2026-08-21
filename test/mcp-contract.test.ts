@@ -95,6 +95,24 @@ describe('MCP contract', () => {
       status: 'approval_required',
     });
 
+    const maintenance = await client.callTool({
+      name: 'maintain_knowledge',
+      arguments: {
+        mode: 'scan',
+        scope: {
+          entry_ids: [validEntry().frontmatter.id],
+          knowledge_types: ['mechanism'],
+        },
+        checks: ['taxonomy'],
+        budget_ms: 200,
+      },
+    });
+    expect(maintenance.structuredContent).toMatchObject({
+      ok: true,
+      status: 'completed',
+      data: { scanned_entries: 1, checks_run: ['taxonomy'] },
+    });
+
     const search = await client.callTool({
       name: 'search_knowledge',
       arguments: { query: 'optimistic concurrency' },

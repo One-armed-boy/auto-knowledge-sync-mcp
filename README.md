@@ -66,7 +66,9 @@
 - M4 typed 1-hop relation·contradiction/alternative lane: 완료
 - M4 GitHub remote-inclusive performance harness: 완료 (실제 private test repository baseline 대기)
 - M4 deterministic `INDEX.md` generation: 완료
-- 다음 단계: M5 evolving knowledge beta (`challenge_knowledge` lifecycle)
+- M5 `challenge_knowledge` lifecycle·open/resolved review invariant: 완료
+- M5 stateless `maintain_knowledge` scan (stale/duplicate/relation/taxonomy): 완료
+- 다음 단계: M5 merge/split/reclassify/deprecate impact planner
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

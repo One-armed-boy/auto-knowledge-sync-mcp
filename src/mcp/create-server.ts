@@ -161,6 +161,11 @@ export function createMcpServer(service: KnowledgeService): McpServer {
       toolResult(() =>
         service.maintain({
           mode: input.mode,
+          scope: {
+            entryIds: input.scope.entry_ids,
+            knowledgeTypes: input.scope.knowledge_types,
+          },
+          checks: input.checks,
           budgetMs: input.budget_ms,
           transformationEntry:
             input.transformation === null ? null : toDomainEntry(input.transformation.entry),

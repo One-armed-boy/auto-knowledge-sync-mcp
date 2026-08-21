@@ -317,6 +317,11 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - `propose`: 호스트가 작성한 merge/split/reclassify/deprecate transformation 검증
 
 구조 변경은 항상 `approval_required`다. `scan`은 재현 가능한 metadata에서 후보를 파생하며 로컬 영속 큐를 만들지 않는다.
+`scope.entry_ids`와 `scope.knowledge_types`는 교집합으로 적용한다. 기본 check는 `stale`, exact normalized
+`duplicate` title, `broken-relations`, `taxonomy`(tag 누락)다. 결과는 entry ID, reason, 그리고 duplicate의
+관련 entry ID만 포함하며 제목·본문·근거 원문을 반복하지 않는다. `budget_exhausted=true`이면 결과는
+`partial`이고 재호출해야 한다. scan은 read-only로 malformed relation을 진단할 수 있지만, 그 snapshot은
+검색·mutation 경로에서 계속 fail-closed다.
 
 ## 8. `repository_status`
 
