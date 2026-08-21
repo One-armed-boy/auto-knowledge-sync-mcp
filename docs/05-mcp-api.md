@@ -307,6 +307,9 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
   "checks": ["stale", "duplicate", "broken-relations", "taxonomy"],
   "budget_ms": 200,
   "transformation": null,
+  "structural_change": null,
+  "plan_digest": null,
+  "structural_transformation": null,
   "idempotency_key": null
 }
 ```
@@ -328,8 +331,16 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 않는다. 결과에는 incoming relation entry, 보존해야 할 evidence ID, 해결해야 할 open review, 기본 검색에서
 사라질 source, 필요한 원자적 변경과 blocker가 포함된다. plan digest는 HEAD의 현재 impact에 대한 식별자일
 뿐 승인이 아니며, 실제 변경은 완결된 transformation과 별도의 `propose → apply_proposal`을 거쳐야 한다.
-merge/split은 여러 canonical entry를 한 commit에서 변경해야 하므로 batch writer가 구현되기 전에는
-impact plan만 제공한다.
+`propose` 구조 변경은 같은 HEAD에서 다시 계산한 `plan_digest`가 일치해야 한다. 호출자는
+`structural_transformation.entries`에 impact plan의 모든 affected entry(source, target, incoming relation
+owner)를 완결된 문서로 제출하고 선택적으로 evidence/review를 함께 제출한다. 서버는 lifecycle, 전체 graph,
+evidence/review 참조, privacy와 구조 변경별 invariant를 resulting snapshot 전체에 대해 검증한다. merge/split은
+source evidence를 target 집합에 보존해야 하고 incoming relation은 source를 더 이상 가리킬 수 없다.
+
+검증을 통과해도 항상 `approval_required`이며, `apply_proposal`은 모든 entry/evidence/review blob과 결정적
+`INDEX.md`를 하나의 Git tree와 하나의 non-force Git commit으로 만들고 마지막에 ref를 한 번만 갱신한다.
+중간 blob/tree/commit 생성 실패나 HEAD 변경은 ref를 바꾸지 않는다. 삭제는 이 API에 포함되지 않으며 과거
+문서는 superseded/deprecated 상태로 보존된다.
 
 ## 8. `repository_status`
 

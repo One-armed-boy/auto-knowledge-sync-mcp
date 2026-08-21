@@ -137,6 +137,41 @@ describe('MCP contract', () => {
         },
       },
     });
+    const impactData = impact.structuredContent as {
+      readonly data: { readonly plan_digest: string; readonly repository_head: string };
+    };
+    const structuralProposal = await client.callTool({
+      name: 'maintain_knowledge',
+      arguments: {
+        mode: 'propose',
+        structural_change: {
+          kind: 'reclassify',
+          source_entry_ids: [validEntry().frontmatter.id],
+          target_entry_ids: [],
+          target_knowledge_type: 'pattern',
+        },
+        plan_digest: impactData.data.plan_digest,
+        structural_transformation: {
+          entries: [
+            mcpEntry(
+              validEntry({
+                knowledge_type: 'pattern',
+                updated_at: '2026-08-20T12:00:00.000Z',
+              }),
+            ),
+          ],
+          evidence: [],
+          reviews: [],
+        },
+        idempotency_key: 'contract-structural-reclassify',
+        expected_head: impactData.data.repository_head,
+      },
+    });
+    expect(structuralProposal.structuredContent).toMatchObject({
+      ok: true,
+      status: 'approval_required',
+      data: { safe_diff: { operation: 'structural-batch' } },
+    });
 
     const search = await client.callTool({
       name: 'search_knowledge',

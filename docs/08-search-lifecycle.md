@@ -200,6 +200,10 @@ target, reclassify는 동일 ID와 새 knowledge type, deprecate는 존재하는
 review, missing source, invalid arity, source/target overlap은 blocker다. plan은 내용을 합성하거나 commit을
 만들지 않으며 모든 structural change에 `atomic_commit_required=true`를 반환한다.
 
+구조 proposal은 현재 HEAD와 impact plan을 묶은 digest를 요구한다. impact에 포함된 모든 entry와 선택적
+evidence/review를 한 batch로 재검증하며, 승인 후에만 canonical 문서와 `INDEX.md`를 하나의 Git commit으로
+적용한다. 로컬에는 proposal TTL 동안의 일시 데이터 외에 별도 정본이나 영속 maintenance queue를 두지 않는다.
+
 유지보수 큐를 로컬 정본처럼 저장하지 않는다. stale, relation, status metadata에서 다시 계산한다.
 
 초기 `maintain_knowledge` scan은 entry ID와 frontmatter metadata만 사용한다. stale은 search와 같은

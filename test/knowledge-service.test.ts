@@ -87,6 +87,148 @@ async function application(
 }
 
 describe('KnowledgeService', () => {
+  it('applies a planned multi-entry merge as one atomic repository revision', async () => {
+    const sourceTwoId = '018f1e50-7a2b-7c3d-8e4f-2123456789ab';
+    const targetId = '018f1e50-7a2b-7c3d-8e4f-4123456789ab';
+    const repository = new InMemoryKnowledgeRepository();
+    const first = await repository.commitUpsert(
+      'memory-head-0',
+      validEntry(),
+      {
+        operationId: 'seed-source-one',
+        idempotencyKey: 'seed-source-one',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    await repository.commitUpsert(
+      first.head,
+      validEntry({ id: sourceTwoId }),
+      {
+        operationId: 'seed-source-two',
+        idempotencyKey: 'seed-source-two',
+        riskLevel: 'low',
+      },
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    const change = {
+      kind: 'merge',
+      sourceEntryIds: [ENTRY_ID, sourceTwoId],
+      targetEntryIds: [targetId],
+      targetKnowledgeType: null,
+    } as const;
+    const plan = await service.maintain({ mode: 'plan', structuralChange: change });
+    const proposal = await service.maintain({
+      mode: 'propose',
+      structuralChange: change,
+      planDigest: String(plan.plan_digest),
+      structuralEntries: [
+        validEntry({
+          status: 'superseded',
+          updated_at: '2026-08-20T12:00:00.000Z',
+          superseded_by: [targetId],
+        }),
+        validEntry({
+          id: sourceTwoId,
+          status: 'superseded',
+          updated_at: '2026-08-20T12:00:00.000Z',
+          superseded_by: [targetId],
+        }),
+        validEntry({
+          id: targetId,
+          created_at: '2026-08-20T12:00:00.000Z',
+          updated_at: '2026-08-20T12:00:00.000Z',
+          verified_at: '2026-08-20T12:00:00.000Z',
+          supersedes: [ENTRY_ID, sourceTwoId],
+        }),
+      ],
+      structuralEvidenceCards: [],
+      structuralChallengeReviews: [],
+      idempotencyKey: 'merge-structural-proposal',
+      expectedHead: String(plan.repository_head),
+    });
+
+    expect(proposal).toMatchObject({
+      status: 'approval_required',
+      risk_level: 'high',
+      safe_diff: { operation: 'structural-batch' },
+    });
+    expect((await repository.snapshot()).head).toBe('memory-head-2');
+
+    const committed = await service.applyProposal({
+      proposalId: String(proposal.proposal_id),
+      proposalDigest: String(proposal.proposal_digest),
+      idempotencyKey: 'apply-merge-structural-proposal',
+      expectedHead: String(proposal.base_head),
+    });
+    expect(committed).toMatchObject({
+      status: 'committed',
+      head: 'memory-head-3',
+      changed_entry_ids: [ENTRY_ID, sourceTwoId, targetId],
+    });
+    const snapshot = await repository.snapshot();
+    expect(snapshot.entries).toHaveLength(3);
+    expect(
+      snapshot.entries.filter((entry) => entry.frontmatter.status === 'superseded'),
+    ).toHaveLength(2);
+  });
+
+  it('applies the privacy hard gate before storing a structural proposal', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    await repository.commitUpsert(
+      'memory-head-0',
+      validEntry(),
+      {
+        operationId: 'seed-private-structural-test',
+        idempotencyKey: 'seed-private-structural-test',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner({ exactTokens: ['structural-private-canary'] }),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    const change = {
+      kind: 'reclassify',
+      sourceEntryIds: [ENTRY_ID],
+      targetEntryIds: [],
+      targetKnowledgeType: 'pattern',
+    } as const;
+    const plan = await service.maintain({ mode: 'plan', structuralChange: change });
+    await expect(
+      service.maintain({
+        mode: 'propose',
+        structuralChange: change,
+        planDigest: String(plan.plan_digest),
+        structuralEntries: [
+          {
+            ...validEntry({
+              knowledge_type: 'pattern',
+              updated_at: '2026-08-20T12:00:00.000Z',
+            }),
+            markdownBody: `${COMPLETE_BODY}\nstructural-private-canary`,
+          },
+        ],
+        idempotencyKey: 'private-structural-proposal',
+      }),
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
+    expect((await repository.snapshot()).head).toBe('memory-head-1');
+  });
+
   it('reuses an index that already represents the current repository head', async () => {
     const clock = new FixedClock();
     const index = new AlreadyFreshSearchIndex();

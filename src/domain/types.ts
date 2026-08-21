@@ -210,17 +210,44 @@ export interface RelationSearchHit extends SearchHit {
   readonly lane: RelationLane;
 }
 
-export interface Proposal {
+interface ProposalBase {
   readonly id: string;
   readonly digest: string;
   readonly baseHead: string;
-  readonly entry: KnowledgeEntry;
-  readonly evidenceCards: readonly EvidenceCard[];
-  readonly challengeReview?: ChallengeReview;
   readonly operationId: string;
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;
-  readonly operation: 'capture' | 'challenge' | 'maintain';
   readonly containedSourceCode: boolean;
   readonly expiresAt: string;
+}
+
+export interface SingleEntryProposal extends ProposalBase {
+  readonly kind: 'single-entry';
+  readonly entry: KnowledgeEntry;
+  readonly evidenceCards: readonly EvidenceCard[];
+  readonly challengeReview?: ChallengeReview;
+  readonly operation: 'capture' | 'challenge' | 'maintain';
+}
+
+export interface StructuralProposal extends ProposalBase {
+  readonly kind: 'structural-batch';
+  readonly entries: readonly KnowledgeEntry[];
+  readonly evidenceCards: readonly EvidenceCard[];
+  readonly challengeReviews: readonly ChallengeReview[];
+  readonly structuralChange: {
+    readonly kind: 'merge' | 'split' | 'reclassify' | 'deprecate';
+    readonly sourceEntryIds: readonly string[];
+    readonly targetEntryIds: readonly string[];
+    readonly targetKnowledgeType?: KnowledgeType | null;
+  };
+  readonly planDigest: string;
+  readonly operation: 'maintain';
+}
+
+export type Proposal = SingleEntryProposal | StructuralProposal;
+
+export interface RepositoryMutationBatch {
+  readonly entries: readonly KnowledgeEntry[];
+  readonly evidenceCards: readonly EvidenceCard[];
+  readonly challengeReviews: readonly ChallengeReview[];
 }

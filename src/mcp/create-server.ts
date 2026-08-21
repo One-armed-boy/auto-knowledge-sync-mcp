@@ -175,6 +175,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
                   targetEntryIds: input.structural_change.target_entry_ids,
                   targetKnowledgeType: input.structural_change.target_knowledge_type,
                 },
+          planDigest: input.plan_digest,
           budgetMs: input.budget_ms,
           transformationEntry:
             input.transformation === null ? null : toDomainEntry(input.transformation.entry),
@@ -182,6 +183,18 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             input.transformation === null
               ? []
               : input.transformation.evidence.map(toDomainEvidence),
+          structuralEntries:
+            input.structural_transformation === null
+              ? []
+              : input.structural_transformation.entries.map(toDomainEntry),
+          structuralEvidenceCards:
+            input.structural_transformation === null
+              ? []
+              : input.structural_transformation.evidence.map(toDomainEvidence),
+          structuralChallengeReviews:
+            input.structural_transformation === null
+              ? []
+              : input.structural_transformation.reviews.map(toDomainReview),
           ...(input.source_context === undefined
             ? {}
             : { sourceContext: toSourceContext(input.source_context) }),

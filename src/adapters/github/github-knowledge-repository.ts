@@ -7,6 +7,7 @@ import type {
   CommitResult,
   EvidenceCard,
   KnowledgeEntry,
+  RepositoryMutationBatch,
   RepositorySnapshot,
 } from '../../domain/types.js';
 import type { Clock } from '../../ports/clock.js';
@@ -145,26 +146,42 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     evidenceCards: readonly EvidenceCard[] = [],
     challengeReview?: ChallengeReview,
   ): Promise<CommitResult> {
+    return this.commitBatch(
+      expectedHead,
+      {
+        entries: [entry],
+        evidenceCards,
+        challengeReviews: challengeReview === undefined ? [] : [challengeReview],
+      },
+      metadata,
+    );
+  }
+
+  public async commitBatch(
+    expectedHead: string,
+    batch: RepositoryMutationBatch,
+    metadata: CommitMetadata,
+  ): Promise<CommitResult> {
+    assertValidBatch(batch);
     const branch = await this.branch();
     const currentHead = await this.client.getReference(branch);
     if (currentHead === undefined) {
       throw new AppError('REPOSITORY_EMPTY', 'The repository has not been initialized.');
     }
-    const fingerprint = operationFingerprint(
-      metadata.idempotencyKey,
-      entry,
-      evidenceCards,
-      challengeReview,
-    );
+    const fingerprint = operationFingerprint(metadata.idempotencyKey, batch);
+    const legacyFingerprint = legacySingleOperationFingerprint(metadata.idempotencyKey, batch);
     if (currentHead !== expectedHead) {
       const currentCommit = await this.client.getCommit(currentHead);
-      if (currentCommit.message?.includes(`Operation-Fingerprint: ${fingerprint}`) === true) {
+      if (
+        currentCommit.message?.includes(`Operation-Fingerprint: ${fingerprint}`) === true ||
+        (legacyFingerprint !== undefined &&
+          currentCommit.message?.includes(`Operation-Fingerprint: ${legacyFingerprint}`) === true)
+      ) {
         return {
           head: currentHead,
-          changedEntryIds: [entry.frontmatter.id],
-          changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
-          changedReviewIds:
-            challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
+          changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
+          changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
+          changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
           duplicate: true,
         };
       }
@@ -172,27 +189,33 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     }
 
     const state = await this.loadStateAt(currentHead);
+    assertNoPathCollisions(batch, state);
+    const changedEntryIds = new Set(batch.entries.map((entry) => entry.frontmatter.id));
     const nextEntries = [
-      ...state.entries.filter((candidate) => candidate.frontmatter.id !== entry.frontmatter.id),
-      entry,
+      ...state.entries.filter((candidate) => !changedEntryIds.has(candidate.frontmatter.id)),
+      ...batch.entries,
     ];
-    const newPath = knowledgePath(entry);
-    const oldPath = state.pathsById.get(entry.frontmatter.id);
-    const entryBlob = await this.client.createBlob(serializeKnowledgeEntry(entry));
     const indexBlob = await this.client.createBlob(renderIndex(nextEntries));
     const changes: {
       path: string;
       mode: '100644';
       type: 'blob';
       sha: string | null;
-    }[] = [
-      { path: newPath, mode: '100644', type: 'blob', sha: entryBlob },
-      { path: 'INDEX.md', mode: '100644', type: 'blob', sha: indexBlob },
-    ];
-    if (oldPath !== undefined && oldPath !== newPath) {
-      changes.push({ path: oldPath, mode: '100644', type: 'blob', sha: null });
+    }[] = [{ path: 'INDEX.md', mode: '100644', type: 'blob', sha: indexBlob }];
+    for (const entry of batch.entries) {
+      const newPath = knowledgePath(entry);
+      const oldPath = state.pathsById.get(entry.frontmatter.id);
+      changes.push({
+        path: newPath,
+        mode: '100644',
+        type: 'blob',
+        sha: await this.client.createBlob(serializeKnowledgeEntry(entry)),
+      });
+      if (oldPath !== undefined && oldPath !== newPath) {
+        changes.push({ path: oldPath, mode: '100644', type: 'blob', sha: null });
+      }
     }
-    for (const card of evidenceCards) {
+    for (const card of batch.evidenceCards) {
       const newEvidencePath = evidencePath(card);
       const oldEvidencePath = state.evidencePathsById.get(card.frontmatter.id);
       changes.push({
@@ -205,14 +228,14 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         changes.push({ path: oldEvidencePath, mode: '100644', type: 'blob', sha: null });
       }
     }
-    if (challengeReview !== undefined) {
-      const newReviewPath = challengeReviewPath(challengeReview);
-      const oldReviewPath = state.reviewPathsById.get(challengeReview.frontmatter.id);
+    for (const review of batch.challengeReviews) {
+      const newReviewPath = challengeReviewPath(review);
+      const oldReviewPath = state.reviewPathsById.get(review.frontmatter.id);
       changes.push({
         path: newReviewPath,
         mode: '100644',
         type: 'blob',
-        sha: await this.client.createBlob(serializeChallengeReview(challengeReview)),
+        sha: await this.client.createBlob(serializeChallengeReview(review)),
       });
       if (oldReviewPath !== undefined && oldReviewPath !== newReviewPath) {
         changes.push({ path: oldReviewPath, mode: '100644', type: 'blob', sha: null });
@@ -220,7 +243,7 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     }
     const tree = await this.client.createTree(state.treeSha, changes);
     const commit = await this.client.createCommit(
-      commitMessage(entry, evidenceCards, challengeReview, metadata, fingerprint),
+      commitMessage(batch, metadata, fingerprint),
       tree,
       currentHead,
     );
@@ -233,10 +256,9 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
         if ((await this.client.getReference(branch)) === commit) {
           return {
             head: commit,
-            changedEntryIds: [entry.frontmatter.id],
-            changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
-            changedReviewIds:
-              challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
+            changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
+            changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
+            changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
             duplicate: false,
           };
         }
@@ -253,10 +275,9 @@ export class GitHubKnowledgeRepository implements KnowledgeRepository {
     }
     return {
       head: commit,
-      changedEntryIds: [entry.frontmatter.id],
-      changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
-      changedReviewIds:
-        challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
+      changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
+      changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
+      changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
       duplicate: false,
     };
   }
@@ -548,34 +569,119 @@ function changedManagedPaths(
 
 function operationFingerprint(
   idempotencyKey: string,
-  entry: KnowledgeEntry,
-  evidenceCards: readonly EvidenceCard[],
-  challengeReview: ChallengeReview | undefined,
+  batch: RepositoryMutationBatch,
 ): string {
   return `sha256:${createHash('sha256')
-    .update(JSON.stringify({ idempotencyKey, entry, evidenceCards, challengeReview }))
+    .update(JSON.stringify({ idempotencyKey, batch }))
+    .digest('hex')}`;
+}
+
+function legacySingleOperationFingerprint(
+  idempotencyKey: string,
+  batch: RepositoryMutationBatch,
+): string | undefined {
+  if (batch.entries.length !== 1 || batch.challengeReviews.length > 1) return undefined;
+  return `sha256:${createHash('sha256')
+    .update(
+      JSON.stringify({
+        idempotencyKey,
+        entry: batch.entries[0],
+        evidenceCards: batch.evidenceCards,
+        challengeReview: batch.challengeReviews[0],
+      }),
+    )
     .digest('hex')}`;
 }
 
 function commitMessage(
-  entry: KnowledgeEntry,
-  evidenceCards: readonly EvidenceCard[],
-  challengeReview: ChallengeReview | undefined,
+  batch: RepositoryMutationBatch,
   metadata: CommitMetadata,
   fingerprint: string,
 ): string {
+  const entryIds = batch.entries.map((entry) => entry.frontmatter.id);
+  const evidenceIds = batch.evidenceCards.map((card) => card.frontmatter.id);
+  const reviewIds = batch.challengeReviews.map((review) => review.frontmatter.id);
   return [
-    `knowledge(capture): upsert ${entry.frontmatter.knowledge_type}`,
+    batch.entries.length === 1
+      ? `knowledge(capture): upsert ${batch.entries[0]?.frontmatter.knowledge_type ?? 'entry'}`
+      : `knowledge(maintain): atomic structural batch (${String(batch.entries.length)} entries)`,
     '',
-    `Entry-IDs: ${entry.frontmatter.id}`,
-    `Evidence-IDs: ${evidenceCards.map((card) => card.frontmatter.id).join(',') || 'none'}`,
-    `Review-IDs: ${challengeReview?.frontmatter.id ?? 'none'}`,
+    `Entry-IDs: ${entryIds.join(',') || 'none'}`,
+    `Evidence-IDs: ${evidenceIds.join(',') || 'none'}`,
+    `Review-IDs: ${reviewIds.join(',') || 'none'}`,
     `Operation-ID: ${metadata.operationId}`,
     'Schema-Version: 1',
     'Tool-Version: 0.2.0',
     `Risk-Level: ${metadata.riskLevel}`,
     `Operation-Fingerprint: ${fingerprint}`,
   ].join('\n');
+}
+
+function assertValidBatch(batch: RepositoryMutationBatch): void {
+  const groups = [
+    batch.entries.map((entry) => entry.frontmatter.id),
+    batch.evidenceCards.map((card) => card.frontmatter.id),
+    batch.challengeReviews.map((review) => review.frontmatter.id),
+  ];
+  if (batch.entries.length === 0 || groups.some((ids) => new Set(ids).size !== ids.length)) {
+    throw new AppError(
+      'INCOMPLETE_ENTRY',
+      'An atomic batch requires at least one entry and unique artifact IDs.',
+      false,
+      'Submit each entry, evidence card, and review at most once.',
+    );
+  }
+  const managedChanges =
+    1 + batch.entries.length * 2 + batch.evidenceCards.length * 2 + batch.challengeReviews.length * 2;
+  if (managedChanges > 201) {
+    throw new AppError(
+      'INCOMPLETE_ENTRY',
+      'The atomic batch exceeds the managed change limit.',
+      false,
+      'Reduce the structural operation to at most 100 submitted artifacts.',
+    );
+  }
+}
+
+function assertNoPathCollisions(batch: RepositoryMutationBatch, state: LoadedState): void {
+  const groups = [
+    {
+      submitted: batch.entries.map((entry) => [entry.frontmatter.id, knowledgePath(entry)] as const),
+      existing: state.pathsById,
+    },
+    {
+      submitted: batch.evidenceCards.map((card) => [card.frontmatter.id, evidencePath(card)] as const),
+      existing: state.evidencePathsById,
+    },
+    {
+      submitted: batch.challengeReviews.map(
+        (review) => [review.frontmatter.id, challengeReviewPath(review)] as const,
+      ),
+      existing: state.reviewPathsById,
+    },
+  ];
+  const collisions: string[] = [];
+  for (const group of groups) {
+    const submittedIds = new Set(group.submitted.map(([id]) => id));
+    const ownerByPath = new Map<string, string>();
+    for (const [id, path] of group.existing) {
+      if (!submittedIds.has(id)) ownerByPath.set(path, id);
+    }
+    for (const [id, path] of group.submitted) {
+      const owner = ownerByPath.get(path);
+      if (owner !== undefined && owner !== id) collisions.push(path);
+      ownerByPath.set(path, id);
+    }
+  }
+  if (collisions.length > 0) {
+    throw new AppError(
+      'INCOMPLETE_ENTRY',
+      'Two canonical artifacts resolve to the same managed repository path.',
+      false,
+      'Use distinct titles or IDs so each artifact has a unique canonical path.',
+      [...new Set(collisions)].sort().map((path) => ({ category: 'managed-path-collision', path })),
+    );
+  }
 }
 
 function headConflict(): AppError {

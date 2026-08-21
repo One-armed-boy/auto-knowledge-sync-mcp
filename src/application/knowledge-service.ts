@@ -14,6 +14,7 @@ import {
   type StructuralChange,
   type StructuralImpactPlan,
 } from '../domain/structural-impact.js';
+import { validateStructuralMutation } from '../domain/structural-mutation-validator.js';
 import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
@@ -25,11 +26,14 @@ import type {
   RepositorySnapshot,
   RetrievalMode,
   RiskLevel,
+  RepositoryMutationBatch,
   ScannableArtifact,
   SearchIntent,
   SearchHit,
   SearchVersionContext,
   SourceContext,
+  StructuralProposal,
+  Proposal,
 } from '../domain/types.js';
 import type { Clock } from '../ports/clock.js';
 import type {
@@ -95,9 +99,13 @@ export interface MaintainCommand {
   readonly scope?: MaintenanceScope;
   readonly checks?: readonly MaintenanceCheck[];
   readonly structuralChange?: StructuralChange | null;
+  readonly planDigest?: string | null;
   readonly budgetMs?: number;
   readonly transformationEntry?: KnowledgeEntry | null;
   readonly evidenceCards?: readonly EvidenceCard[];
+  readonly structuralEntries?: readonly KnowledgeEntry[];
+  readonly structuralEvidenceCards?: readonly EvidenceCard[];
+  readonly structuralChallengeReviews?: readonly ChallengeReview[];
   readonly sourceContext?: SourceContext;
   readonly idempotencyKey?: string | null;
   readonly expectedHead?: string | null;
@@ -389,6 +397,9 @@ export class KnowledgeService {
         'Regenerate the proposal from the latest repository head.',
       );
     }
+    if (proposal.kind === 'structural-batch') {
+      return this.applyStructuralProposal(command, proposal, snapshot);
+    }
     const existing = snapshot.entries.find(
       (entry) => entry.frontmatter.id === proposal.entry.frontmatter.id,
     );
@@ -522,6 +533,38 @@ export class KnowledgeService {
       };
     }
 
+    if ((input.structuralEntries?.length ?? 0) > 0) {
+      if (
+        input.structuralChange === undefined ||
+        input.structuralChange === null ||
+        input.planDigest === undefined ||
+        input.planDigest === null ||
+        input.idempotencyKey === undefined ||
+        input.idempotencyKey === null
+      ) {
+        return {
+          status: 'needs_revision',
+          remediation:
+            'A structural proposal requires structural_change, plan_digest, structural_transformation, and idempotency_key.',
+        };
+      }
+      return this.prepareStructuralProposal({
+        change: input.structuralChange,
+        planDigest: input.planDigest,
+        batch: {
+          entries: input.structuralEntries ?? [],
+          evidenceCards: input.structuralEvidenceCards ?? [],
+          challengeReviews: input.structuralChallengeReviews ?? [],
+        },
+        sourceContext: input.sourceContext ?? {
+          containedSourceCode: false,
+          privateComparisonFragments: [],
+        },
+        idempotencyKey: input.idempotencyKey,
+        ...(input.expectedHead === undefined ? {} : { expectedHead: input.expectedHead }),
+      });
+    }
+
     if (
       input.transformationEntry === undefined ||
       input.transformationEntry === null ||
@@ -581,6 +624,227 @@ export class KnowledgeService {
       migration: { state: 'ready', pending: [] },
       diagnostics,
     };
+  }
+
+  private async prepareStructuralProposal(command: {
+    readonly change: StructuralChange;
+    readonly planDigest: string;
+    readonly batch: RepositoryMutationBatch;
+    readonly sourceContext: SourceContext;
+    readonly idempotencyKey: string;
+    readonly expectedHead?: string | null;
+  }): Promise<Record<string, unknown>> {
+    const snapshot = await this.safeSnapshot();
+    const expectedHead = command.expectedHead ?? snapshot.head;
+    if (expectedHead !== snapshot.head) throw headConflictForProposal();
+    const plan = planStructuralImpact(snapshot, command.change);
+    const currentPlanDigest = digestOf({ repositoryHead: snapshot.head, plan });
+    if (command.planDigest !== currentPlanDigest) {
+      throw new AppError(
+        'HEAD_CONFLICT',
+        'The structural plan digest does not match the current repository impact plan.',
+        true,
+        'Run maintain_knowledge in plan mode again and rebuild the complete transformation.',
+      );
+    }
+    if (!plan.readyForProposal) {
+      return {
+        status: 'needs_revision',
+        repository_head: snapshot.head,
+        plan_digest: currentPlanDigest,
+        impact_plan: structuralImpactResponse(plan),
+        remediation: 'Resolve every structural impact blocker before submitting a proposal.',
+      };
+    }
+    this.validateStructuralBatch(snapshot, command.change, plan, command.batch);
+    await this.assertBatchSafe(command.batch, command.sourceContext);
+
+    const inputDigest = structuralInputDigest(
+      command.change,
+      command.planDigest,
+      command.batch,
+    );
+    const completed = this.#mutationOutcomes.get(command.idempotencyKey);
+    if (completed !== undefined) {
+      if (completed.inputDigest !== inputDigest) throw idempotencyConflict();
+      return { ...completed.result, duplicate: true };
+    }
+    const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
+    if (prior !== undefined) {
+      if (
+        prior.kind !== 'structural-batch' ||
+        structuralInputDigest(prior.structuralChange, prior.planDigest, {
+          entries: prior.entries,
+          evidenceCards: prior.evidenceCards,
+          challengeReviews: prior.challengeReviews,
+        }) !== inputDigest
+      ) {
+        throw idempotencyConflict();
+      }
+      return this.approvalResult(prior);
+    }
+
+    const proposal: StructuralProposal = {
+      kind: 'structural-batch',
+      id: randomUUID(),
+      digest: digestOf({
+        baseHead: expectedHead,
+        change: command.change,
+        planDigest: command.planDigest,
+        batch: command.batch,
+        riskLevel: 'high',
+      }),
+      baseHead: expectedHead,
+      entries: command.batch.entries,
+      evidenceCards: command.batch.evidenceCards,
+      challengeReviews: command.batch.challengeReviews,
+      structuralChange: command.change,
+      planDigest: command.planDigest,
+      operationId: randomUUID(),
+      idempotencyKey: command.idempotencyKey,
+      riskLevel: 'high',
+      operation: 'maintain',
+      containedSourceCode: command.sourceContext.containedSourceCode,
+      expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
+    };
+    this.proposalStore.put(proposal);
+    return this.approvalResult(proposal);
+  }
+
+  private async applyStructuralProposal(
+    command: ApplyProposalCommand,
+    proposal: StructuralProposal,
+    snapshot: RepositorySnapshot,
+  ): Promise<Record<string, unknown>> {
+    const plan = planStructuralImpact(snapshot, proposal.structuralChange);
+    if (
+      proposal.planDigest !== digestOf({ repositoryHead: snapshot.head, plan }) ||
+      !plan.readyForProposal
+    ) {
+      throw new AppError(
+        'HEAD_CONFLICT',
+        'The approved structural impact plan is no longer valid.',
+        true,
+        'Regenerate and approve the structural proposal from the latest repository state.',
+      );
+    }
+    const batch: RepositoryMutationBatch = {
+      entries: proposal.entries,
+      evidenceCards: proposal.evidenceCards,
+      challengeReviews: proposal.challengeReviews,
+    };
+    this.validateStructuralBatch(snapshot, proposal.structuralChange, plan, batch);
+    const sourceContext: SourceContext = {
+      containedSourceCode: proposal.containedSourceCode,
+      privateComparisonFragments: proposal.containedSourceCode
+        ? (command.sourceContext?.privateComparisonFragments ?? [])
+        : [],
+    };
+    await this.assertBatchSafe(batch, sourceContext);
+    const result = await this.repository.commitBatch(command.expectedHead, batch, {
+      operationId: proposal.operationId,
+      idempotencyKey: command.idempotencyKey,
+      riskLevel: proposal.riskLevel,
+    });
+    const response: Record<string, unknown> = {
+      status: 'committed',
+      head: result.head,
+      changed_entry_ids: result.changedEntryIds,
+      changed_evidence_ids: result.changedEvidenceIds,
+      changed_review_ids: result.changedReviewIds,
+      duplicate: result.duplicate,
+    };
+    this.#mutationOutcomes.set(proposal.idempotencyKey, {
+      inputDigest: structuralInputDigest(proposal.structuralChange, proposal.planDigest, batch),
+      result: response,
+    });
+    this.#appliedProposals.set(proposal.id, {
+      proposalDigest: proposal.digest,
+      applyIdempotencyKey: command.idempotencyKey,
+      expectedHead: command.expectedHead,
+      result: response,
+    });
+    this.proposalStore.delete(proposal.id);
+    await this.refreshIndex();
+    return response;
+  }
+
+  private validateStructuralBatch(
+    snapshot: RepositorySnapshot,
+    change: StructuralChange,
+    plan: StructuralImpactPlan,
+    batch: RepositoryMutationBatch,
+  ): void {
+    validateStructuralMutation(snapshot, change, plan, batch);
+    const nextSnapshot = applyBatchToSnapshot(snapshot, batch);
+    for (const entry of batch.entries) {
+      const existing = snapshot.entries.find(
+        (candidate) => candidate.frontmatter.id === entry.frontmatter.id,
+      );
+      this.admissionValidator.validate(entry, {
+        snapshot: nextSnapshot,
+        existing,
+        operation: 'maintain',
+      });
+      const referencedCards = batch.evidenceCards.filter((card) =>
+        entry.frontmatter.evidence_ids.includes(card.frontmatter.id),
+      );
+      this.evidenceValidator.validateSubmission(entry, referencedCards, snapshot);
+    }
+    for (const card of batch.evidenceCards) {
+      if (
+        !batch.entries.some((entry) =>
+          entry.frontmatter.evidence_ids.includes(card.frontmatter.id),
+        )
+      ) {
+        throw new AppError(
+          'INCOMPLETE_ENTRY',
+          'A structural evidence card is not referenced by an affected entry.',
+          false,
+          'Attach every submitted evidence card to at least one affected entry.',
+          [{ category: 'unreferenced-evidence-card', path: card.frontmatter.id }],
+        );
+      }
+    }
+    for (const review of batch.challengeReviews) {
+      const entry = nextSnapshot.entries.find(
+        (candidate) => candidate.frontmatter.id === review.frontmatter.target_entry_id,
+      );
+      const existing = snapshot.entries.find(
+        (candidate) => candidate.frontmatter.id === review.frontmatter.target_entry_id,
+      );
+      if (entry === undefined || existing === undefined) {
+        throw new AppError(
+          'INCOMPLETE_ENTRY',
+          'A structural challenge review requires an existing affected target entry.',
+          false,
+          'Remove the review or target an existing affected entry.',
+        );
+      }
+      this.challengeReviewValidator.validateSubmission(
+        entry,
+        review,
+        batch.evidenceCards,
+        snapshot,
+        existing,
+      );
+    }
+    this.admissionValidator.validateSnapshot(nextSnapshot);
+    this.evidenceValidator.validateSnapshot(nextSnapshot);
+    this.challengeReviewValidator.validateSnapshot(nextSnapshot);
+  }
+
+  private async assertBatchSafe(
+    batch: RepositoryMutationBatch,
+    sourceContext: SourceContext,
+  ): Promise<void> {
+    for (const artifact of [
+      ...batch.entries,
+      ...batch.evidenceCards,
+      ...batch.challengeReviews,
+    ]) {
+      await this.assertSafe(artifact, sourceContext);
+    }
   }
 
   private async prepareOrCommit(
@@ -658,6 +922,7 @@ export class KnowledgeService {
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
     if (prior !== undefined) {
       if (
+        prior.kind !== 'single-entry' ||
         mutationInputDigest(prior.entry, prior.evidenceCards, prior.challengeReview) !==
         inputDigest
       ) {
@@ -673,6 +938,7 @@ export class KnowledgeService {
 
     if (this.requiresApproval(options, riskLevel)) {
       const proposal = {
+        kind: 'single-entry',
         id: randomUUID(),
         digest,
         baseHead: expectedHead,
@@ -716,16 +982,25 @@ export class KnowledgeService {
     return response;
   }
 
-  private approvalResult(proposal: {
-    readonly id: string;
-    readonly digest: string;
-    readonly baseHead: string;
-    readonly entry: KnowledgeEntry;
-    readonly challengeReview?: ChallengeReview;
-    readonly riskLevel: RiskLevel;
-    readonly containedSourceCode: boolean;
-    readonly expiresAt: string;
-  }): Record<string, unknown> {
+  private approvalResult(proposal: Proposal): Record<string, unknown> {
+    if (proposal.kind === 'structural-batch') {
+      return {
+        status: 'approval_required',
+        proposal_id: proposal.id,
+        proposal_digest: proposal.digest,
+        base_head: proposal.baseHead,
+        expires_at: proposal.expiresAt,
+        risk_level: proposal.riskLevel,
+        safe_diff: {
+          operation: 'structural-batch',
+          structural_change: proposal.structuralChange.kind,
+          entry_ids: proposal.entries.map((entry) => entry.frontmatter.id),
+          evidence_ids: proposal.evidenceCards.map((card) => card.frontmatter.id),
+          review_ids: proposal.challengeReviews.map((review) => review.frontmatter.id),
+          source_comparison_required_on_apply: proposal.containedSourceCode,
+        },
+      };
+    }
     return {
       status: 'approval_required',
       proposal_id: proposal.id,
@@ -986,6 +1261,55 @@ function mutationInputDigest(
   challengeReview: ChallengeReview | undefined,
 ): string {
   return digestOf({ entry, evidenceCards, challengeReview });
+}
+
+function structuralInputDigest(
+  change: StructuralChange,
+  planDigest: string,
+  batch: RepositoryMutationBatch,
+): string {
+  return digestOf({ change, planDigest, batch });
+}
+
+function applyBatchToSnapshot(
+  snapshot: RepositorySnapshot,
+  batch: RepositoryMutationBatch,
+): RepositorySnapshot {
+  return {
+    head: snapshot.head,
+    entries: replaceArtifacts(snapshot.entries, batch.entries),
+    evidence: replaceArtifacts(snapshot.evidence, batch.evidenceCards),
+    reviews: replaceArtifacts(snapshot.reviews, batch.challengeReviews),
+  };
+}
+
+function replaceArtifacts<T extends { readonly frontmatter: { readonly id: string } }>(
+  existing: readonly T[],
+  submitted: readonly T[],
+): readonly T[] {
+  const submittedIds = new Set(submitted.map((artifact) => artifact.frontmatter.id));
+  return [
+    ...existing.filter((artifact) => !submittedIds.has(artifact.frontmatter.id)),
+    ...submitted,
+  ];
+}
+
+function headConflictForProposal(): AppError {
+  return new AppError(
+    'HEAD_CONFLICT',
+    'The requested base head is not the current repository head.',
+    true,
+    'Rebuild the candidate from the latest repository state.',
+  );
+}
+
+function idempotencyConflict(): AppError {
+  return new AppError(
+    'IDEMPOTENCY_CONFLICT',
+    'The idempotency key was already used with different content.',
+    false,
+    'Use a new idempotency key for a different mutation.',
+  );
 }
 
 function classifyRisk(

@@ -281,10 +281,24 @@ export const maintainKnowledgeInputSchema = z
       .strict()
       .nullable()
       .default(null),
+    plan_digest: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{64}$/u)
+      .nullable()
+      .default(null),
     transformation: z
       .object({
         entry: knowledgeEntrySchema,
         evidence: z.array(evidenceCardSchema).max(100).default([]),
+      })
+      .strict()
+      .nullable()
+      .default(null),
+    structural_transformation: z
+      .object({
+        entries: z.array(knowledgeEntrySchema).min(1).max(100),
+        evidence: z.array(evidenceCardSchema).max(100).default([]),
+        reviews: z.array(challengeReviewSchema).max(100).default([]),
       })
       .strict()
       .nullable()

@@ -57,6 +57,35 @@ function service(repo: GitHubKnowledgeRepository): KnowledgeService {
 }
 
 describe('GitHub SSOT repository', () => {
+  it('writes every artifact in a structural batch plus INDEX.md with one Git commit', async () => {
+    const fake = new FakeGitHub();
+    const repo = repository(fake);
+    const bootstrapped = await repo.bootstrap();
+    const commitsBefore = fake.commits.size;
+    const result = await repo.commitBatch(
+      bootstrapped.head,
+      {
+        entries: [
+          validEntry(),
+          validEntry({ id: '118f1e50-7a2b-7c3d-8e4f-2123456789ab' }),
+          validEntry({ id: '218f1e50-7a2b-7c3d-8e4f-4123456789ab' }),
+        ],
+        evidenceCards: [validEvidence()],
+        challengeReviews: [],
+      },
+      {
+        operationId: 'github-structural-batch',
+        idempotencyKey: 'github-structural-batch',
+        riskLevel: 'high',
+      },
+    );
+
+    expect(fake.commits.size).toBe(commitsBefore + 1);
+    expect(result.changedEntryIds).toHaveLength(3);
+    expect([...fake.files().keys()].filter((path) => path.startsWith('knowledge/'))).toHaveLength(3);
+    expect(fake.files().get('INDEX.md')?.match(/^- \[/gmu)).toHaveLength(3);
+  });
+
   it('bootstraps an empty private repository atomically and resumes idempotently', async () => {
     const fake = new FakeGitHub();
     const repo = repository(fake);

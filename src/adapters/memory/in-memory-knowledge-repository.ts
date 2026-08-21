@@ -5,6 +5,7 @@ import type {
   CommitResult,
   EvidenceCard,
   KnowledgeEntry,
+  RepositoryMutationBatch,
   RepositorySnapshot,
 } from '../../domain/types.js';
 import type { KnowledgeRepository } from '../../ports/knowledge-repository.js';
@@ -45,7 +46,24 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
     evidenceCards: readonly EvidenceCard[] = [],
     challengeReview?: ChallengeReview,
   ): Promise<CommitResult> {
-    const digest = JSON.stringify({ entry, evidenceCards, challengeReview });
+    return this.commitBatch(
+      expectedHead,
+      {
+        entries: [entry],
+        evidenceCards,
+        challengeReviews: challengeReview === undefined ? [] : [challengeReview],
+      },
+      metadata,
+    );
+  }
+
+  public commitBatch(
+    expectedHead: string,
+    batch: RepositoryMutationBatch,
+    metadata: CommitMetadata,
+  ): Promise<CommitResult> {
+    assertUniqueBatchIds(batch);
+    const digest = JSON.stringify(batch);
     const previous = this.#operationResults.get(metadata.idempotencyKey);
     if (previous !== undefined) {
       if (previous.digest !== digest) {
@@ -68,18 +86,15 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
       );
     }
 
-    this.#entries.set(entry.frontmatter.id, entry);
-    for (const card of evidenceCards) this.#evidence.set(card.frontmatter.id, card);
-    if (challengeReview !== undefined) {
-      this.#reviews.set(challengeReview.frontmatter.id, challengeReview);
-    }
+    for (const entry of batch.entries) this.#entries.set(entry.frontmatter.id, entry);
+    for (const card of batch.evidenceCards) this.#evidence.set(card.frontmatter.id, card);
+    for (const review of batch.challengeReviews) this.#reviews.set(review.frontmatter.id, review);
     this.#revision += 1;
     const result: CommitResult = {
       head: this.revisionHead(),
-      changedEntryIds: [entry.frontmatter.id],
-      changedEvidenceIds: evidenceCards.map((card) => card.frontmatter.id),
-      changedReviewIds:
-        challengeReview === undefined ? [] : [challengeReview.frontmatter.id],
+      changedEntryIds: batch.entries.map((entry) => entry.frontmatter.id),
+      changedEvidenceIds: batch.evidenceCards.map((card) => card.frontmatter.id),
+      changedReviewIds: batch.challengeReviews.map((review) => review.frontmatter.id),
       duplicate: false,
     };
     this.#operationResults.set(metadata.idempotencyKey, { digest, result });
@@ -88,5 +103,21 @@ export class InMemoryKnowledgeRepository implements KnowledgeRepository {
 
   private revisionHead(): string {
     return `memory-head-${String(this.#revision)}`;
+  }
+}
+
+function assertUniqueBatchIds(batch: RepositoryMutationBatch): void {
+  const groups = [
+    batch.entries.map((entry) => entry.frontmatter.id),
+    batch.evidenceCards.map((card) => card.frontmatter.id),
+    batch.challengeReviews.map((review) => review.frontmatter.id),
+  ];
+  if (groups.some((ids) => new Set(ids).size !== ids.length)) {
+    throw new AppError(
+      'INCOMPLETE_ENTRY',
+      'An atomic batch cannot contain duplicate artifact IDs.',
+      false,
+      'Submit each entry, evidence card, and review at most once.',
+    );
   }
 }
