@@ -37,6 +37,7 @@
 SLO:
 
 - warm lexical search p95 ≤ 500ms
+- warm 1-hop relation expansion p95 ≤ 500ms
 - warm container/tool readiness p95 ≤ 3s
 - 단일 변경 문서 lexical index p95 ≤ 2s
 - full lexical rebuild ≤ 60s
@@ -44,18 +45,22 @@ SLO:
 
 GitHub network latency와 사용자 승인 대기는 별도 측정한다. vector 기능은 모델 다운로드, embed, query, memory, disk를 분리 보고한다.
 
-`npm run eval:search`는 동일한 SQLite FTS5 indexer에 10,000개 synthetic document와 50,000개
-section을 넣어 full rebuild, warm query p50/p95, 단일 변경 문서 incremental update를 측정한다.
-검토한 네 실행의 결과는 [`search-performance.sqlite-fts5.arm64.2026-08-20.json`](../evaluation/results/search-performance.sqlite-fts5.arm64.2026-08-20.json)에
-기록했다. 2026-08-20 Node.js 24.14.0 arm64에서 관찰한 범위는 full rebuild 798.45~869.20ms,
-warm query p50 0.13~0.14ms, p95 0.22~0.74ms, 단일 변경 27.27~29.62ms였다.
-이 결과는 SQLite adapter만의 baseline이며 GitHub tree/blob/network와 전체 repository validation 시간은
-포함하지 않는다. 따라서 M4 exit gate의 remote-inclusive SLO는 아직 열려 있다.
+`npm run eval:search`는 동일한 SQLite FTS5 indexer에 10,000개 synthetic document, 50,000개
+section, 10,000개 typed relation을 넣어 full rebuild, 실제 hit가 있는 warm lexical query,
+1-hop relation expansion, 단일 변경 문서 incremental update를 측정한다. v1은 query serial을 alias와
+같이 zero-padding하지 않아 empty lookup을 측정할 수 있었으므로 audit용으로 보존하되 baseline에서는
+제외했다. 수정된 네 실행 결과는
+[`search-performance.sqlite-fts5-relations.arm64.2026-08-21.json`](../evaluation/results/search-performance.sqlite-fts5-relations.arm64.2026-08-21.json)에
+기록했다. Node.js 24.14.0 arm64에서 관찰한 범위는 full rebuild 918.53~1,533.25ms,
+warm lexical p50 0.53~0.55ms, p95 0.82~1.48ms, relation p95 55.76~69.14ms,
+단일 변경 27.18~35.95ms였다. 이 결과는 SQLite adapter만의 baseline이며 GitHub tree/blob/network와
+전체 repository validation 시간은 포함하지 않는다. 따라서 M4 exit gate의 remote-inclusive SLO는 아직 열려 있다.
 
-`npm run eval:retrieval`은 [`retrieval.v1.json`](../evaluation/corpus/retrieval.v1.json)의 합성
+`npm run eval:retrieval`은 [`retrieval.v2.json`](../evaluation/corpus/retrieval.v2.json)의 합성
 질의·문서를 SQLite adapter에 넣고 Recall@5, MRR, deprecated/version-incompatible 결과의 silent
-return, stale 표시를 결정적으로 검사한다. 2026-08-20 arm64 baseline은 8 cases에서 Recall@5 1.0,
-MRR 1.0, forbidden silent return 0, stale flag failure 0이었다. 이는 lexical adapter와 체크인된
+return, stale 표시, relation/contradiction recall을 결정적으로 검사한다. 2026-08-21 arm64 baseline은
+10 cases에서 lexical Recall@5 1.0, MRR 0.8571, relation Recall@5 1.0, contradiction recall 1.0,
+모든 forbidden silent return과 stale flag failure 0이었다. 이는 lexical/relation adapter와 체크인된
 합성 corpus의 회귀 결과이지 실제 사용자 질의 품질의 보장은 아니다.
 
 ## 4. 테스트 피라미드

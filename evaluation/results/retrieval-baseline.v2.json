@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "evaluation_id": "retrieval.sqlite-fts5.v2",
+  "corpus_sha256": "ae0a82dfac799510583583115ff2966c955bdd39b9004d0fff50bf08b9a84867",
+  "runtime": "v24.14.0-linux-arm64",
+  "cases": 10,
+  "metrics": {
+    "recall_at_5": 1,
+    "mrr": 0.8571,
+    "deprecated_or_forbidden_silent_return": 0,
+    "stale_flag_failures": 0,
+    "relation_recall_at_5": 1,
+    "contradiction_recall": 1,
+    "relation_forbidden_silent_return": 0
+  },
+  "gate": {
+    "recall_at_5_at_least_0_85": true,
+    "mrr_at_least_0_70": true,
+    "forbidden_silent_return_zero": true,
+    "stale_flags_complete": true,
+    "relation_recall_at_5_at_least_0_85": true,
+    "contradiction_recall_complete": true,
+    "relation_forbidden_silent_return_zero": true
+  },
+  "scope": "Synthetic SQLite FTS5 lexical and one-hop relation corpus only; excludes GitHub network latency and private user queries."
+}

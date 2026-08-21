@@ -7,6 +7,7 @@ import { SqliteSearchIndex } from '../adapters/sqlite/sqlite-search-index.js';
 import type {
   Confidence,
   KnowledgeEntry,
+  KnowledgeRelation,
   KnowledgeStatus,
   KnowledgeType,
   SearchIntent,
@@ -22,6 +23,10 @@ interface CorpusEntry {
   readonly confidence: Confidence;
   readonly volatility: Volatility;
   readonly version_scope: readonly { readonly system: string; readonly constraint: string }[];
+  readonly relations?: readonly {
+    readonly type: KnowledgeRelation['type'];
+    readonly target: string;
+  }[];
   readonly body: string;
 }
 
@@ -35,11 +40,15 @@ interface CorpusCase {
   readonly version_context?: readonly SearchVersionContext[];
   readonly as_of?: string;
   readonly stale_expected?: readonly string[];
+  readonly relation_expected?: readonly string[];
+  readonly contradiction_expected?: readonly string[];
+  readonly relation_forbidden?: readonly string[];
+  readonly include_contradictions?: boolean;
   readonly intent?: SearchIntent;
 }
 
 interface RetrievalCorpus {
-  readonly schema_version: 1;
+  readonly schema_version: 2;
   readonly evaluation_id: string;
   readonly as_of: string;
   readonly entries: readonly CorpusEntry[];
@@ -47,7 +56,7 @@ interface RetrievalCorpus {
 }
 
 interface EvaluationReport {
-  readonly schema_version: 1;
+  readonly schema_version: 2;
   readonly evaluation_id: string;
   readonly corpus_sha256: string;
   readonly runtime: string;
@@ -57,24 +66,32 @@ interface EvaluationReport {
     readonly mrr: number;
     readonly deprecated_or_forbidden_silent_return: number;
     readonly stale_flag_failures: number;
+    readonly relation_recall_at_5: number;
+    readonly contradiction_recall: number;
+    readonly relation_forbidden_silent_return: number;
   };
   readonly gate: {
     readonly recall_at_5_at_least_0_85: boolean;
     readonly mrr_at_least_0_70: boolean;
     readonly forbidden_silent_return_zero: boolean;
     readonly stale_flags_complete: boolean;
+    readonly relation_recall_at_5_at_least_0_85: boolean;
+    readonly contradiction_recall_complete: boolean;
+    readonly relation_forbidden_silent_return_zero: boolean;
   };
 }
 
 async function main(): Promise<void> {
   const corpusPath = join(
     dirname(fileURLToPath(import.meta.url)),
-    '../../evaluation/corpus/retrieval.v1.json',
+    '../../evaluation/corpus/retrieval.v2.json',
   );
   const corpusBytes = readFileSync(corpusPath);
   const corpus = parseCorpus(JSON.parse(corpusBytes.toString()) as unknown);
-  const entries = corpus.entries.map((entry, index) => toKnowledgeEntry(entry, index));
-  const ids = new Map(entries.map((entry, index) => [corpus.entries[index]?.key, entry.frontmatter.id] as const));
+  const ids = new Map(
+    corpus.entries.map((entry, index) => [entry.key, evaluationEntryId(index)] as const),
+  );
+  const entries = corpus.entries.map((entry, index) => toKnowledgeEntry(entry, index, ids));
   const index = new SqliteSearchIndex(':memory:');
   try {
     await index.sync('retrieval-evaluation-head', entries);
@@ -83,6 +100,11 @@ async function main(): Promise<void> {
     let positiveCases = 0;
     let forbiddenReturns = 0;
     let staleFlagFailures = 0;
+    let relationRecallTotal = 0;
+    let relationPositiveCases = 0;
+    let contradictionRecallTotal = 0;
+    let contradictionPositiveCases = 0;
+    let relationForbiddenReturns = 0;
     for (const testCase of corpus.cases) {
       const searchQuery = {
         query: testCase.query,
@@ -91,9 +113,14 @@ async function main(): Promise<void> {
         knowledgeTypes: testCase.knowledge_types ?? [],
         versionContext: testCase.version_context ?? [],
         asOf: testCase.as_of ?? corpus.as_of,
+        includeContradictions: testCase.include_contradictions ?? true,
         ...(testCase.intent === undefined ? {} : { intent: testCase.intent }),
       } as const;
       const hits = await index.search(searchQuery);
+      const relationHits = await index.expandRelations(
+        hits.slice(0, 4).map((hit) => hit.entryId),
+        searchQuery,
+      );
       const expectedIds = new Set(testCase.expected.map((key) => ids.get(key)).filter(isString));
       const forbiddenIds = new Set(
         (testCase.forbidden ?? []).map((key) => ids.get(key)).filter(isString),
@@ -112,9 +139,35 @@ async function main(): Promise<void> {
         const staleHit = hits.find((hit) => hit.entryId === staleId);
         if (staleHit?.stale !== true) staleFlagFailures += 1;
       }
+      const relationHitIds = relationHits.map((hit) => hit.entryId);
+      const relationExpectedIds = new Set(
+        (testCase.relation_expected ?? []).map((key) => ids.get(key)).filter(isString),
+      );
+      if (relationExpectedIds.size > 0) {
+        relationPositiveCases += 1;
+        relationRecallTotal += relationHitIds.some((id) => relationExpectedIds.has(id)) ? 1 : 0;
+      }
+      const contradictionExpectedIds = new Set(
+        (testCase.contradiction_expected ?? []).map((key) => ids.get(key)).filter(isString),
+      );
+      if (contradictionExpectedIds.size > 0) {
+        contradictionPositiveCases += 1;
+        contradictionRecallTotal += relationHits.some(
+          (hit) => hit.lane === 'contradictions' && contradictionExpectedIds.has(hit.entryId),
+        )
+          ? 1
+          : 0;
+      }
+      const relationForbiddenIds = new Set(
+        (testCase.relation_forbidden ?? []).map((key) => ids.get(key)).filter(isString),
+      );
+      relationForbiddenReturns += relationHitIds.filter((id) => relationForbiddenIds.has(id)).length;
     }
+    const relationRecall = relationRecallTotal / Math.max(relationPositiveCases, 1);
+    const contradictionRecall =
+      contradictionRecallTotal / Math.max(contradictionPositiveCases, 1);
     const report: EvaluationReport = {
-      schema_version: 1,
+      schema_version: 2,
       evaluation_id: corpus.evaluation_id,
       corpus_sha256: sha256(corpusBytes),
       runtime: `${process.version}-${process.platform}-${process.arch}`,
@@ -124,12 +177,18 @@ async function main(): Promise<void> {
         mrr: round(reciprocalRankTotal / Math.max(positiveCases, 1)),
         deprecated_or_forbidden_silent_return: forbiddenReturns,
         stale_flag_failures: staleFlagFailures,
+        relation_recall_at_5: round(relationRecall),
+        contradiction_recall: round(contradictionRecall),
+        relation_forbidden_silent_return: relationForbiddenReturns,
       },
       gate: {
         recall_at_5_at_least_0_85: recallTotal / Math.max(positiveCases, 1) >= 0.85,
         mrr_at_least_0_70: reciprocalRankTotal / Math.max(positiveCases, 1) >= 0.7,
         forbidden_silent_return_zero: forbiddenReturns === 0,
         stale_flags_complete: staleFlagFailures === 0,
+        relation_recall_at_5_at_least_0_85: relationRecall >= 0.85,
+        contradiction_recall_complete: contradictionRecall === 1,
+        relation_forbidden_silent_return_zero: relationForbiddenReturns === 0,
       },
     };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -143,7 +202,7 @@ function parseCorpus(value: unknown): RetrievalCorpus {
   if (typeof value !== 'object' || value === null) throw new Error('Retrieval corpus must be an object.');
   const corpus = value as Partial<RetrievalCorpus>;
   if (
-    corpus.schema_version !== 1 ||
+    corpus.schema_version !== 2 ||
     typeof corpus.evaluation_id !== 'string' ||
     typeof corpus.as_of !== 'string' ||
     !Array.isArray(corpus.entries) ||
@@ -165,9 +224,23 @@ function parseCorpus(value: unknown): RetrievalCorpus {
     for (const key of [...testCase.expected, ...(testCase.forbidden ?? []), ...(testCase.stale_expected ?? [])]) {
       if (!keys.has(key)) throw new Error(`Retrieval case ${testCase.id} references an unknown entry.`);
     }
+    for (const key of [
+      ...(testCase.relation_expected ?? []),
+      ...(testCase.contradiction_expected ?? []),
+      ...(testCase.relation_forbidden ?? []),
+    ]) {
+      if (!keys.has(key)) throw new Error(`Relation case ${testCase.id} references an unknown entry.`);
+    }
+  }
+  for (const entry of entries) {
+    for (const relation of entry.relations ?? []) {
+      if (!keys.has(relation.target)) {
+        throw new Error(`Retrieval entry ${entry.key} has an unknown relation target.`);
+      }
+    }
   }
   return {
-    schema_version: 1,
+    schema_version: 2,
     evaluation_id: corpus.evaluation_id,
     as_of: corpus.as_of,
     entries,
@@ -175,9 +248,12 @@ function parseCorpus(value: unknown): RetrievalCorpus {
   };
 }
 
-function toKnowledgeEntry(entry: CorpusEntry, index: number): KnowledgeEntry {
-  const serial = String(index + 1).padStart(12, '0');
-  const id = `018f1e50-7a2b-7c3d-8e4f-${serial}`;
+function toKnowledgeEntry(
+  entry: CorpusEntry,
+  index: number,
+  ids: ReadonlyMap<string, string>,
+): KnowledgeEntry {
+  const id = evaluationEntryId(index);
   return {
     frontmatter: {
       schema_version: 2,
@@ -194,13 +270,27 @@ function toKnowledgeEntry(entry: CorpusEntry, index: number): KnowledgeEntry {
       version_scope: entry.version_scope,
       derivation: 'synthetic-reproduction',
       tags: ['retrieval-evaluation'],
-      relations: [],
+      relations: (entry.relations ?? []).map((relation) => ({
+        type: relation.type,
+        target_id: requiredId(ids, relation.target),
+      })),
       evidence_ids: [],
       supersedes: [],
       superseded_by: [],
     },
     markdownBody: entry.body,
   };
+}
+
+function evaluationEntryId(index: number): string {
+  const serial = String(index + 1).padStart(12, '0');
+  return `018f1e50-7a2b-7c3d-8e4f-${serial}`;
+}
+
+function requiredId(ids: ReadonlyMap<string, string>, key: string): string {
+  const id = ids.get(key);
+  if (id === undefined) throw new Error(`Missing evaluation entry ID for ${key}.`);
+  return id;
 }
 
 function isString(value: string | undefined): value is string {

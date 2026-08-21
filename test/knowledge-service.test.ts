@@ -147,6 +147,59 @@ describe('KnowledgeService', () => {
     expect(JSON.stringify(search.hits)).toContain('Optimistic');
   });
 
+  it('returns relation lanes separately and honors contradiction opt-out', async () => {
+    const service = await application('never');
+    const alternativeBase = validEntry({
+      id: '018f1e50-7a2b-7c3d-8e4f-4123456789ab',
+      title: 'Pessimistic locking decision guide',
+      knowledge_type: 'decision-guide',
+    });
+    const alternative = {
+      ...alternativeBase,
+      markdownBody: COMPLETE_BODY.replace(
+        'Optimistic concurrency for repository writes',
+        alternativeBase.frontmatter.title,
+      ),
+    };
+    await service.capture({
+      entry: alternative,
+      evidenceCards: [validEvidence()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'capture-relation-target',
+    });
+    await service.capture({
+      entry: validEntry({
+        aliases: ['relation-seed-token'],
+        relations: [{ type: 'alternative-to', target_id: alternative.frontmatter.id }],
+      }),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'capture-relation-seed',
+    });
+
+    const result = await service.search({
+      query: 'relation-seed-token',
+      retrievalMode: 'auto',
+      includeContradictions: false,
+    });
+
+    expect(result).toMatchObject({
+      result_count: 1,
+      relation_result_count: 1,
+      retrieval_mode_effective: 'lexical+relation',
+      relation_lanes: {
+        contradictions: [],
+        alternatives: [
+          {
+            entry_id: alternative.frontmatter.id,
+            seed_entry_id: ENTRY_ID,
+            relation_type: 'alternative-to',
+            lane: 'alternatives',
+          },
+        ],
+      },
+    });
+  });
+
   it('rejects sensitive output without echoing the matched value', async () => {
     const service = await application();
     const secret = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';

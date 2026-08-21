@@ -63,7 +63,8 @@
 - M4 Git changed-path delta·SQLite incremental update·10k index baseline: 완료
 - M4 검색 정책(type/intent/version/stale/deprecated)과 token budget: 완료
 - M4 deterministic retrieval 평가(Recall@5/MRR·안전성): 완료
-- 다음 단계: M4 remote-inclusive performance measurement와 relation/contradiction lane
+- M4 typed 1-hop relation·contradiction/alternative lane: 완료
+- 다음 단계: M4 remote-inclusive performance measurement와 deterministic INDEX.md generation
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증

@@ -148,6 +148,105 @@ describe('SQLite FTS5 search index', () => {
     expect(withDeprecated.some((hit) => hit.entryId === deprecated.frontmatter.id)).toBe(true);
   });
 
+  it('expands bounded typed relations into contradiction, alternative, and related lanes', async () => {
+    const index = track(new SqliteSearchIndex(':memory:'));
+    const alternative = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-b123456789ab',
+      title: 'Pessimistic locking alternative',
+    });
+    const contradiction = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-c123456789ab',
+      title: 'Blind overwrite counterclaim',
+      status: 'disputed',
+    });
+    const incoming = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-d123456789ab',
+      title: 'Conditional update implementation',
+      relations: [{ type: 'implements', target_id: validEntry().frontmatter.id }],
+    });
+    const deprecated = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-e123456789ab',
+      title: 'Deprecated overwrite pattern',
+      status: 'deprecated',
+    });
+    const supersededTarget = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-f123456789ab',
+      title: 'Earlier conditional update guidance',
+    });
+    const seed = validEntry({
+      relations: [
+        { type: 'alternative-to', target_id: alternative.frontmatter.id },
+        { type: 'contradicts', target_id: contradiction.frontmatter.id },
+        { type: 'related-to', target_id: deprecated.frontmatter.id },
+      ],
+      supersedes: [supersededTarget.frontmatter.id],
+    });
+    await index.sync('relation-head', [
+      seed,
+      alternative,
+      contradiction,
+      incoming,
+      deprecated,
+      supersededTarget,
+    ]);
+    const query = {
+      query: 'optimistic concurrency',
+      limit: 8,
+      statuses: ['verified', 'disputed'] as const,
+      includeContradictions: true,
+      asOf: '2026-08-20T00:00:00.000Z',
+    } as const;
+
+    const expanded = await index.expandRelations([seed.frontmatter.id], query);
+
+    expect(expanded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entryId: contradiction.frontmatter.id,
+          relationType: 'contradicts',
+          direction: 'outbound',
+          lane: 'contradictions',
+        }),
+        expect.objectContaining({
+          entryId: alternative.frontmatter.id,
+          relationType: 'alternative-to',
+          direction: 'outbound',
+          lane: 'alternatives',
+        }),
+        expect.objectContaining({
+          entryId: incoming.frontmatter.id,
+          relationType: 'implements',
+          direction: 'inbound',
+          lane: 'related',
+        }),
+        expect.objectContaining({
+          entryId: supersededTarget.frontmatter.id,
+          relationType: 'supersedes',
+          direction: 'outbound',
+          lane: 'related',
+        }),
+      ]),
+    );
+    expect(expanded.some((hit) => hit.entryId === deprecated.frontmatter.id)).toBe(false);
+
+    const betweenSeeds = await index.expandRelations(
+      [seed.frontmatter.id, contradiction.frontmatter.id],
+      query,
+    );
+    expect(
+      betweenSeeds.filter(
+        (hit) =>
+          hit.lane === 'contradictions' && hit.entryId === contradiction.frontmatter.id,
+      ),
+    ).toHaveLength(1);
+
+    const withoutContradictions = await index.expandRelations([seed.frontmatter.id], {
+      ...query,
+      includeContradictions: false,
+    });
+    expect(withoutContradictions.some((hit) => hit.lane === 'contradictions')).toBe(false);
+  });
+
   it('keeps the previous complete index when a replacement transaction fails', async () => {
     const index = track(new SqliteSearchIndex(':memory:'));
     const original = validEntry();

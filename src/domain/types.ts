@@ -15,6 +15,8 @@ export type KnowledgeType =
 export type RiskLevel = 'low' | 'medium' | 'high' | 'destructive';
 export type Volatility = 'high' | 'medium' | 'low';
 export type SearchIntent = 'explain' | 'decide' | 'troubleshoot' | 'verify' | 'explore';
+export type RetrievalMode = 'auto' | 'lexical' | 'hybrid' | 'relation';
+export type RelationLane = 'contradictions' | 'alternatives' | 'related';
 
 export interface SearchVersionContext {
   readonly system: string;
@@ -180,6 +182,8 @@ export interface SearchQuery {
   readonly intent?: SearchIntent;
   readonly tokenBudget?: number;
   readonly asOf?: string;
+  readonly includeContradictions?: boolean;
+  readonly retrievalMode?: RetrievalMode;
 }
 
 export interface SearchHit {
@@ -197,6 +201,13 @@ export interface SearchHit {
   readonly versionCompatible: boolean | null;
   readonly versionReason: string | null;
   readonly whyRetrieved: readonly string[];
+}
+
+export interface RelationSearchHit extends SearchHit {
+  readonly seedEntryId: string;
+  readonly relationType: KnowledgeRelation['type'];
+  readonly direction: 'outbound' | 'inbound';
+  readonly lane: RelationLane;
 }
 
 export interface Proposal {

@@ -128,6 +128,13 @@ top result마다 제한된 1-hop 관계를 확장한다.
 
 확장 결과는 관련성 순위와 별도 lane으로 반환해 단순 유사도 결과에 묻히지 않게 한다. cycle과 fan-out에는 예산을 둔다.
 
+현재 baseline은 lexical 상위 4개 entry만 seed로 삼아 inbound/outbound 1-hop을 탐색한다. seed당
+최대 4개, 전체 최대 16개로 제한하고 두 seed 사이의 edge도 순위가 앞선 seed를 기준으로 한 번만
+표시한다. `contradicts`, `alternative-to`, 나머지 typed relation을 각각 `contradictions`, `alternatives`,
+`related` lane으로 분리한다. 관계 후보에도 status/type/version/deprecated/stale 정책을 다시 적용하며,
+`frontmatter.supersedes`도 typed `supersedes` edge로 projection한다. SQLite는 source PK와 별도의 target
+index를 사용한다. 따라서 cycle이 있어도 한 호출 안에서 재귀하지 않는다.
+
 ## 8. query intent
 
 - `explain`: Summary, Definition, How it works
@@ -148,8 +155,9 @@ top result마다 제한된 1-hop 관계를 확장한다.
 - 결과 없음에는 abstention 메시지를 사용한다.
 
 `npm run eval:retrieval`은 version-controlled synthetic corpus를 사용해 Recall@5, MRR, forbidden
-(deprecated/version-incompatible) silent return, stale flag를 매번 재현한다. 사용자의 실제 query나
-원격 telemetry는 corpus에 들어가지 않는다. 기준 결과는 [`retrieval-baseline.v1.json`](../evaluation/results/retrieval-baseline.v1.json)이다.
+(deprecated/version-incompatible) silent return, stale flag, relation/contradiction recall을 매번 재현한다.
+사용자의 실제 query나 원격 telemetry는 corpus에 들어가지 않는다. 기준 결과는
+[`retrieval-baseline.v2.json`](../evaluation/results/retrieval-baseline.v2.json)이다.
 
 ## 10. 포착 이벤트
 

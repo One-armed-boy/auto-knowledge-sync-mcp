@@ -1,5 +1,6 @@
 import type {
   KnowledgeEntry,
+  RelationSearchHit,
   SearchHit,
   SearchQuery,
 } from '../domain/types.js';
@@ -28,4 +29,11 @@ export interface SearchIndex {
   sync(head: string, entries: readonly KnowledgeEntry[]): Promise<void>;
   search(query: SearchQuery): Promise<readonly SearchHit[]>;
   state(): SearchIndexState;
+}
+
+export interface RelationAwareSearchIndex extends SearchIndex {
+  expandRelations(
+    seedEntryIds: readonly string[],
+    query: SearchQuery,
+  ): Promise<readonly RelationSearchHit[]>;
 }

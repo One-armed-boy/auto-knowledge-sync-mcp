@@ -7,6 +7,9 @@
   "documents": 10000,
   "sections": 50000,
   "query_runs_per_observation": 50,
+  "status": "superseded",
+  "superseded_by": "search-performance.sqlite-fts5-relations.arm64.2026-08-21.json",
+  "limitation": "The v1 query serial was not zero-padded to match the indexed synthetic alias, so warm query timings could represent empty-result lookup. Retained for audit history only.",
   "observations": [
     {
       "full_rebuild_ms": 852.64,

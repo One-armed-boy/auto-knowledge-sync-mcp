@@ -20,14 +20,24 @@ async function main(): Promise<void> {
     const fullRebuildMs = performance.now() - fullStart;
 
     const queryDurationsMs: number[] = [];
+    const relationDurationsMs: number[] = [];
     for (let run = 0; run < QUERY_RUNS; run += 1) {
-      const queryStart = performance.now();
-      await index.search({
-        query: `mechanism-${String((run * 137) % DOCUMENT_COUNT)}`,
+      const querySerial = String((run * 137) % DOCUMENT_COUNT).padStart(5, '0');
+      const searchQuery = {
+        query: `mechanism-${querySerial}`,
         limit: 8,
-        statuses: ['verified'],
-      });
+        statuses: ['verified'] as const,
+        includeContradictions: true,
+      } as const;
+      const queryStart = performance.now();
+      const hits = await index.search(searchQuery);
       queryDurationsMs.push(performance.now() - queryStart);
+      const relationStart = performance.now();
+      await index.expandRelations(
+        hits.slice(0, 4).map((hit) => hit.entryId),
+        searchQuery,
+      );
+      relationDurationsMs.push(performance.now() - relationStart);
     }
 
     const first = entries[0];
@@ -49,22 +59,26 @@ async function main(): Promise<void> {
     const singleChangeMs = performance.now() - incrementalStart;
     const p50Ms = percentile(queryDurationsMs, 0.5);
     const p95Ms = percentile(queryDurationsMs, 0.95);
+    const relationP95Ms = percentile(relationDurationsMs, 0.95);
     const report = {
-      schema_version: 1,
-      evaluation_id: 'search-performance.sqlite-fts5.v1',
+      schema_version: 2,
+      evaluation_id: 'search-performance.sqlite-fts5.v2',
       runtime: process.version,
       documents: DOCUMENT_COUNT,
       sections: DOCUMENT_COUNT * SECTION_COUNT,
+      relations: DOCUMENT_COUNT,
       query_runs: QUERY_RUNS,
       metrics: {
         full_rebuild_ms: round(fullRebuildMs),
         warm_query_p50_ms: round(p50Ms),
         warm_query_p95_ms: round(p95Ms),
+        warm_relation_p95_ms: round(relationP95Ms),
         single_changed_document_ms: round(singleChangeMs),
       },
       slo: {
         full_rebuild_under_60s: fullRebuildMs <= 60_000,
         warm_query_p95_under_500ms: p95Ms <= 500,
+        warm_relation_p95_under_500ms: relationP95Ms <= 500,
         single_change_under_2s: singleChangeMs <= 2_000,
       },
     };
@@ -81,7 +95,7 @@ function createEntries(count: number): readonly KnowledgeEntry[] {
     return {
       frontmatter: {
         schema_version: 2,
-        id: `018f1e50-7a2b-7c3d-8e4f-${serial.padStart(12, '0')}`,
+        id: syntheticEntryId(index),
         title: `Synthetic mechanism ${serial}`,
         aliases: [`mechanism-${serial}`],
         knowledge_type: 'mechanism',
@@ -94,7 +108,12 @@ function createEntries(count: number): readonly KnowledgeEntry[] {
         version_scope: [{ system: 'synthetic-benchmark', constraint: 'all versions' }],
         derivation: 'synthetic-reproduction',
         tags: ['benchmark', 'mechanism'],
-        relations: [],
+        relations: [
+          {
+            type: 'related-to',
+            target_id: syntheticEntryId((index + 1) % count),
+          },
+        ],
         evidence_ids: [],
         supersedes: [],
         superseded_by: [],
@@ -106,6 +125,10 @@ function createEntries(count: number): readonly KnowledgeEntry[] {
       ).join('\n\n'),
     };
   });
+}
+
+function syntheticEntryId(index: number): string {
+  return `018f1e50-7a2b-7c3d-8e4f-${String(index).padStart(12, '0')}`;
 }
 
 function percentile(values: readonly number[], fraction: number): number {

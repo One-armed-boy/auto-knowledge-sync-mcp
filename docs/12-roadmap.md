@@ -184,8 +184,8 @@ Exit gate:
 
 ## 7. M4 — 검색 가능한 지식 beta
 
-상태: 검색 policy와 deterministic retrieval gate 구현 완료; typed relation/contradiction lane 및
-GitHub remote-inclusive latency 측정은 다음 작업으로 남아 있다.
+상태: 검색 policy, deterministic retrieval gate, typed relation/contradiction lane 구현 완료;
+GitHub remote-inclusive latency 측정과 나머지 파생 산출물은 다음 작업으로 남아 있다.
 
 예상 노력: 2~3 engineer-weeks
 
@@ -196,7 +196,7 @@ GitHub remote-inclusive latency 측정은 다음 작업으로 남아 있다.
 - [x] Markdown H2 section chunking과 context prefix
 - [x] BM25와 title/alias boost, status filter
 - [x] status/confidence/version/stale ranking과 incompatible/deprecated safety filter
-- typed relation projection와 contradiction lane
+- [x] typed 1-hop relation projection와 contradiction/alternative lane
 - [x] `search_knowledge`, `get_knowledge`
 - [x] 10k-document SQLite index benchmark harness와 초기 baseline
 - [x] query intent와 token budget
@@ -206,11 +206,12 @@ GitHub remote-inclusive latency 측정은 다음 작업으로 남아 있다.
 
 Exit gate:
 
-- 10k-document performance SLO
-- Recall@5 ≥0.85, MRR ≥0.70
-- stale/version/deprecated safety cases 100%
-- vector off 상태가 완전한 기본 제품
-- vector opt-in이 baseline을 이기지 못하면 experimental 유지
+- [x] 10k-document local lexical/relation performance SLO
+- [ ] GitHub remote-inclusive performance SLO
+- [x] Recall@5 ≥0.85, MRR ≥0.70
+- [x] stale/version/deprecated/relation safety cases 100%
+- [x] vector off 상태가 완전한 기본 제품
+- [ ] vector opt-in이 baseline을 이기지 못하면 experimental 유지
 
 ## 8. M5 — 진화하는 지식 beta
 

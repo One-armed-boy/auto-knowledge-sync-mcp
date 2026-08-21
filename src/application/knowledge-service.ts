@@ -11,7 +11,9 @@ import type {
   EvidenceCard,
   KnowledgeEntry,
   KnowledgeStatus,
+  RelationSearchHit,
   RepositorySnapshot,
+  RetrievalMode,
   RiskLevel,
   ScannableArtifact,
   SearchIntent,
@@ -26,7 +28,11 @@ import type {
 } from '../ports/knowledge-repository.js';
 import type { PrivacyScanner } from '../ports/privacy-scanner.js';
 import type { ProposalStore } from '../ports/proposal-store.js';
-import type { IncrementalSearchIndex, SearchIndex } from '../ports/search-index.js';
+import type {
+  IncrementalSearchIndex,
+  RelationAwareSearchIndex,
+  SearchIndex,
+} from '../ports/search-index.js';
 
 const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
   'verified',
@@ -69,6 +75,8 @@ export interface SearchCommand {
   readonly includeDeprecated?: boolean;
   readonly intent?: SearchIntent;
   readonly tokenBudget?: number;
+  readonly includeContradictions?: boolean;
+  readonly retrievalMode?: RetrievalMode;
 }
 
 interface MutationOptions {
@@ -127,7 +135,8 @@ export class KnowledgeService {
     } else {
       await this.refreshIndex();
     }
-    const hits = await this.searchIndex.search({
+    const retrievalMode = input.retrievalMode ?? 'auto';
+    const searchQuery = {
       query: input.query,
       limit: input.limit ?? 8,
       statuses: input.statuses ?? DEFAULT_STATUSES,
@@ -137,9 +146,24 @@ export class KnowledgeService {
       intent: input.intent ?? 'explain',
       tokenBudget: input.tokenBudget ?? 4_000,
       asOf: this.clock.now().toISOString(),
-    });
+      includeContradictions: input.includeContradictions ?? true,
+      retrievalMode,
+    } as const;
+    const hits = await this.searchIndex.search(searchQuery);
+    const relationIndex = this.searchIndex as Partial<RelationAwareSearchIndex>;
+    const relationCapable = typeof relationIndex.expandRelations === 'function';
+    let relationHits: readonly RelationSearchHit[] = [];
+    if (retrievalMode !== 'lexical' && typeof relationIndex.expandRelations === 'function') {
+      relationHits = await relationIndex.expandRelations.call(
+        this.searchIndex,
+        hits.slice(0, 4).map((hit) => hit.entryId),
+        searchQuery,
+      );
+    }
     const budget = input.tokenBudget ?? 4_000;
-    const budgetedHits = withinTokenBudget(hits, budget);
+    const budgeted = withinSearchBudget(hits, relationHits, budget);
+    const budgetedHits = budgeted.hits;
+    const budgetedRelations = budgeted.relations;
     const versionContext = input.versionContext ?? [];
     const warnings = [
       ...(versionContext.length === 0
@@ -147,29 +171,40 @@ export class KnowledgeService {
         : [
             'Entries incompatible with the requested version context are excluded; verify an authoritative current source when no compatible result remains.',
           ]),
-      ...(budgetedHits.some((hit) => hit.stale)
+      ...([...budgetedHits, ...budgetedRelations].some((hit) => hit.stale)
         ? ['One or more results are stale under the built-in volatility window; re-verify before relying on them.']
         : []),
+      ...(retrievalMode === 'hybrid'
+        ? [
+            relationCapable
+              ? 'Vector retrieval is unavailable; the request used deterministic lexical and relation retrieval.'
+              : 'Vector retrieval is unavailable; the request used deterministic lexical retrieval.',
+          ]
+        : []),
+      ...(retrievalMode !== 'lexical' && !relationCapable
+        ? ['Relation expansion is unavailable in the configured search adapter; lexical results were returned.']
+        : []),
     ];
+    const relationLanes = {
+      contradictions: budgetedRelations
+        .filter((hit) => hit.lane === 'contradictions')
+        .map(toRelationResponseHit),
+      alternatives: budgetedRelations
+        .filter((hit) => hit.lane === 'alternatives')
+        .map(toRelationResponseHit),
+      related: budgetedRelations
+        .filter((hit) => hit.lane === 'related')
+        .map(toRelationResponseHit),
+    };
     return {
-      hits: budgetedHits.map((hit) => ({
-        entry_id: hit.entryId,
-        title: hit.title,
-        knowledge_type: hit.knowledgeType,
-        snippet: hit.snippet,
-        score: hit.score,
-        status: hit.status,
-        confidence: hit.confidence,
-        volatility: hit.volatility,
-        verified_at: hit.verifiedAt,
-        stale: hit.stale,
-        stale_reason: hit.staleReason,
-        version_compatible: hit.versionCompatible,
-        version_reason: hit.versionReason,
-        why_retrieved: hit.whyRetrieved,
-      })),
+      hits: budgetedHits.map(toSearchResponseHit),
+      relation_lanes: relationLanes,
       result_count: budgetedHits.length,
+      relation_result_count: budgetedRelations.length,
       token_budget: budget,
+      retrieval_mode_requested: retrievalMode,
+      retrieval_mode_effective:
+        retrievalMode === 'lexical' || !relationCapable ? 'lexical' : 'lexical+relation',
       warnings,
       meaning_of_empty:
         budgetedHits.length === 0
@@ -791,12 +826,30 @@ function digestOf(value: unknown): string {
   return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 }
 
-function withinTokenBudget(hits: readonly SearchHit[], budget: number): readonly SearchHit[] {
-  const selected: SearchHit[] = [];
+function withinSearchBudget(
+  hits: readonly SearchHit[],
+  relations: readonly RelationSearchHit[],
+  budget: number,
+): { readonly hits: readonly SearchHit[]; readonly relations: readonly RelationSearchHit[] } {
+  if (relations.length === 0) return { hits: withinTokenBudget(hits, budget), relations: [] };
+  const relationReserve = Math.min(
+    Math.floor(budget / 2),
+    Math.max(32, Math.floor(budget * 0.3)),
+  );
+  const selectedHits = withinTokenBudget(hits, budget - relationReserve);
+  const used = selectedHits.reduce((total, hit) => total + estimatedHitTokens(hit), 0);
+  return {
+    hits: selectedHits,
+    relations: withinTokenBudget(relations, Math.max(0, budget - used)),
+  };
+}
+
+function withinTokenBudget<T extends SearchHit>(hits: readonly T[], budget: number): readonly T[] {
+  const selected: T[] = [];
   let used = 0;
   for (const hit of hits) {
     const fixed = estimateTokens(hit.title) + 12;
-    const estimated = fixed + estimateTokens(hit.snippet);
+    const estimated = estimatedHitTokens(hit);
     if (used + estimated <= budget) {
       selected.push(hit);
       used += estimated;
@@ -804,21 +857,55 @@ function withinTokenBudget(hits: readonly SearchHit[], budget: number): readonly
     }
     const remaining = budget - used - fixed;
     if (selected.length === 0 && remaining > 0) {
-      selected.push({
+      const truncated: T = {
         ...hit,
         snippet: hit.snippet.slice(0, remaining * 4),
         whyRetrieved: [...hit.whyRetrieved, 'budget:snippet-truncated'],
-      });
+      };
+      selected.push(truncated);
     }
     break;
   }
   return selected;
 }
 
+function estimatedHitTokens(hit: SearchHit): number {
+  return estimateTokens(hit.title) + estimateTokens(hit.snippet) + 12;
+}
+
 function estimateTokens(value: string): number {
   const compact = value.trim();
   if (compact.length === 0) return 0;
   return Math.max(1, Math.ceil(compact.length / 4));
+}
+
+function toSearchResponseHit(hit: SearchHit): Record<string, unknown> {
+  return {
+    entry_id: hit.entryId,
+    title: hit.title,
+    knowledge_type: hit.knowledgeType,
+    snippet: hit.snippet,
+    score: hit.score,
+    status: hit.status,
+    confidence: hit.confidence,
+    volatility: hit.volatility,
+    verified_at: hit.verifiedAt,
+    stale: hit.stale,
+    stale_reason: hit.staleReason,
+    version_compatible: hit.versionCompatible,
+    version_reason: hit.versionReason,
+    why_retrieved: hit.whyRetrieved,
+  };
+}
+
+function toRelationResponseHit(hit: RelationSearchHit): Record<string, unknown> {
+  return {
+    ...toSearchResponseHit(hit),
+    seed_entry_id: hit.seedEntryId,
+    relation_type: hit.relationType,
+    direction: hit.direction,
+    lane: hit.lane,
+  };
 }
 
 function mutationInputDigest(

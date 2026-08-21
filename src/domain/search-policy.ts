@@ -1,7 +1,10 @@
 import type {
   Confidence,
+  KnowledgeEntry,
+  KnowledgeRelation,
   KnowledgeStatus,
   KnowledgeType,
+  RelationLane,
   SearchIntent,
   SearchQuery,
   SearchVersionContext,
@@ -15,6 +18,9 @@ export const STALE_DAYS: Readonly<Record<Volatility, number>> = {
   medium: 180,
   high: 30,
 };
+
+export const MAX_RELATION_HITS = 16;
+export const MAX_RELATIONS_PER_SEED = 4;
 
 export interface SearchMetadata {
   readonly knowledgeType: KnowledgeType;
@@ -120,6 +126,55 @@ export function confidenceMultiplier(confidence: Confidence): number {
 
 export function lifecycleMultiplier(assessment: LifecycleAssessment): number {
   return assessment.stale ? 0.68 : 1;
+}
+
+export function relationLane(type: KnowledgeRelation['type']): RelationLane {
+  if (type === 'contradicts') return 'contradictions';
+  if (type === 'alternative-to') return 'alternatives';
+  return 'related';
+}
+
+export function relationWeight(type: KnowledgeRelation['type']): number {
+  switch (type) {
+    case 'contradicts':
+      return 1;
+    case 'alternative-to':
+      return 0.9;
+    case 'supersedes':
+      return 0.85;
+    case 'refines':
+      return 0.7;
+    case 'depends-on':
+      return 0.65;
+    case 'implements':
+      return 0.6;
+    case 'part-of':
+      return 0.55;
+    case 'related-to':
+      return 0.5;
+  }
+}
+
+export function isRelationAllowed(
+  type: KnowledgeRelation['type'],
+  query: SearchQuery,
+): boolean {
+  return type !== 'contradicts' || query.includeContradictions !== false;
+}
+
+export function projectedRelations(
+  entry: Pick<KnowledgeEntry, 'frontmatter'>,
+): readonly KnowledgeRelation[] {
+  const projected: KnowledgeRelation[] = [...entry.frontmatter.relations];
+  const existing = new Set(
+    entry.frontmatter.relations.map((relation) => `${relation.type}:${relation.target_id}`),
+  );
+  for (const targetId of entry.frontmatter.supersedes) {
+    const relation = { type: 'supersedes', target_id: targetId } as const;
+    const key = `${relation.type}:${relation.target_id}`;
+    if (!existing.has(key)) projected.push(relation);
+  }
+  return projected;
 }
 
 export function intentBoost(heading: string, intent: SearchIntent | undefined): number {

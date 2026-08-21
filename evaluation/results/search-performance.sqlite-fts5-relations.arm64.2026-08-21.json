@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "evaluation_id": "search-performance.sqlite-fts5.v2",
+  "runtime": "v24.14.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "documents": 10000,
+  "sections": 50000,
+  "relations": 10000,
+  "query_runs_per_observation": 50,
+  "observations": [
+    {
+      "full_rebuild_ms": 918.53,
+      "warm_query_p50_ms": 0.55,
+      "warm_query_p95_ms": 0.82,
+      "warm_relation_p95_ms": 69.14,
+      "single_changed_document_ms": 30.6
+    },
+    {
+      "full_rebuild_ms": 942.6,
+      "warm_query_p50_ms": 0.55,
+      "warm_query_p95_ms": 1.14,
+      "warm_relation_p95_ms": 62.93,
+      "single_changed_document_ms": 30.69
+    },
+    {
+      "full_rebuild_ms": 1533.25,
+      "warm_query_p50_ms": 0.54,
+      "warm_query_p95_ms": 1.4,
+      "warm_relation_p95_ms": 55.76,
+      "single_changed_document_ms": 27.18
+    },
+    {
+      "full_rebuild_ms": 1015.13,
+      "warm_query_p50_ms": 0.53,
+      "warm_query_p95_ms": 1.48,
+      "warm_relation_p95_ms": 60.47,
+      "single_changed_document_ms": 35.95
+    }
+  ],
+  "scope": "SQLite adapter only with matching lexical queries and one typed relation per document; GitHub tree/blob/network and repository validation excluded",
+  "slo": {
+    "full_rebuild_under_60s": true,
+    "warm_query_p95_under_500ms": true,
+    "warm_relation_p95_under_500ms": true,
+    "single_change_under_2s": true
+  }
+}

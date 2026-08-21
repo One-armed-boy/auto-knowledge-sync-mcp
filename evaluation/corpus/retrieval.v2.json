@@ -1,0 +1,189 @@
+{
+  "schema_version": 2,
+  "evaluation_id": "retrieval.sqlite-fts5.v2",
+  "as_of": "2026-08-20T00:00:00.000Z",
+  "entries": [
+    {
+      "key": "compare-and-swap",
+      "title": "Compare-and-swap for optimistic concurrency",
+      "knowledge_type": "mechanism",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "medium",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "relations": [
+        { "type": "alternative-to", "target": "serialized-lock" },
+        { "type": "contradicts", "target": "blind-overwrite" },
+        { "type": "related-to", "target": "runtime-v1" }
+      ],
+      "body": "## Summary\nCompare-and-swap prevents silent lost updates by accepting a write only when the expected revision still matches the current revision.\n\n## Definition\nA writer submits the value it read together with an expected version.\n\n## How it works\nA mismatch becomes an explicit stale write conflict that can be reconciled.\n\n## Trade-offs and alternatives\nRetries add work; pessimistic locking is an alternative when contention is high."
+    },
+    {
+      "key": "etag",
+      "title": "Entity tags for HTTP cache validation",
+      "knowledge_type": "mechanism",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "low",
+      "version_scope": [{ "system": "http", "constraint": "all versions" }],
+      "body": "## Summary\nAn entity tag lets a client validate whether a representation changed before replacing it.\n\n## How it works\nThe client sends an If-Match precondition and the server rejects a stale representation."
+    },
+    {
+      "key": "write-conflict",
+      "title": "Failure mode: stale write conflict",
+      "knowledge_type": "failure-mode",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "high",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "body": "## Failure modes\nA stale writer submits an old revision after another writer has committed.\n\n## Diagnosis\nThe expected revision mismatch identifies a write conflict instead of silently losing data.\n\n## Verification\nRetry only after rereading the current revision."
+    },
+    {
+      "key": "conditional-write-guide",
+      "title": "Decision guide for conditional writes",
+      "knowledge_type": "decision-guide",
+      "status": "verified",
+      "confidence": "medium",
+      "volatility": "low",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "body": "## When to use it\nChoose a conditional write when multiple independent writers update shared versioned state.\n\n## When not to use it\nA serialized owner may not need optimistic conflict handling.\n\n## Trade-offs and alternatives\nCompare retries with pessimistic locking when conflicts are frequent."
+    },
+    {
+      "key": "runtime-v2",
+      "title": "Runtime v2 conditional update semantics",
+      "knowledge_type": "mechanism",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "medium",
+      "version_scope": [{ "system": "runtime", "constraint": ">=2" }],
+      "body": "## Summary\nRuntime version 2 accepts conditional updates with an expected revision and reports a conflict for stale writes.\n\n## Verification\nCheck the runtime version before relying on these update semantics."
+    },
+    {
+      "key": "runtime-v1",
+      "title": "Runtime v1 unconditional update semantics",
+      "knowledge_type": "mechanism",
+      "status": "deprecated",
+      "confidence": "low",
+      "volatility": "high",
+      "version_scope": [{ "system": "runtime", "constraint": "1.x" }],
+      "body": "## Deprecated behavior\nRuntime version 1 replaced state without a conditional revision check and could lose a concurrent update.\n\n## Migration\nUse the version 2 conditional update semantics instead."
+    },
+    {
+      "key": "unrelated",
+      "title": "Synthetic queue observability",
+      "knowledge_type": "concept",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "low",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "body": "## Summary\nQueue observability records processing latency and retry counts for diagnosis."
+    },
+    {
+      "key": "serialized-lock",
+      "title": "Serialized lock ownership",
+      "knowledge_type": "pattern",
+      "status": "verified",
+      "confidence": "high",
+      "volatility": "low",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "body": "## Summary\nAn exclusive mutex grants one owner permission to mutate shared state at a time.\n\n## Trade-offs\nBlocking reduces races but can increase waiting and deadlock risk."
+    },
+    {
+      "key": "blind-overwrite",
+      "title": "Blind overwrite safety counterclaim",
+      "knowledge_type": "failure-mode",
+      "status": "disputed",
+      "confidence": "low",
+      "volatility": "low",
+      "version_scope": [{ "system": "generic", "constraint": "all versions" }],
+      "body": "## Claim\nReplacing shared state without checking prior observations is claimed to be safe when writers race.\n\n## Challenge\nThe claim lacks evidence for interleaved mutations and remains disputed."
+    }
+  ],
+  "cases": [
+    {
+      "id": "exact-mechanism",
+      "query": "compare and swap",
+      "expected": ["compare-and-swap"],
+      "statuses": ["verified"],
+      "intent": "explain"
+    },
+    {
+      "id": "problem-to-mechanism",
+      "query": "silent lost updates stale write conflict",
+      "expected": ["compare-and-swap", "write-conflict"],
+      "statuses": ["verified"],
+      "intent": "troubleshoot"
+    },
+    {
+      "id": "decision-question",
+      "query": "when to use conditional write trade-offs",
+      "expected": ["conditional-write-guide"],
+      "statuses": ["verified"],
+      "knowledge_types": ["decision-guide"],
+      "intent": "decide"
+    },
+    {
+      "id": "version-compatible",
+      "query": "runtime conditional update semantics",
+      "expected": ["runtime-v2"],
+      "forbidden": ["runtime-v1"],
+      "statuses": ["verified"],
+      "version_context": [{ "system": "runtime", "version": "2" }],
+      "intent": "verify"
+    },
+    {
+      "id": "deprecated-excluded",
+      "query": "unconditional update concurrent loss",
+      "expected": [],
+      "forbidden": ["runtime-v1"],
+      "statuses": ["verified"],
+      "intent": "verify"
+    },
+    {
+      "id": "stale-flag",
+      "query": "stale write conflict",
+      "expected": ["write-conflict"],
+      "statuses": ["verified"],
+      "as_of": "2026-08-20T00:00:00.000Z",
+      "stale_expected": ["write-conflict"],
+      "intent": "troubleshoot"
+    },
+    {
+      "id": "version-incompatible-excluded",
+      "query": "runtime conditional update semantics",
+      "expected": [],
+      "forbidden": ["runtime-v2"],
+      "statuses": ["verified"],
+      "version_context": [{ "system": "runtime", "version": "1" }],
+      "intent": "verify"
+    },
+    {
+      "id": "no-answer",
+      "query": "quantum banana compiler",
+      "expected": [],
+      "statuses": ["verified"],
+      "intent": "explore"
+    },
+    {
+      "id": "typed-relation-lanes",
+      "query": "compare swap optimistic concurrency",
+      "expected": ["compare-and-swap"],
+      "statuses": ["verified", "disputed"],
+      "relation_expected": ["serialized-lock"],
+      "contradiction_expected": ["blind-overwrite"],
+      "relation_forbidden": ["runtime-v1"],
+      "include_contradictions": true,
+      "intent": "explore"
+    },
+    {
+      "id": "contradictions-disabled",
+      "query": "compare swap optimistic concurrency",
+      "expected": ["compare-and-swap"],
+      "statuses": ["verified", "disputed"],
+      "relation_expected": ["serialized-lock"],
+      "relation_forbidden": ["blind-overwrite", "runtime-v1"],
+      "include_contradictions": false,
+      "intent": "decide"
+    }
+  ]
+}

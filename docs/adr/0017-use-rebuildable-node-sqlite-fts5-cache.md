@@ -31,6 +31,9 @@ ledger에는 사용하지 않는다.
 - 검색 policy는 SQLite와 in-memory adapter가 공유하는 deterministic domain 함수로 적용한다. type filter,
   intent cue, confidence/status multiplier, volatility별 stale 표시, version incompatibility exclusion을
   FTS 결과 뒤에 적용하며 deprecated/superseded는 명시적으로 opt-in할 때만 후보에 넣는다.
+- lexical 상위 4개 seed에서 inbound/outbound typed relation을 1-hop으로만 확장한다. contradiction,
+  alternative, related lane을 본문 순위와 분리하고 seed당 4개·전체 16개 fan-out 제한을 둔다.
+  target 방향 조회는 별도 SQLite index를 사용하며 관계 후보에도 동일한 lifecycle policy를 적용한다.
 
 ## 결과
 
@@ -39,6 +42,7 @@ ledger에는 사용하지 않는다.
 - 동기 API는 MCP process의 event loop를 점유한다. 10k-document SLO에서 cold build와 query latency를
   측정하고, 예산을 넘을 때 worker 분리나 다른 adapter를 재검토한다.
 - Node 24 module 안정성 위험은 고정 image version, 작은 adapter 경계, 손상 시 rebuild로 제한한다.
-- 10,000문서·50,000 section synthetic baseline 네 차례에서 full rebuild 798.45~869.20ms,
-  warm query p95 0.22~0.74ms, single-document incremental update 27.27~29.62ms를 관찰했다.
-  remote-inclusive SLO 측정은 별도 gate다.
+- v1 성능 harness는 query serial의 zero-padding 누락으로 empty lookup을 측정할 수 있어 supersede했다.
+  수정한 10,000문서·50,000 section·10,000 relation baseline 네 차례에서 full rebuild
+  918.53~1,533.25ms, warm lexical p95 0.82~1.48ms, relation p95 55.76~69.14ms,
+  single-document incremental update 27.18~35.95ms를 관찰했다. remote-inclusive SLO 측정은 별도 gate다.

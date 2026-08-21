@@ -13,7 +13,9 @@ import type {
 import type {
   Confidence,
   KnowledgeEntry,
+  KnowledgeRelation,
   KnowledgeStatus,
+  RelationSearchHit,
   SearchHit,
   SearchQuery,
   Volatility,
@@ -24,12 +26,19 @@ import {
   effectiveStatuses,
   intentBoost,
   intentReason,
+  isRelationAllowed,
   isSearchEligible,
   lifecycleMultiplier,
+  MAX_RELATION_HITS,
+  MAX_RELATIONS_PER_SEED,
+  projectedRelations,
+  relationLane,
+  relationWeight,
   statusMultiplier,
 } from '../../domain/search-policy.js';
 import type {
   IncrementalSearchIndex,
+  RelationAwareSearchIndex,
   SearchIndexState,
   SearchIndexChange,
 } from '../../ports/search-index.js';
@@ -60,6 +69,32 @@ interface SearchRow {
   readonly rank: number;
 }
 
+interface RelationEdgeRow {
+  readonly source_id: string;
+  readonly relation_type: KnowledgeRelation['type'];
+  readonly target_id: string;
+}
+
+interface RelatedEntryRow {
+  readonly entry_id: string;
+  readonly title: string;
+  readonly knowledge_type: KnowledgeEntry['frontmatter']['knowledge_type'];
+  readonly status: KnowledgeStatus;
+  readonly confidence: Confidence;
+  readonly volatility: Volatility;
+  readonly updated_at: string;
+  readonly verified_at: string | null;
+  readonly heading: string;
+  readonly snippet: string;
+}
+
+interface RelationCandidate {
+  readonly seedEntryId: string;
+  readonly entryId: string;
+  readonly relationType: KnowledgeRelation['type'];
+  readonly direction: RelationSearchHit['direction'];
+}
+
 interface MarkdownSection {
   readonly ordinal: number;
   readonly heading: string;
@@ -82,7 +117,7 @@ export function sqliteCachePath(
   return join(cacheDirectory, `knowledge-${namespace}.sqlite`);
 }
 
-export class SqliteSearchIndex implements IncrementalSearchIndex {
+export class SqliteSearchIndex implements IncrementalSearchIndex, RelationAwareSearchIndex {
   #database: DatabaseSync | undefined;
 
   public constructor(public readonly databasePath: string) {
@@ -321,6 +356,146 @@ export class SqliteSearchIndex implements IncrementalSearchIndex {
     );
   }
 
+  public expandRelations(
+    seedEntryIds: readonly string[],
+    query: SearchQuery,
+  ): Promise<readonly RelationSearchHit[]> {
+    const seeds = [...new Set(seedEntryIds)].slice(0, 4);
+    if (seeds.length === 0) return Promise.resolve([]);
+    const database = this.database();
+    const seedSet = new Set(seeds);
+    const seedOrder = new Map(seeds.map((entryId, index) => [entryId, index] as const));
+    const placeholders = seeds.map(() => '?').join(', ');
+    const edges = database
+      .prepare(`
+        SELECT source_id, relation_type, target_id
+        FROM relations
+        WHERE source_id IN (${placeholders}) OR target_id IN (${placeholders})
+        ORDER BY
+          CASE relation_type
+            WHEN 'contradicts' THEN 0
+            WHEN 'alternative-to' THEN 1
+            WHEN 'supersedes' THEN 2
+            ELSE 3
+          END,
+          source_id ASC,
+          target_id ASC
+        LIMIT ?
+      `)
+      .all(
+        ...(seeds as readonly SQLInputValue[]),
+        ...(seeds as readonly SQLInputValue[]),
+        MAX_RELATION_HITS * 16,
+      )
+      .map(toRelationEdgeRow);
+    const candidates: RelationCandidate[] = [];
+    for (const edge of edges) {
+      if (!isRelationAllowed(edge.relation_type, query)) continue;
+      const sourceIsSeed = seedSet.has(edge.source_id);
+      const targetIsSeed = seedSet.has(edge.target_id);
+      if (sourceIsSeed && !targetIsSeed) {
+        candidates.push({
+          seedEntryId: edge.source_id,
+          entryId: edge.target_id,
+          relationType: edge.relation_type,
+          direction: 'outbound',
+        });
+      } else if (targetIsSeed && !sourceIsSeed) {
+        candidates.push({
+          seedEntryId: edge.target_id,
+          entryId: edge.source_id,
+          relationType: edge.relation_type,
+          direction: 'inbound',
+        });
+      } else if (sourceIsSeed && targetIsSeed) {
+        const sourceOrder = seedOrder.get(edge.source_id) ?? Number.MAX_SAFE_INTEGER;
+        const targetOrder = seedOrder.get(edge.target_id) ?? Number.MAX_SAFE_INTEGER;
+        candidates.push(
+          sourceOrder <= targetOrder
+            ? {
+                seedEntryId: edge.source_id,
+                entryId: edge.target_id,
+                relationType: edge.relation_type,
+                direction: 'outbound',
+              }
+            : {
+                seedEntryId: edge.target_id,
+                entryId: edge.source_id,
+                relationType: edge.relation_type,
+                direction: 'inbound',
+              },
+        );
+      }
+    }
+    const candidateIds = [...new Set(candidates.map((candidate) => candidate.entryId))];
+    if (candidateIds.length === 0) return Promise.resolve([]);
+    const relatedEntries = loadRelatedEntries(database, candidateIds);
+    const versionScopes = loadVersionScopes(database, candidateIds);
+    const bestByEntryLane = new Map<string, RelationSearchHit>();
+    for (const candidate of candidates) {
+      const row = relatedEntries.get(candidate.entryId);
+      if (row === undefined) continue;
+      const metadata = {
+        knowledgeType: row.knowledge_type,
+        status: row.status,
+        confidence: row.confidence,
+        volatility: row.volatility,
+        updatedAt: row.updated_at,
+        verifiedAt: row.verified_at,
+        versionScope: versionScopes.get(row.entry_id) ?? [],
+      } as const;
+      if (!isSearchEligible(metadata, query)) continue;
+      const lifecycle = assessLifecycle(metadata, query);
+      if (lifecycle.versionCompatible === false) continue;
+      const lane = relationLane(candidate.relationType);
+      const score =
+        relationWeight(candidate.relationType) *
+        statusMultiplier(row.status) *
+        confidenceMultiplier(row.confidence) *
+        lifecycleMultiplier(lifecycle);
+      const hit: RelationSearchHit = {
+        entryId: row.entry_id,
+        title: row.title,
+        knowledgeType: row.knowledge_type,
+        snippet: row.snippet,
+        score,
+        status: row.status,
+        confidence: row.confidence,
+        volatility: row.volatility,
+        verifiedAt: row.verified_at,
+        stale: lifecycle.stale,
+        staleReason: lifecycle.staleReason,
+        versionCompatible: lifecycle.versionCompatible,
+        versionReason: lifecycle.versionReason,
+        whyRetrieved: [
+          `relation:${candidate.relationType}:${candidate.direction}`,
+          `seed:${candidate.seedEntryId}`,
+          `section:${row.heading}`,
+          ...(lifecycle.staleReason === null ? [] : [`stale:${lifecycle.staleReason}`]),
+          ...(lifecycle.versionReason === null ? [] : [lifecycle.versionReason]),
+        ],
+        seedEntryId: candidate.seedEntryId,
+        relationType: candidate.relationType,
+        direction: candidate.direction,
+        lane,
+      };
+      const key = `${hit.entryId}:${lane}`;
+      const current = bestByEntryLane.get(key);
+      if (current === undefined || hit.score > current.score) bestByEntryLane.set(key, hit);
+    }
+    const perSeed = new Map<string, number>();
+    const totalLimit = Math.min(MAX_RELATION_HITS, Math.max(query.limit * 2, query.limit));
+    const selected: RelationSearchHit[] = [];
+    for (const hit of [...bestByEntryLane.values()].sort(compareRelationHits)) {
+      const count = perSeed.get(hit.seedEntryId) ?? 0;
+      if (count >= MAX_RELATIONS_PER_SEED) continue;
+      selected.push(hit);
+      perSeed.set(hit.seedEntryId, count + 1);
+      if (selected.length >= totalLimit) break;
+    }
+    return Promise.resolve(selected);
+  }
+
   public state(): SearchIndexState {
     const database = this.database();
     const row = database
@@ -435,7 +610,7 @@ function insertIndexedEntry(
       section.body,
     );
   }
-  for (const relation of frontmatter.relations) {
+  for (const relation of projectedRelations(entry)) {
     insertRelation.run(frontmatter.id, relation.type, relation.target_id);
   }
   for (const version of frontmatter.version_scope) {
@@ -486,6 +661,9 @@ function initializeDatabase(database: DatabaseSync): void {
       target_id TEXT NOT NULL,
       PRIMARY KEY (source_id, relation_type, target_id)
     ) STRICT;
+
+    CREATE INDEX IF NOT EXISTS relations_target_idx
+    ON relations(target_id, relation_type, source_id);
 
     CREATE TABLE IF NOT EXISTS versions (
       entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
@@ -597,6 +775,85 @@ function toSearchRow(row: Record<string, unknown>): SearchRow {
     throw new Error('The SQLite search index returned an invalid row.');
   }
   return row as unknown as SearchRow;
+}
+
+const RELATION_TYPES: ReadonlySet<KnowledgeRelation['type']> = new Set([
+  'related-to',
+  'depends-on',
+  'part-of',
+  'implements',
+  'alternative-to',
+  'contradicts',
+  'refines',
+  'supersedes',
+]);
+
+function toRelationEdgeRow(row: Record<string, unknown>): RelationEdgeRow {
+  if (
+    typeof row.source_id !== 'string' ||
+    typeof row.relation_type !== 'string' ||
+    !RELATION_TYPES.has(row.relation_type as KnowledgeRelation['type']) ||
+    typeof row.target_id !== 'string'
+  ) {
+    throw new Error('The SQLite search index returned an invalid relation row.');
+  }
+  return row as unknown as RelationEdgeRow;
+}
+
+function loadRelatedEntries(
+  database: DatabaseSync,
+  entryIds: readonly string[],
+): ReadonlyMap<string, RelatedEntryRow> {
+  if (entryIds.length === 0) return new Map();
+  const rows = database
+    .prepare(`
+      SELECT
+        entries.id AS entry_id,
+        entries.title AS title,
+        entries.knowledge_type AS knowledge_type,
+        entries.status AS status,
+        entries.confidence AS confidence,
+        entries.volatility AS volatility,
+        entries.updated_at AS updated_at,
+        entries.verified_at AS verified_at,
+        sections_fts.heading AS heading,
+        substr(sections_fts.body, 1, 320) AS snippet
+      FROM entries
+      JOIN sections_fts ON sections_fts.entry_id = entries.id
+      WHERE entries.id IN (${entryIds.map(() => '?').join(', ')})
+        AND CAST(sections_fts.section_ordinal AS INTEGER) = 0
+      ORDER BY entries.id ASC
+    `)
+    .all(...(entryIds as readonly SQLInputValue[]))
+    .map(toRelatedEntryRow);
+  return new Map(rows.map((row) => [row.entry_id, row] as const));
+}
+
+function toRelatedEntryRow(row: Record<string, unknown>): RelatedEntryRow {
+  if (
+    typeof row.entry_id !== 'string' ||
+    typeof row.title !== 'string' ||
+    typeof row.knowledge_type !== 'string' ||
+    typeof row.status !== 'string' ||
+    typeof row.confidence !== 'string' ||
+    typeof row.volatility !== 'string' ||
+    typeof row.updated_at !== 'string' ||
+    (row.verified_at !== null && typeof row.verified_at !== 'string') ||
+    typeof row.heading !== 'string' ||
+    typeof row.snippet !== 'string'
+  ) {
+    throw new Error('The SQLite search index returned an invalid related entry row.');
+  }
+  return row as unknown as RelatedEntryRow;
+}
+
+function compareRelationHits(left: RelationSearchHit, right: RelationSearchHit): number {
+  const laneOrder = { contradictions: 0, alternatives: 1, related: 2 } as const;
+  return (
+    laneOrder[left.lane] - laneOrder[right.lane] ||
+    right.score - left.score ||
+    left.entryId.localeCompare(right.entryId)
+  );
 }
 
 function loadVersionScopes(

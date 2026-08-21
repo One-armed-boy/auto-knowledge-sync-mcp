@@ -107,8 +107,34 @@
 
 현재 구현은 SQLite FTS5 lexical baseline이다. `version_context`가 주어지면 호환되지 않는 문서는
 결과에서 제외하고 `warnings`에 그 사실을 남긴다. 오래된 결과는 `stale`/`stale_reason`으로 표시되며,
-`include_deprecated=true`일 때만 deprecated/superseded 후보를 추가한다. vector, relation lane과
-`score_components`/`contradiction_ids`는 해당 adapter가 승격될 때 확장한다.
+`include_deprecated=true`일 때만 deprecated/superseded 후보를 추가한다.
+
+lexical 상위 결과를 seed로 한 1-hop 관계 결과는 본문 순위와 섞지 않고 별도 lane으로 반환한다.
+
+```json
+{
+  "relation_lanes": {
+    "contradictions": [
+      {
+        "entry_id": "...",
+        "seed_entry_id": "...",
+        "relation_type": "contradicts",
+        "direction": "outbound",
+        "lane": "contradictions"
+      }
+    ],
+    "alternatives": [],
+    "related": []
+  },
+  "relation_result_count": 1,
+  "retrieval_mode_requested": "auto",
+  "retrieval_mode_effective": "lexical+relation"
+}
+```
+
+`include_contradictions=false`는 contradiction lane을 확장 전에 차단한다. `retrieval_mode=lexical`은
+관계 확장을 생략하고, `hybrid`는 vector adapter가 아직 없으므로 lexical+relation으로 축소하면서
+warning을 반환한다. vector `score_components`는 해당 adapter가 평가를 통과할 때 추가한다.
 
 검색 결과가 비어도 `ok: true`다. 응답은 “저장소에 관련 결과가 없음”만 뜻하며 사실의 부재를 뜻하지 않는다.
 
