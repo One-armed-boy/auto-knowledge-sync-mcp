@@ -97,6 +97,22 @@ SLO는 cold search 10초, warm remote-inclusive search p95 3초, repository stat
 checkout에는 실제 private test repository/PAT가 없으므로 harness와 fake contract만 확인했으며, real
 baseline artifact와 M4 exit-gate 완료 표시는 외부 실행 이후에만 추가한다.
 
+실제 write-path gate는 별도 명령으로 실행한다.
+
+```sh
+npm run gate:github-private -- \
+  --repository owner/disposable-gate \
+  --token-file /absolute/path/to/github_pat \
+  --confirm-disposable-repository owner/disposable-gate
+```
+
+이 gate는 exact repository confirmation, private/write permission, unrelated-content 거부를 선행 검사한 뒤
+built-in synthetic entry/evidence만 사용한다. capture가 명시적 approval proposal을 반환하는지, 승인된
+digest가 원자적으로 commit되는지, 완전히 새 cache/application이 GitHub SSOT에서 같은 entry를 복구하고
+검색하는지를 확인한다. 성공·실패 report는 slug, branch, PAT path/value, URL, payload를 포함하지 않는다.
+fake GitHub suite는 첫 실행과 idempotent 재실행, 일반 지식이 있는 repository의 무변경 거부, error envelope
+redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate는 완료로 표시하지 않는다.
+
 ## 4. 테스트 피라미드
 
 ### Unit
@@ -137,6 +153,7 @@ baseline artifact와 M4 exit-gate 완료 표시는 외부 실행 이후에만 �
 - release action 40자리 SHA pin과 signed bundle/checksum evidence 완결성
 - 모든 GitHub workflow 외부 action의 40자리 commit SHA pin
 - fresh-install gate의 Linux/macOS/Windows/WSL path·permission·MCP discovery contract
+- disposable private repository gate의 confirmation·approval·atomic write·cold SSOT recovery·redaction contract
 - upgrade check의 downgrade, same-version digest replacement, cross-repository, schema incompatibility 차단
 - doctor text/JSON envelope와 Codex·Claude command generator
 - proposal TTL and restart

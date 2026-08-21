@@ -28,6 +28,7 @@
     "eval:span:external": "npm run build --silent && node dist/evaluation/run-external-span-evaluation.js",
     "eval:span:local-ner": "npm run build --silent && node dist/evaluation/run-local-ner-span-evaluation.js",
     "gate:fresh-install": "npm run build --silent && node scripts/fresh-install-gate.mjs",
+    "gate:github-private": "npm run build --silent && node dist/evaluation/run-private-repository-gate.js",
     "lint": "eslint .",
     "pretest": "npm run build",
     "start": "node dist/cli.js serve --stdio",

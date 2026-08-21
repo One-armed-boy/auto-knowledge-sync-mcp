@@ -59,6 +59,39 @@ node scripts/fresh-install-gate.mjs --profile wsl --static
 macOS, Windows에서 gate를 실행하지만 WSL2의 distribution 설치와 재부팅은 자동화하지 않는다. 따라서
 실제 WSL2 실행은 release 전 수동 gate이며, 결과를 임의로 통과 처리하지 않는다.
 
+### 2.3 실제 private repository round-trip gate
+
+M2의 실제 GitHub 쓰기·복구 검증은 일반 지식 저장소가 아니라 새로 만든 disposable private repository에서만
+실행한다. 다음 명령은 repository를 실제로 초기화하고 built-in synthetic entry와 evidence를 승인·커밋한다.
+
+```sh
+npm run gate:github-private -- \
+  --repository owner/disposable-gate \
+  --token-file /absolute/path/to/github_pat \
+  --confirm-disposable-repository owner/disposable-gate
+```
+
+`--confirm-disposable-repository`는 `--repository`와 정확히 일치해야 한다. gate는 다음 경계 중 하나라도
+충족하지 않으면 GitHub write 전에 실패한다.
+
+- repository가 private이고 GitHub가 contents write 권한을 보고함
+- 완전히 empty이거나 이미 bootstrap됐지만 canonical artifact가 0건임
+- 또는 이 gate가 이전에 남긴 단일 synthetic probe와 정확히 일치함
+
+다른 knowledge/evidence/review/regression case가 하나라도 있으면 일반 사용자 저장소로 간주해 거부한다.
+첫 실행은 approval-required proposal의 digest를 적용하고, 새 local cache와 새 application instance로
+GitHub HEAD만 읽어 `get`과 `search`를 다시 검증한다. probe는 remote commit history에 남으므로 이 gate는
+삭제 가능한 전용 test repository에서만 실행한다. 재실행은 동일 probe를 검증만 하며 중복 commit하지 않는다.
+
+stdout report에는 repository·branch·HEAD의 짧은 SHA-256 fingerprint, aggregate condition과 check만
+들어간다. repository slug, PAT 값·경로, GitHub URL, request/response body, entry/evidence 본문은 기록하지
+않는다. 실패 report도 raw exception 대신 bounded code와 일반 remediation만 출력한다. 결과 계약은
+[`private-repository-gate-report.schema.json`](../spec/schemas/private-repository-gate-report.schema.json)이다.
+
+이 gate는 secret이 없는 pull request CI에서 자동 실행하지 않는다. 실행 결과를 release evidence로 채택할
+때는 disposable repository 생성 시점, fine-grained PAT permission 화면, JSON report를 함께 사람이 검토하되
+PAT 값과 repository URL은 artifact에 넣지 않는다.
+
 Dockerfile은 Node 24 patch release를 고정하고 build dependency와 production dependency를 분리한 뒤,
 최종 stage에 `dist`, production dependency, package metadata만 복사한다. 최종 process는 `node` 사용자로
 실행하며 daemon healthcheck를 두지 않는다. Docker build context도 package metadata, TypeScript 설정,
@@ -68,7 +101,7 @@ discovery를 수행한다. GitHub mode에서는 아래 런타임 명령처럼 PA
 추가로 필요하다. multi-architecture publish, installer 입력용 digest pinning metadata와 supply-chain
 gate는 아래 release workflow가 담당한다.
 
-### 2.1 Multi-architecture release
+### 2.4 Multi-architecture release
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와

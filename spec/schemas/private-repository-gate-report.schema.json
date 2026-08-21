@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/auto-knowledge-sync/private-repository-gate-report.schema.json",
+  "title": "Private repository gate report",
+  "oneOf": [
+    { "$ref": "#/$defs/passReport" },
+    { "$ref": "#/$defs/failReport" }
+  ],
+  "$defs": {
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{16}$"
+    },
+    "base": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": 1 },
+        "gate_id": { "const": "private-github-roundtrip.v1" }
+      },
+      "required": ["schema_version", "gate_id"]
+    },
+    "passReport": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": { "const": 1 },
+            "gate_id": { "const": "private-github-roundtrip.v1" },
+            "status": { "const": "pass" },
+            "measured_at": { "type": "string", "format": "date-time" },
+            "subject": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository_fingerprint": { "$ref": "#/$defs/fingerprint" },
+                "branch_fingerprint": { "$ref": "#/$defs/fingerprint" },
+                "final_head_fingerprint": { "$ref": "#/$defs/fingerprint" }
+              },
+              "required": ["repository_fingerprint", "branch_fingerprint", "final_head_fingerprint"]
+            },
+            "conditions": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "disposable_repository_confirmed": { "const": true },
+                "source_material": { "const": "built-in-synthetic-only" },
+                "secret_source": { "const": "owner-only-regular-file" },
+                "mutations_performed": { "type": "boolean" },
+                "capture_state": { "enum": ["committed", "already_present"] },
+                "bootstrap_state": { "enum": ["initialized", "already_initialized"] },
+                "cache_recovery": { "const": "fresh-ephemeral-directory" }
+              },
+              "required": [
+                "disposable_repository_confirmed",
+                "source_material",
+                "secret_source",
+                "mutations_performed",
+                "capture_state",
+                "bootstrap_state",
+                "cache_recovery"
+              ]
+            },
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                  "status": { "const": "pass" },
+                  "message": { "type": "string", "minLength": 1 }
+                },
+                "required": ["id", "status", "message"]
+              }
+            }
+          },
+          "required": ["schema_version", "gate_id", "status", "measured_at", "subject", "conditions", "checks"]
+        }
+      ]
+    },
+    "failReport": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": { "const": 1 },
+            "gate_id": { "const": "private-github-roundtrip.v1" },
+            "status": { "const": "fail" },
+            "error": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": { "type": "string", "minLength": 1 },
+                "remediation": { "type": "string", "minLength": 1 }
+              },
+              "required": ["code", "remediation"]
+            }
+          },
+          "required": ["schema_version", "gate_id", "status", "error"]
+        }
+      ]
+    }
+  }
+}

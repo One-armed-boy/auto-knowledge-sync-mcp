@@ -50,7 +50,7 @@
 - 상세 설계: 완료
 - M1 실행 가능한 골격: 완료
 - M2 GitHub SSOT 구현과 fake 계약 gate: 완료
-- M2 실제 private repository gate: 자격 증명 대기
+- M2 실제 private repository gate runner·fake 계약: 완료, 실제 실행은 자격 증명 대기
 - M3 admission·privacy·approval 기반 수직 슬라이스: 완료
 - M3 canonical evidence card 원자적 저장·복구·존재 invariant: 완료
 - M3 disputed challenge review 원자적 저장·해결 invariant: 완료
@@ -85,7 +85,7 @@
 - M6 image digest pinning·read-only upgrade check: 완료
 - M6 SBOM·keyless signing·provenance·platform vulnerability CI: 완료
 - M6 설치·문제해결·보안 정책과 local fresh-install gate: 완료 (실제 private repo·WSL 수동 gate 대기)
-- 다음 단계: M6 fresh-install 외부 matrix와 M2 실제 private repository gate
+- 다음 단계: M2 실제 disposable private repository gate와 M4 remote latency baseline 실행
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -96,6 +96,10 @@
 npm ci
 npm run check
 npm run gate:fresh-install
+# 실제 disposable private repository와 fine-grained PAT가 있을 때만 실행
+npm run gate:github-private -- --repository owner/disposable-gate \
+  --token-file /absolute/path/to/github_pat \
+  --confirm-disposable-repository owner/disposable-gate
 npm run eval:privacy
 npm run eval:leakage
 npm run eval:retrieval

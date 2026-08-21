@@ -108,6 +108,7 @@ M1 구현은 의도적으로 인메모리 adapter만 사용한다. GitHub SSOT�
 - manifest와 migration runner v1
 - Docker volume cache identity
 - GitHub API fake/recorded contract tests
+- [x] explicit disposable confirmation 기반 실제 private repository round-trip gate runner
 
 Exit gate:
 
@@ -129,7 +130,9 @@ Exit gate:
 - remote identity 기반 disposable cache namespace
 - branch protection·공개/archived repository fail-closed 진단
 
-미완료된 두 exit gate는 코드 작업이 아니라 실제 private repository와 fine-grained PAT가 필요한 외부 검증이다. 자격 증명을 코드·로그·테스트 fixture에 추가해서는 안 된다.
+미완료된 두 exit gate는 코드 작업이 아니라 실제 private repository와 fine-grained PAT가 필요한 외부 검증이다.
+runner는 empty/known-probe repository만 허용하고 approval → atomic commit → fresh-cache read/search를 수행하도록
+완료했다. 자격 증명을 코드·로그·테스트 fixture에 추가해서는 안 된다.
 
 ## 6. M3 — 안전한 포착 alpha
 
