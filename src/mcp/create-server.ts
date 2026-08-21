@@ -166,6 +166,15 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             knowledgeTypes: input.scope.knowledge_types,
           },
           checks: input.checks,
+          structuralChange:
+            input.structural_change === null
+              ? null
+              : {
+                  kind: input.structural_change.kind,
+                  sourceEntryIds: input.structural_change.source_entry_ids,
+                  targetEntryIds: input.structural_change.target_entry_ids,
+                  targetKnowledgeType: input.structural_change.target_knowledge_type,
+                },
           budgetMs: input.budget_ms,
           transformationEntry:
             input.transformation === null ? null : toDomainEntry(input.transformation.entry),

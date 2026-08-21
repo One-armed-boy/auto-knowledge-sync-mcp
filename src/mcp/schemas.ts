@@ -254,7 +254,7 @@ export const applyProposalInputSchema = z
 
 export const maintainKnowledgeInputSchema = z
   .object({
-    mode: z.enum(['scan', 'propose']),
+    mode: z.enum(['scan', 'plan', 'propose']),
     scope: z
       .object({
         entry_ids: z.array(uuidV7).default([]),
@@ -268,6 +268,19 @@ export const maintainKnowledgeInputSchema = z
       .array(z.enum(['stale', 'duplicate', 'broken-relations', 'taxonomy']))
       .default(['stale', 'duplicate', 'broken-relations', 'taxonomy']),
     budget_ms: z.number().int().min(10).max(5_000).default(200),
+    structural_change: z
+      .object({
+        kind: z.enum(['merge', 'split', 'reclassify', 'deprecate']),
+        source_entry_ids: z.array(uuidV7).min(1).max(20),
+        target_entry_ids: z.array(uuidV7).max(20).default([]),
+        target_knowledge_type: z
+          .enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide'])
+          .nullable()
+          .default(null),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     transformation: z
       .object({
         entry: knowledgeEntrySchema,

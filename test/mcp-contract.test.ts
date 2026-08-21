@@ -113,6 +113,31 @@ describe('MCP contract', () => {
       data: { scanned_entries: 1, checks_run: ['taxonomy'] },
     });
 
+    const impact = await client.callTool({
+      name: 'maintain_knowledge',
+      arguments: {
+        mode: 'plan',
+        structural_change: {
+          kind: 'reclassify',
+          source_entry_ids: [validEntry().frontmatter.id],
+          target_entry_ids: [],
+          target_knowledge_type: 'pattern',
+        },
+      },
+    });
+    expect(impact.structuredContent).toMatchObject({
+      ok: true,
+      status: 'completed',
+      data: {
+        impact_plan: {
+          kind: 'reclassify',
+          target_knowledge_type: 'pattern',
+          atomic_commit_required: true,
+          ready_for_proposal: true,
+        },
+      },
+    });
+
     const search = await client.callTool({
       name: 'search_knowledge',
       arguments: { query: 'optimistic concurrency' },

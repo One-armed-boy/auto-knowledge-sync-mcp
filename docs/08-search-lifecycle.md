@@ -194,6 +194,12 @@ index를 사용한다. 따라서 cycle이 있어도 한 호출 안에서 재귀�
 - diff와 영향 범위를 제시
 - 항상 승인
 
+impact planner는 source/target ID만으로 incoming/outgoing relation, evidence 합집합, open review,
+default-search visibility 변화를 계산한다. merge는 여러 source와 한 target, split은 한 source와 여러
+target, reclassify는 동일 ID와 새 knowledge type, deprecate는 존재하는 권장 대안을 요구한다. open
+review, missing source, invalid arity, source/target overlap은 blocker다. plan은 내용을 합성하거나 commit을
+만들지 않으며 모든 structural change에 `atomic_commit_required=true`를 반환한다.
+
 유지보수 큐를 로컬 정본처럼 저장하지 않는다. stale, relation, status metadata에서 다시 계산한다.
 
 초기 `maintain_knowledge` scan은 entry ID와 frontmatter metadata만 사용한다. stale은 search와 같은

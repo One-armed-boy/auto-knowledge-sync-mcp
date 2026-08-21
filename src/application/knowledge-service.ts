@@ -9,6 +9,11 @@ import {
   type MaintenanceCheck,
   type MaintenanceScope,
 } from '../domain/maintenance-scan.js';
+import {
+  planStructuralImpact,
+  type StructuralChange,
+  type StructuralImpactPlan,
+} from '../domain/structural-impact.js';
 import { EvidenceValidator } from '../domain/evidence-validator.js';
 import { AppError } from '../domain/errors.js';
 import type {
@@ -86,9 +91,10 @@ export interface SearchCommand {
 }
 
 export interface MaintainCommand {
-  readonly mode: 'scan' | 'propose';
+  readonly mode: 'scan' | 'plan' | 'propose';
   readonly scope?: MaintenanceScope;
   readonly checks?: readonly MaintenanceCheck[];
+  readonly structuralChange?: StructuralChange | null;
   readonly budgetMs?: number;
   readonly transformationEntry?: KnowledgeEntry | null;
   readonly evidenceCards?: readonly EvidenceCard[];
@@ -499,6 +505,23 @@ export class KnowledgeService {
 
     await this.initialize();
 
+    if (input.mode === 'plan') {
+      if (input.structuralChange === undefined || input.structuralChange === null) {
+        return {
+          status: 'needs_revision',
+          remediation: 'A plan operation requires structural_change.',
+        };
+      }
+      const snapshot = await this.safeSnapshot();
+      const plan = planStructuralImpact(snapshot, input.structuralChange);
+      return {
+        status: 'completed',
+        repository_head: snapshot.head,
+        plan_digest: digestOf({ repositoryHead: snapshot.head, plan }),
+        impact_plan: structuralImpactResponse(plan),
+      };
+    }
+
     if (
       input.transformationEntry === undefined ||
       input.transformationEntry === null ||
@@ -841,6 +864,34 @@ export class KnowledgeService {
     }
     this.#validatedRepositoryHead = snapshot.head;
   }
+}
+
+function structuralImpactResponse(plan: StructuralImpactPlan): Record<string, unknown> {
+  return {
+    kind: plan.kind,
+    target_knowledge_type: plan.targetKnowledgeType,
+    source_entry_ids: plan.sourceEntryIds,
+    target_entry_ids: plan.targetEntryIds,
+    existing_target_entry_ids: plan.existingTargetEntryIds,
+    new_target_entry_ids: plan.newTargetEntryIds,
+    affected_entry_ids: plan.affectedEntryIds,
+    incoming_relation_entry_ids: plan.incomingRelationEntryIds,
+    incoming_relation_count: plan.incomingRelationCount,
+    outgoing_relation_count: plan.outgoingRelationCount,
+    evidence_ids_to_preserve: plan.evidenceIdsToPreserve,
+    open_review_ids: plan.openReviewIds,
+    blockers: plan.blockers.map((blocker) => ({
+      code: blocker.code,
+      ids: blocker.ids,
+    })),
+    required_actions: plan.requiredActions.map((action) => ({
+      action: action.action,
+      ids: action.ids,
+    })),
+    default_search_visibility_changes: plan.defaultSearchVisibilityChanges,
+    atomic_commit_required: plan.atomicCommitRequired,
+    ready_for_proposal: plan.readyForProposal,
+  };
 }
 
 function digestOf(value: unknown): string {

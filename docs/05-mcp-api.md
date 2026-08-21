@@ -314,6 +314,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 `mode`:
 
 - `scan`: read-only, 제한된 유지보수 후보 반환
+- `plan`: merge/split/reclassify/deprecate의 graph·evidence·review·검색 노출 impact 반환
 - `propose`: 호스트가 작성한 merge/split/reclassify/deprecate transformation 검증
 
 구조 변경은 항상 `approval_required`다. `scan`은 재현 가능한 metadata에서 후보를 파생하며 로컬 영속 큐를 만들지 않는다.
@@ -322,6 +323,13 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 관련 entry ID만 포함하며 제목·본문·근거 원문을 반복하지 않는다. `budget_exhausted=true`이면 결과는
 `partial`이고 재호출해야 한다. scan은 read-only로 malformed relation을 진단할 수 있지만, 그 snapshot은
 검색·mutation 경로에서 계속 fail-closed다.
+
+`plan`은 `structural_change`의 source/target ID와 reclassify target type만 받으며 새 문서 내용은 만들지
+않는다. 결과에는 incoming relation entry, 보존해야 할 evidence ID, 해결해야 할 open review, 기본 검색에서
+사라질 source, 필요한 원자적 변경과 blocker가 포함된다. plan digest는 HEAD의 현재 impact에 대한 식별자일
+뿐 승인이 아니며, 실제 변경은 완결된 transformation과 별도의 `propose → apply_proposal`을 거쳐야 한다.
+merge/split은 여러 canonical entry를 한 commit에서 변경해야 하므로 batch writer가 구현되기 전에는
+impact plan만 제공한다.
 
 ## 8. `repository_status`
 
