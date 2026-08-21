@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 describe('multi-architecture release workflow', () => {
-  it('publishes only a versioned amd64/arm64 GHCR manifest and records its digest', async () => {
+  it('promotes only a scanned, signed, attested amd64/arm64 digest', async () => {
     const source = await readFile(
       new URL('../.github/workflows/release-image.yml', import.meta.url),
       'utf8',
@@ -16,15 +16,34 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('RELEASE_TAG: ${{ github.event.release.tag_name }}');
     expect(source).toContain("process.env.RELEASE_TAG !== 'v' + version");
     expect(source).toContain('packages: write');
+    expect(source).toContain('id-token: write');
+    expect(source).toContain('attestations: write');
     expect(source).toContain('registry: ${{ env.REGISTRY }}');
     expect(source).toContain('password: ${{ secrets.GITHUB_TOKEN }}');
     expect(source).toContain('platforms: linux/amd64,linux/arm64');
     expect(source).toContain('push: true');
     expect(source).toContain('flavor: latest=false');
     expect(source).not.toContain('latest=true');
-    expect(source).toContain('type=semver,pattern={{version}}');
-    expect(source).toContain('type=sha,prefix=sha-,format=long');
+    expect(source).toContain(':candidate-${{ github.run_id }}-${{ github.run_attempt }}');
+    expect(source).toContain('sbom: true');
+    expect(source).toContain('provenance: mode=max');
     expect(source).toContain("['linux/amd64', 'linux/arm64']");
+    expect(source).toContain('sbom-linux-amd64.spdx.json');
+    expect(source).toContain('sbom-linux-arm64.spdx.json');
+    expect(source).toContain('severity-cutoff: high');
+    expect(source).toContain('only-fixed: false');
+    expect(source.match(/syft-version: v1\.50\.0/gu)).toHaveLength(2);
+    expect(source.match(/grype-version: v0\.116\.1/gu)).toHaveLength(2);
+    expect(source).toContain('Both platform scans must pass');
+    expect(source).toContain('cosign sign --yes "$IMAGE_REFERENCE"');
+    expect(source).toContain('--certificate-identity "$CERTIFICATE_IDENTITY"');
+    expect(source).toContain('--certificate-oidc-issuer https://token.actions.githubusercontent.com');
+    expect(source).toContain('subject-digest: ${{ steps.build.outputs.digest }}');
+    expect(source).toContain('push-to-registry: true');
+    expect(source).toContain('gh attestation verify "oci://$IMAGE_REFERENCE"');
+    expect(source).toContain('--source-digest "$GITHUB_SHA"');
+    expect(source).toContain('--source-ref "$GITHUB_REF"');
+    expect(source).toContain('release-evidence-checksums.txt');
     expect(source).toContain("writeFileSync('image-digest.txt'");
     expect(source).toContain("writeFileSync('release-manifest.json'");
     expect(source).toContain('application_version: packageJson.version');
@@ -33,10 +52,21 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain("platforms: ['linux/amd64', 'linux/arm64']");
     expect(source).toContain('if-no-files-found: error');
 
+    const vulnerabilityGate = source.indexOf('- name: Enforce vulnerability gate');
+    const signatureVerification = source.indexOf('- name: Verify keyless image signature');
+    const provenanceVerification = source.indexOf('- name: Verify GitHub provenance attestation');
+    const evidenceUpload = source.indexOf('- name: Upload verified release evidence');
+    const releasePromotion = source.indexOf('- name: Promote fully verified digest to release tags');
+    expect(vulnerabilityGate).toBeGreaterThan(0);
+    expect(signatureVerification).toBeGreaterThan(vulnerabilityGate);
+    expect(provenanceVerification).toBeGreaterThan(signatureVerification);
+    expect(evidenceUpload).toBeGreaterThan(provenanceVerification);
+    expect(releasePromotion).toBeGreaterThan(evidenceUpload);
+
     const actionReferences = [...source.matchAll(/^\s*uses:\s+([^@\s]+)@([^\s#]+)/gmu)];
-    expect(actionReferences).toHaveLength(7);
+    expect(actionReferences).toHaveLength(16);
     for (const reference of actionReferences) {
-      expect(reference[1]).toMatch(/^(?:actions|docker)\//u);
+      expect(reference[1]).toMatch(/^(?:actions|anchore|docker|sigstore)\//u);
       expect(reference[2]).toMatch(/^[0-9a-f]{40}$/u);
     }
   });

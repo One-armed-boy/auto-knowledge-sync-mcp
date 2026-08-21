@@ -33,31 +33,45 @@ Dockerfile은 Node 24 patch release를 고정하고 build dependency와 producti
 `src`만 허용하는 allowlist라서 작업 디렉터리의 임의 secret/config 파일을 daemon에 전달하지 않는다. CI는 `--read-only`, capability 전체 제거,
 `no-new-privileges`, 제한된 `/tmp` tmpfs 조건에서 in-memory stdio MCP를 시작하고 initialize 및 tool
 discovery를 수행한다. GitHub mode에서는 아래 런타임 명령처럼 PAT read-only mount와 cache volume이
-추가로 필요하다. multi-architecture publish와 installer 입력용 digest pinning metadata는 아래 release
-workflow가 담당하며, SBOM/signing/provenance는 뒤따르는 M6 release 단계의 별도 gate다.
+추가로 필요하다. multi-architecture publish, installer 입력용 digest pinning metadata와 supply-chain
+gate는 아래 release workflow가 담당한다.
 
 ### 2.1 Multi-architecture release
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
-`linux/amd64`와 `linux/arm64`를 하나의 GHCR manifest로 publish한다. release tag는 `v`와
+`linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
 `package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.2.0`은
 `v0.2.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
-publish 직후 registry manifest를 digest로 다시 읽어 두 platform의 존재를 확인한다. 성공한 run은
-`image-digest-<release-tag>` artifact에 다음 형식의 immutable reference 한 줄과
-`release-manifest.json`을 30일간 보관한다.
+candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
+각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical
+finding이 하나라도 있거나 어느 platform scan이 실패하면 정식 tag 승격, 서명, 최종 artifact 생성을
+중단한다. 실패 보고서는 `candidate-security-<release-tag>-<attempt>` artifact로 남는다.
+
+두 scan이 통과하면 manifest digest에 GitHub OIDC 기반 Cosign keyless signature와 GitHub SLSA build
+provenance를 생성하고, platform별 SBOM도 해당 platform digest에 attest한다. workflow 자체가 다음을
+재검증한 뒤에만 동일 digest를 semver와 commit SHA tag로 승격한다.
+
+- Cosign certificate identity가 정확한 repository, workflow와 release tag ref를 가리킴
+- OIDC issuer가 `https://token.actions.githubusercontent.com`
+- provenance signer workflow, source commit과 source tag ref가 현재 release와 일치함
+- runner가 GitHub-hosted runner임
+
+BuildKit image에도 SPDX SBOM과 `mode=max` provenance를 포함한다. 외부 action은 모두 40자리 commit SHA로
+고정한다. 최종 성공 run은 `verified-release-<release-tag>` artifact에 다음 immutable reference와
+전체 검증 evidence를 90일간 보관한다. signature와 registry attestation은 image digest와 함께 유지된다.
 
 ```text
 ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<manifest-digest>
 ```
 
-release manifest는 application version, source revision, immutable image reference, 지원 repository/config
-schema 범위와 `linux/amd64`·`linux/arm64` platform을 담는다. `upgrade --check`는 이 bounded JSON 파일을
-입력으로 사용하며 symlink, 상대 경로, mutable image tag, malformed digest를 거부한다.
+artifact에는 `release-manifest.json`, platform digest, platform별 SBOM과 vulnerability JSON, Cosign/GitHub
+검증 결과, signed Sigstore bundle 세 개와 `release-evidence-checksums.txt`도 들어간다. release manifest는
+application version, source revision, immutable image reference, 지원 repository/config schema 범위와
+`linux/amd64`·`linux/arm64` platform을 담는다. `upgrade --check`는 이 bounded JSON 파일을 입력으로
+사용하며 symlink, 상대 경로, mutable image tag, malformed digest를 거부한다.
 
-release workflow의 외부 action은 mutable major tag가 아니라 검토된 release commit SHA로 고정한다.
-이 단계는 multi-architecture build와 digest 산출만 담당하며, SBOM·signature·provenance attestation은
-후속 M6 공급망 gate에서 추가한다.
+상세 결정과 실패 candidate 처리 경계는 [ADR-0018](adr/0018-gate-release-tags-on-platform-supply-chain-evidence.md)에 기록한다.
 
 이미지 tag만 복사하지 않고 installer가 선택한 version의 digest를 client command에 기록한다. 현재
 `upgrade --check`는 어떤 파일·repository·client 설정도 바꾸지 않는 preflight이며 실제 digest 변경은
@@ -358,7 +372,7 @@ planned extensions
 ## 12. 업그레이드
 
 1. release notes와 supported schema range 표시
-2. GitHub release artifact의 `release-manifest.json`과 새 digest를 내려받음
+2. GitHub release의 `verified-release-<release-tag>` artifact를 내려받음
 3. `upgrade --check`로 version, image repository, digest identity, repository/config schema를 read-only preflight
 4. signature와 provenance 검증
 5. client별 등록 명령의 image digest 갱신
@@ -396,9 +410,30 @@ docker run --rm \
 범위가 맞지 않으면 `status: blocked`와 exit code `1`을 반환한다. 같은 digest면 `up_to_date`, 안전한 새
 digest면 `upgrade_available`이다. `--json`은 동일한 판정을 schema version 1 JSON으로 출력한다.
 
-현재 단계에서는 release signature/provenance를 아직 검증하지 않으므로 성공 판정에도
-`supply-chain-verification: WARN`이 반드시 포함된다. 이 경고가 있는 후보는 자동 적용하지 않는다.
-다음 M6 공급망 gate가 검증을 구현하기 전까지 digest 갱신에는 수동 검토가 필요하다.
+artifact checksum은 다운로드 오류를 잡지만 신뢰의 원천은 아니다. 알고 있는 source repository와 tag를
+기준으로 다음 검증을 별도로 통과시킨다.
+
+```sh
+sha256sum --check release-evidence-checksums.txt
+
+cosign verify \
+  --certificate-identity \
+  "https://github.com/<SOURCE_OWNER>/<SOURCE_REPO>/.github/workflows/release-image.yml@refs/tags/<VERSION_TAG>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/<SOURCE_OWNER>/<SOURCE_REPO>@sha256:<digest>
+
+gh attestation verify \
+  oci://ghcr.io/<SOURCE_OWNER>/<SOURCE_REPO>@sha256:<digest> \
+  --repo <SOURCE_OWNER>/<SOURCE_REPO> \
+  --signer-workflow github.com/<SOURCE_OWNER>/<SOURCE_REPO>/.github/workflows/release-image.yml \
+  --source-digest <40-hex-source-commit> \
+  --source-ref refs/tags/<VERSION_TAG> \
+  --deny-self-hosted-runners
+```
+
+`upgrade --check`는 의도적으로 Cosign/GitHub CLI를 container에 내장하거나 외부 process를 실행하지 않으므로
+성공 판정에도 `supply-chain-verification: WARN`을 유지한다. 이 경고는 위 identity-bound verification을
+사용자가 완료해야 한다는 의미이며, 경고가 있는 후보를 MCP가 자동 적용하지 않는다.
 
 현재 client command는 digest를 직접 포함하므로 image 교체 시 등록 명령 갱신이 한 번 필요하다. roadmap의
 “image upgrade에 MCP 재등록 불필요” exit gate는 stable host launcher/installer가 구현될 때까지 미충족이다.

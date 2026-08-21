@@ -254,7 +254,7 @@ Exit gate:
 - [x] 두 client용 capture/search instruction template
 - [x] config compatibility adapters
 - [x] image digest pinning과 read-only upgrade check
-- SBOM, signing, provenance, vulnerability CI
+- [x] SBOM, keyless signing, provenance, platform별 vulnerability CI
 - 설치·문제해결·보안 정책 문서
 
 Exit gate:

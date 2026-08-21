@@ -18,10 +18,12 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -53,15 +55,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Derive immutable image metadata
+      - name: Derive image labels
         id: metadata
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
-            type=sha,prefix=sha-,format=long
           labels: |
             org.opencontainers.image.title=auto-knowledge-sync-mcp
             org.opencontainers.image.description=Local MCP server for a GitHub-backed technical knowledge SSOT
@@ -69,7 +68,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
-      - name: Build and publish platform manifest
+      - name: Build and publish run-scoped candidate
         id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:
@@ -77,17 +76,182 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.metadata.outputs.tags }}
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.metadata.outputs.labels }}
+          sbom: true
+          provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Verify published manifest platforms
+      - name: Resolve and verify candidate platforms
+        id: platforms
         env:
           IMAGE_REFERENCE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
         run: |
           docker buildx imagetools inspect --raw "$IMAGE_REFERENCE" > image-manifest.json
-          node -e "const manifest = JSON.parse(require('node:fs').readFileSync('image-manifest.json', 'utf8')); const platforms = new Set((manifest.manifests || []).map((item) => item.platform?.os + '/' + item.platform?.architecture)); for (const required of ['linux/amd64', 'linux/arm64']) { if (!platforms.has(required)) { console.error('Published manifest is missing ' + required + '.'); process.exit(1); } }"
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('image-manifest.json', 'utf8'));
+          const required = { amd64: 'linux/amd64', arm64: 'linux/arm64' };
+          const resolved = {};
+          for (const [key, platform] of Object.entries(required)) {
+            const matches = (manifest.manifests || []).filter((item) => item.platform?.os + '/' + item.platform?.architecture === platform);
+            if (matches.length !== 1 || !/^sha256:[0-9a-f]{64}$/.test(matches[0].digest || '')) {
+              console.error('Candidate manifest must contain exactly one valid ' + platform + ' image.');
+              process.exit(1);
+            }
+            resolved[key] = matches[0].digest;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + matches[0].digest + '\n');
+          }
+          fs.writeFileSync('platform-digests.json', JSON.stringify(resolved, null, 2) + '\n');
+          NODE
+
+      - name: Generate linux/amd64 SPDX SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.platforms.outputs.amd64 }}
+          format: spdx-json
+          output-file: sbom-linux-amd64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+          syft-version: v1.50.0
+
+      - name: Generate linux/arm64 SPDX SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.platforms.outputs.arm64 }}
+          format: spdx-json
+          output-file: sbom-linux-arm64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+          syft-version: v1.50.0
+
+      - name: Scan linux/amd64 SBOM
+        id: scan_amd64
+        continue-on-error: true
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
+        with:
+          sbom: sbom-linux-amd64.spdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: false
+          output-format: json
+          output-file: vulnerability-linux-amd64.json
+          cache-db: true
+          grype-version: v0.116.1
+
+      - name: Scan linux/arm64 SBOM
+        id: scan_arm64
+        continue-on-error: true
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
+        with:
+          sbom: sbom-linux-arm64.spdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: false
+          output-format: json
+          output-file: vulnerability-linux-arm64.json
+          cache-db: true
+          grype-version: v0.116.1
+
+      - name: Upload candidate security evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: candidate-security-${{ github.event.release.tag_name }}-${{ github.run_attempt }}
+          path: |
+            platform-digests.json
+            sbom-linux-amd64.spdx.json
+            sbom-linux-arm64.spdx.json
+            vulnerability-linux-amd64.json
+            vulnerability-linux-arm64.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Enforce vulnerability gate
+        env:
+          AMD64_SCAN_OUTCOME: ${{ steps.scan_amd64.outcome }}
+          ARM64_SCAN_OUTCOME: ${{ steps.scan_arm64.outcome }}
+        run: |
+          if [ "$AMD64_SCAN_OUTCOME" != success ] || [ "$ARM64_SCAN_OUTCOME" != success ]; then
+            echo "Both platform scans must pass the high/critical vulnerability gate." >&2
+            exit 1
+          fi
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        with:
+          cosign-release: v3.0.6
+
+      - name: Sign promoted manifest with GitHub OIDC
+        env:
+          IMAGE_REFERENCE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE_REFERENCE"
+
+      - name: Verify keyless image signature
+        env:
+          CERTIFICATE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release-image.yml@${{ github.ref }}
+          IMAGE_REFERENCE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: >-
+          cosign verify
+          --certificate-identity "$CERTIFICATE_IDENTITY"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          "$IMAGE_REFERENCE" > cosign-verification.json
+
+      - name: Attest manifest build provenance
+        id: provenance
+        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest linux/amd64 SBOM
+        id: sbom_attestation_amd64
+        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.platforms.outputs.amd64 }}
+          sbom-path: sbom-linux-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest linux/arm64 SBOM
+        id: sbom_attestation_arm64
+        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.platforms.outputs.arm64 }}
+          sbom-path: sbom-linux-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Preserve signed attestation bundles
+        env:
+          PROVENANCE_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          AMD64_SBOM_BUNDLE: ${{ steps.sbom_attestation_amd64.outputs.bundle-path }}
+          ARM64_SBOM_BUNDLE: ${{ steps.sbom_attestation_arm64.outputs.bundle-path }}
+        run: |
+          cp "$PROVENANCE_BUNDLE" provenance.sigstore.json
+          cp "$AMD64_SBOM_BUNDLE" sbom-linux-amd64.sigstore.json
+          cp "$ARM64_SBOM_BUNDLE" sbom-linux-arm64.sigstore.json
+
+      - name: Verify GitHub provenance attestation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REFERENCE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          SIGNER_WORKFLOW: github.com/${{ github.repository }}/.github/workflows/release-image.yml
+        run: >-
+          gh attestation verify "oci://$IMAGE_REFERENCE"
+          --repo "$GITHUB_REPOSITORY"
+          --signer-workflow "$SIGNER_WORKFLOW"
+          --source-digest "$GITHUB_SHA"
+          --source-ref "$GITHUB_REF"
+          --deny-self-hosted-runners
+          --format json > provenance-verification.json
 
       - name: Record immutable release metadata
         env:
@@ -112,12 +276,55 @@ jobs:
           fs.writeFileSync('release-manifest.json', JSON.stringify(manifest, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
           NODE
 
-      - name: Upload immutable image reference
+      - name: Record release evidence checksums
+        run: >-
+          sha256sum image-digest.txt release-manifest.json platform-digests.json
+          sbom-linux-amd64.spdx.json sbom-linux-arm64.spdx.json
+          vulnerability-linux-amd64.json vulnerability-linux-arm64.json
+          cosign-verification.json provenance-verification.json
+          provenance.sigstore.json sbom-linux-amd64.sigstore.json
+          sbom-linux-arm64.sigstore.json > release-evidence-checksums.txt
+
+      - name: Upload verified release evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: image-digest-${{ github.event.release.tag_name }}
+          name: verified-release-${{ github.event.release.tag_name }}
           path: |
             image-digest.txt
             release-manifest.json
+            platform-digests.json
+            sbom-linux-amd64.spdx.json
+            sbom-linux-arm64.spdx.json
+            vulnerability-linux-amd64.json
+            vulnerability-linux-arm64.json
+            cosign-verification.json
+            provenance-verification.json
+            provenance.sigstore.json
+            sbom-linux-amd64.sigstore.json
+            sbom-linux-arm64.sigstore.json
+            release-evidence-checksums.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
+
+      - name: Promote fully verified digest to release tags
+        env:
+          IMAGE_WITH_REGISTRY: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          SOURCE_REVISION: ${{ github.sha }}
+        run: |
+          RELEASE_VERSION="${RELEASE_TAG#v}"
+          docker buildx imagetools create \
+            --tag "$IMAGE_WITH_REGISTRY:$RELEASE_VERSION" \
+            --tag "$IMAGE_WITH_REGISTRY:sha-$SOURCE_REVISION" \
+            "$IMAGE_WITH_REGISTRY@$IMAGE_DIGEST"
+          docker buildx imagetools inspect "$IMAGE_WITH_REGISTRY:$RELEASE_VERSION" > promoted-image.txt
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const inspection = fs.readFileSync('promoted-image.txt', 'utf8');
+          const promoted = /^Digest:\s+(sha256:[0-9a-f]{64})\s*$/mu.exec(inspection)?.[1];
+          if (promoted !== process.env.IMAGE_DIGEST) {
+            console.error('Promoted release tag does not resolve to the verified manifest digest.');
+            process.exit(1);
+          }
+          NODE

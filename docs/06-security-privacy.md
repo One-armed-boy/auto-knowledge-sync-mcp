@@ -202,6 +202,9 @@ stdio의 stdout은 MCP 프로토콜 전용이다. 로그는 stderr지만, 금지
 - 최소 base image와 lockfile
 - 이미지 tag와 immutable digest 제공
 - release SBOM, vulnerability report, provenance attestation, signature
+- run-scoped candidate를 platform별 high/critical vulnerability gate 후에만 release tag로 승격
+- GitHub OIDC keyless certificate identity와 SLSA provenance의 source digest/ref를 release 안에서 재검증
+- 모든 GitHub workflow의 외부 action은 40자리 commit SHA로 고정
 - dependency update는 CI security tests와 privacy canary를 통과해야 함
 - telemetry와 자동 오류 업로드 없음
 - 선택적 embedding model은 runtime에 외부에서 내려받지 않고 서명된 image variant 또는 checksum이 고정된 read-only mount로만 제공
