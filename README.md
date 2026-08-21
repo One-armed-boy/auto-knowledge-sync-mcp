@@ -90,6 +90,122 @@
 - 다음 단계: M2 실제 disposable private repository gate와 M4 remote latency baseline 실행
 - 라이선스 목표: Apache-2.0
 
+## 회사 Mac에서 처음 실행하기
+
+현재 가장 빠른 검증 경로는 source checkout과 Docker Desktop을 사용하는 직접 Docker 모드입니다.
+이 경로는 로컬 image tag를 허용하며, 실제 GitHub private repository와 PAT를 사용해 end-to-end를 확인할 수
+있습니다. 운영 배포에서는 아래의 immutable GHCR image와 stable Compose 모드를 사용합니다.
+
+### 1. 사전 준비
+
+- macOS와 Docker Desktop
+- Node.js 24 이상, Git
+- 지식 저장소로 사용할 **disposable private GitHub repository**
+- 그 repository 하나만 대상으로 한 fine-grained PAT
+  - `Metadata: Read-only`
+  - `Contents: Read and write`
+  - Pull requests, Actions, Administration 권한은 부여하지 않음
+
+회사 정책상 사내 자료를 개인 GitHub로 보낼 수 있는지 먼저 확인하십시오. 첫 테스트에는 실제 업무 자료가
+아닌 synthetic/public 기술 내용만 사용하십시오.
+
+### 2. 소스 checkout과 로컬 검증
+
+```bash
+git clone <YOUR_REPOSITORY_URL> auto-knowledge-sync-mcp
+cd auto-knowledge-sync-mcp
+npm ci
+npm run check
+npm run gate:fresh-install -- --profile macos --static
+npm run gate:client-smoke
+docker build --tag auto-knowledge-sync-mcp:local .
+```
+
+`gate:client-smoke`는 실제 사용자 client 설정을 변경하지 않고 STDIO initialize, tool discovery,
+capture/apply, read, search를 검증합니다.
+
+### 3. PAT 파일과 최소 config 생성
+
+PAT를 shell command line이나 config에 직접 넣지 마십시오. 아래처럼 파일을 만든 뒤 편집기로 PAT를 입력합니다.
+
+```bash
+CONFIG_DIR="$HOME/.config/auto-knowledge-sync"
+PAT_FILE="$CONFIG_DIR/secrets/github_pat"
+CONFIG_FILE="$CONFIG_DIR/config.yaml"
+
+mkdir -p "$CONFIG_DIR/secrets"
+umask 077
+touch "$PAT_FILE"
+chmod 600 "$PAT_FILE"
+${EDITOR:-nano} "$PAT_FILE"
+
+node dist/cli.js init \
+  --repository <GITHUB_OWNER>/<PRIVATE_KNOWLEDGE_REPOSITORY> \
+  --token-file "$PAT_FILE"
+```
+
+`init`은 기본 설정을 `CONFIG_FILE`에 만들고 private repository를 bootstrap합니다. 기존 config가 다르면
+덮어쓰지 않고 실패합니다. PAT 파일의 권한이나 repository 권한이 잘못되면 `doctor`의 remediation을 따르십시오.
+
+### 4. Docker를 Codex와 Claude Code에 연결
+
+source checkout에서 만든 local image는 아직 immutable release digest가 아니므로 직접 Docker mode를
+사용합니다. `doctor`가 현재 absolute path를 포함한 두 client 등록 명령을 출력합니다.
+
+```bash
+node dist/cli.js doctor \
+  --config-file "$CONFIG_FILE" \
+  --token-file "$PAT_FILE" \
+  --client-commands \
+  --image-ref auto-knowledge-sync-mcp:local \
+  --host-config-file "$CONFIG_FILE" \
+  --host-token-file "$PAT_FILE" \
+  --json
+```
+
+출력된 `client_commands.codex` 또는 `client_commands.claude` 한 줄을 해당 client의 터미널에서 실행합니다.
+등록 후 다음으로 연결을 확인합니다.
+
+```bash
+codex mcp list
+codex mcp get auto-knowledge-sync
+claude mcp list
+claude mcp get auto-knowledge-sync
+```
+
+client 안에서 `repository_status`와 `search_knowledge`를 먼저 호출한 뒤, synthetic entry로
+`capture_knowledge → apply_proposal → get_knowledge`를 한 번 실행하십시오. 승인 모드 기본값은 `always`이므로
+capture 뒤에 반환된 proposal을 명시적으로 apply해야 합니다.
+
+### 5. release image와 재등록 없는 upgrade
+
+GHCR release가 생성되면 release manifest의 **검증된 full digest**를 사용합니다. mutable tag는 사용하지
+않습니다.
+
+```bash
+node dist/cli.js runtime init \
+  --runtime-file "$CONFIG_DIR/runtime.compose.yaml" \
+  --image-ref ghcr.io/<OWNER>/auto-knowledge-sync-mcp@sha256:<64-HEX-DIGEST> \
+  --host-config-file "$CONFIG_FILE" \
+  --host-token-file "$PAT_FILE"
+```
+
+이 명령의 JSON 결과에 stable Codex·Claude 등록 명령이 포함됩니다. 이후에는 PAT 파일 내용을 같은 경로에서
+교체하고, 검증된 release를 다음처럼 적용합니다.
+
+```bash
+node dist/cli.js runtime update-image \
+  --runtime-file "$CONFIG_DIR/runtime.compose.yaml" \
+  --image-ref ghcr.io/<OWNER>/auto-knowledge-sync-mcp@sha256:<NEW-64-HEX-DIGEST> \
+  --verified-release
+```
+
+client 등록 명령은 바뀌지 않습니다. 이미 실행 중인 MCP process는 새 PAT 또는 image를 읽도록 재시작해야
+하지만 client를 삭제하거나 재등록할 필요는 없습니다.
+
+PAT, config, private Markdown, 업무 코드가 Git working tree나 Docker build context에 들어가지 않았는지
+push 전에 반드시 확인하십시오.
+
 ## 개발 및 검증
 
 요구 사항은 Node.js 24 이상입니다.
