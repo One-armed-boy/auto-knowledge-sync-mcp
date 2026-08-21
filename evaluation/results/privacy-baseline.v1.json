@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "corpus_id": "privacy-baseline.v1",
-  "corpus_sha256": "439f8272966b50718f30378c0920a2376ac8424a416d86e0aa5e7cbd8f7fe275",
+  "corpus_sha256": "39c9754a7cfae1cff6e52b18489b6faa64ebe0cb4c406353eb1995305136c8a5",
   "case_count": 57,
   "metrics": [
     {
