@@ -146,6 +146,30 @@ config는 read-only mount이므로 다음 순서로 처리한다.
 
 사용자가 승인하지 않은 host config overwrite는 하지 않는다. 누락된 새 설정은 안전한 default로 작동한다.
 
+현재 image는 canonical [`config.schema.json`](../spec/schemas/config.schema.json) 외에
+[`config.schema.v0.json`](../spec/schemas/config.schema.v0.json)에 정의된 두 legacy flat 형식을
+in-memory로 읽는다.
+
+```yaml
+# schema_version: 0 (deprecated)
+schema_version: 0
+repository: owner/private-knowledge
+approval_mode: always
+privacy_rules_file: /config/privacy-rules.yaml
+maintenance_budget_ms: 200
+```
+
+```yaml
+# config_version: 0 (deprecated alias)
+config_version: 0
+repository_slug: owner/private-knowledge
+```
+
+legacy 값은 canonical runtime config로 변환되어 동작하지만, 원본 파일은 수정하지 않는다. `doctor`
+는 `configuration_warnings`와 `configuration-compatibility` warning을 반환한다. 사용자가 새 형식을
+원하면 기존 파일을 덮어쓰지 않고 별도 output directory에 `init`을 실행한다. `schema_version`이
+현재 image보다 크거나 알 수 없는 field가 있으면 fail-closed로 거부한다.
+
 ## 11. migration 테스트 matrix
 
 - 각 지원 version의 golden repository snapshot

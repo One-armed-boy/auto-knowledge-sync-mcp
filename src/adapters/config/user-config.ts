@@ -4,64 +4,16 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
 import { parse, stringify } from 'yaml';
-import { z } from 'zod';
 
+import {
+  normalizeConfigDocument,
+  type CompatibleUserConfig,
+} from './config-compatibility.js';
 import { AppError } from '../../domain/errors.js';
 import type { ApprovalMode } from '../../domain/types.js';
 
 const CONFIG_FILE_NAME = 'config.yaml';
 const MAX_CONFIG_BYTES = 128 * 1024;
-const REPOSITORY_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
-
-const userConfigSchema = z
-  .object({
-    schema_version: z.literal(1),
-    repository: z
-      .object({
-        slug: z.string().regex(REPOSITORY_SLUG).max(201),
-        branch: z.string().min(1).max(255).optional(),
-      })
-      .strict(),
-    publishing: z
-      .object({ approval_mode: z.enum(['always', 'on_risk', 'never']).optional() })
-      .strict()
-      .optional(),
-    privacy: z
-      .object({
-        fail_closed: z.literal(true).optional(),
-        custom_rules_file: z.string().min(1).max(4096).optional(),
-        require_source_comparison_for_code_context: z.literal(true).optional(),
-      })
-      .strict()
-      .optional(),
-    search: z
-      .object({
-        lexical: z.literal(true).optional(),
-        vector: z
-          .object({
-            enabled: z.boolean().optional(),
-            model_id: z.string().min(1).max(200).optional(),
-          })
-          .strict()
-          .optional(),
-      })
-      .strict()
-      .optional(),
-    maintenance: z
-      .object({ inline_budget_ms: z.number().int().min(0).max(2_000).optional() })
-      .strict()
-      .optional(),
-    logging: z
-      .object({
-        level: z.enum(['error', 'warn', 'info', 'debug']).optional(),
-        content: z.literal('never').optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
-
-type UserConfigDocument = z.infer<typeof userConfigSchema>;
 
 export interface UserConfig {
   readonly repositorySlug: string;
@@ -69,6 +21,12 @@ export interface UserConfig {
   readonly approvalMode: ApprovalMode;
   readonly privacyRulesFile?: string;
   readonly maintenanceBudgetMs: number;
+}
+
+export interface UserConfigReadResult {
+  readonly config: UserConfig;
+  readonly sourceSchemaVersion: 0 | 1;
+  readonly warnings: readonly string[];
 }
 
 export interface InitConfigOptions {
@@ -91,6 +49,10 @@ export const DEFAULT_INIT_OUTPUT_DIRECTORY = join(
 );
 
 export async function readUserConfig(path: string): Promise<UserConfig> {
+  return (await readUserConfigWithMetadata(path)).config;
+}
+
+export async function readUserConfigWithMetadata(path: string): Promise<UserConfigReadResult> {
   assertAbsolutePath(path, 'The config file path must be absolute.');
   const metadata = await safeLstat(path, 'The configured config file cannot be read.');
   if (!metadata.isFile() || metadata.isSymbolicLink()) {
@@ -106,34 +68,28 @@ export async function readUserConfig(path: string): Promise<UserConfig> {
     );
   }
 
-  let document: UserConfigDocument;
+  let document: CompatibleUserConfig;
   try {
-    const parsed = userConfigSchema.safeParse(parse(await readFile(path, 'utf8')));
-    if (!parsed.success) throw new Error('schema');
-    document = parsed.data;
-  } catch {
+    document = normalizeConfigDocument(parse(await readFile(path, 'utf8')));
+  } catch (error: unknown) {
+    if (error instanceof AppError) throw error;
     throw invalidConfig(
       'The config file is not valid for this server version.',
       'Regenerate it with init or correct the documented schema without adding unknown fields.',
     );
   }
-
-  const customRulesFile = document.privacy?.custom_rules_file;
-  if (customRulesFile !== undefined) assertAbsolutePath(customRulesFile, 'The privacy rules path must be absolute.');
-  if (document.search?.vector?.enabled === true) {
-    throw invalidConfig(
-      'Vector retrieval is not available in this image.',
-      'Set search.vector.enabled to false until an image with the selected vector adapter is installed.',
-    );
-  }
   return {
-    repositorySlug: document.repository.slug,
-    ...(document.repository.branch === undefined || document.repository.branch === 'auto-detect'
-      ? {}
-      : { branch: document.repository.branch }),
-    approvalMode: document.publishing?.approval_mode ?? 'always',
-    ...(customRulesFile === undefined ? {} : { privacyRulesFile: customRulesFile }),
-    maintenanceBudgetMs: document.maintenance?.inline_budget_ms ?? 200,
+    config: {
+      repositorySlug: document.repositorySlug,
+      ...(document.branch === undefined ? {} : { branch: document.branch }),
+      approvalMode: document.approvalMode,
+      ...(document.privacyRulesFile === undefined
+        ? {}
+        : { privacyRulesFile: document.privacyRulesFile }),
+      maintenanceBudgetMs: document.maintenanceBudgetMs,
+    },
+    sourceSchemaVersion: document.sourceSchemaVersion,
+    warnings: document.warnings,
   };
 }
 

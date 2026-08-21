@@ -144,6 +144,7 @@ maintenance:
 - PAT 값은 config에 둘 수 없다.
 - unknown field는 오타를 숨기지 않도록 기본적으로 오류다.
 - 이전 schema는 호환 adapter로 읽으며, read-only config를 자동 덮어쓰지 않는다.
+- legacy config를 읽으면 `doctor`가 warning을 표시하며, 새 config 생성은 별도 output directory에서만 수행한다.
 
 ## 6. Docker-only init
 
@@ -268,6 +269,14 @@ MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출�
 
 `doctor --client-commands`는 실제 absolute path를 사용한 Codex·Claude Code 사용자 범위 등록 명령을
 생성한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
+
+연결 후 모델이 지식을 누락하지 않도록 다음 template 중 해당 client의 사용자 지침에 추가한다.
+
+- Codex: [`templates/codex/AGENTS.md`](../templates/codex/AGENTS.md)
+- Claude Code: [`templates/claude-code/CLAUDE.md`](../templates/claude-code/CLAUDE.md)
+
+template은 MCP 도구를 자동 호출하거나 파일을 덮어쓰지 않는다. 사용자가 검토한 뒤 user-scope
+instruction에 복사하며, 기존 지침 파일은 자동으로 수정하지 않는다.
 
 ## 11. `doctor`
 

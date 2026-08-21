@@ -8,7 +8,7 @@ import {
 } from './adapters/config/config.js';
 import {
   DEFAULT_INIT_OUTPUT_DIRECTORY,
-  readUserConfig,
+  readUserConfigWithMetadata,
   writeInitConfig,
 } from './adapters/config/user-config.js';
 import { createGitHubApplication, createInMemoryApplication } from './composition-root.js';
@@ -31,6 +31,7 @@ interface RuntimeOptions {
   readonly branch?: string;
   readonly privacyRulesFile?: string;
   readonly cacheDirectory?: string;
+  readonly configWarnings?: readonly string[];
 }
 
 function main(arguments_: readonly string[]): void {
@@ -148,7 +149,11 @@ async function diagnoseRepository(arguments_: readonly string[]): Promise<void> 
     const runtime = await resolveRuntime(arguments_);
     application = await githubApplication(arguments_, runtime);
     const diagnostics = await application.repository.diagnostics();
-    const report = createDoctorReport(diagnostics, runtime.config.repositorySlug);
+    const report = createDoctorReport(
+      diagnostics,
+      runtime.config.repositorySlug,
+      runtime.configWarnings,
+    );
     const clientCommands = createRequestedClientCommands(arguments_, runtime);
     const outputReport =
       clientCommands === undefined ? report : { ...report, client_commands: clientCommands };
@@ -228,7 +233,9 @@ async function resolveRuntime(
   if (memory && configFile !== undefined) {
     throw new AppError('CONFIG_INVALID', '--memory and --config-file cannot be used together.');
   }
-  const userConfig = configFile === undefined ? undefined : await readUserConfig(configFile);
+  const userConfigResult =
+    configFile === undefined ? undefined : await readUserConfigWithMetadata(configFile);
+  const userConfig = userConfigResult?.config;
   const cliRepository = option(arguments_, '--repository');
   if (memory && cliRepository !== undefined) {
     throw new AppError('CONFIG_INVALID', '--memory and --repository cannot be used together.');
@@ -259,6 +266,7 @@ async function resolveRuntime(
     ...(branch === undefined ? {} : { branch }),
     ...(privacyRulesFile === undefined ? {} : { privacyRulesFile }),
     ...(cacheDirectory === undefined ? {} : { cacheDirectory }),
+    ...(userConfigResult === undefined ? {} : { configWarnings: userConfigResult.warnings }),
   };
 }
 

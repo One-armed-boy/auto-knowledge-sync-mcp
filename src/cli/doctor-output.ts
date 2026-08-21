@@ -19,6 +19,7 @@ export interface DoctorReport {
   readonly next_steps: readonly string[];
   readonly error?: DoctorError;
   readonly client_commands?: DoctorClientCommands;
+  readonly configuration_warnings?: readonly string[];
 }
 
 export interface DoctorClientCommands {
@@ -44,6 +45,7 @@ const STATUS_WEIGHT: Readonly<Record<DoctorCheckStatus, number>> = {
 export function createDoctorReport(
   diagnostics: Readonly<Record<string, unknown>>,
   repositorySlug?: string,
+  configurationWarnings: readonly string[] = [],
 ): DoctorReport {
   const compatibility = asRecord(diagnostics.compatibility);
   const compatibilityState = compatibility?.state;
@@ -76,6 +78,14 @@ export function createDoctorReport(
     compatibilityCheck(compatibilityState),
     headCheck(diagnostics.head),
   ];
+  if (configurationWarnings.length > 0) {
+    checks.push({
+      id: 'configuration-compatibility',
+      status: 'warn',
+      message: 'A legacy config compatibility adapter was used in memory.',
+      remediation: 'Create a fresh config with init in a separate directory when convenient; the legacy file is never rewritten.',
+    });
+  }
   const status = checks.reduce<DoctorOverallStatus>(
     (current, check) =>
       STATUS_WEIGHT[check.status] > STATUS_WEIGHT[current] ? check.status : current,
@@ -88,6 +98,7 @@ export function createDoctorReport(
     checks,
     diagnostics,
     next_steps: nextSteps(checks, repositorySlug),
+    ...(configurationWarnings.length === 0 ? {} : { configuration_warnings: configurationWarnings }),
   };
 }
 
@@ -114,6 +125,9 @@ export function formatDoctorText(report: DoctorReport): string {
       `Codex: ${report.client_commands.codex}`,
       `Claude Code: ${report.client_commands.claude}`,
     );
+  }
+  if (report.configuration_warnings !== undefined) {
+    lines.push('', 'configuration warnings:', ...report.configuration_warnings.map((warning) => `- ${warning}`));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -239,6 +253,9 @@ function nextSteps(checks: readonly DoctorCheck[], repositorySlug?: string): rea
   }
   if (failed.has('schema-compatibility')) {
     steps.push('Upgrade to an image that supports the repository schema before writing.');
+  }
+  if (checks.some((check) => check.id === 'configuration-compatibility' && check.status === 'warn')) {
+    steps.push('Keep using the legacy config read-only or run init with a separate output directory to create the current format.');
   }
   if (steps.length === 0) steps.push('Start the MCP server with serve --stdio.');
   return steps;

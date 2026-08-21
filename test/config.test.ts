@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDefaultConfig, readSecretFile } from '../src/adapters/config/config.js';
 import {
   readUserConfig,
+  readUserConfigWithMetadata,
   renderInitConfig,
   writeInitConfig,
 } from '../src/adapters/config/user-config.js';
@@ -180,5 +181,62 @@ describe('configuration', () => {
         privacyRulesFile: 'relative-rules.yaml',
       }),
     ).toThrow(AppError);
+  });
+
+  it('reads supported legacy flat config through an in-memory adapter without rewriting it', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'knowledge-mcp-legacy-config-'));
+    temporaryDirectories.push(directory);
+    const configPath = join(directory, 'legacy.yaml');
+    await writeFile(
+      configPath,
+      [
+        'schema_version: 0',
+        'repository: owner/legacy-knowledge',
+        'branch: main',
+        'approval_mode: on_risk',
+        'privacy_rules_file: /config/privacy-rules.yaml',
+        'maintenance_budget_ms: 450',
+        '',
+      ].join('\n'),
+      { mode: 0o600 },
+    );
+
+    await expect(readUserConfig(configPath)).resolves.toEqual({
+      repositorySlug: 'owner/legacy-knowledge',
+      branch: 'main',
+      approvalMode: 'on_risk',
+      privacyRulesFile: '/config/privacy-rules.yaml',
+      maintenanceBudgetMs: 450,
+    });
+    await expect(readUserConfigWithMetadata(configPath)).resolves.toMatchObject({
+      sourceSchemaVersion: 0,
+      warnings: [expect.stringContaining('legacy-config-flat')],
+    });
+    expect(await readFile(configPath, 'utf8')).toContain('schema_version: 0');
+  });
+
+  it('adapts the older repository_slug form and rejects a future schema version', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'knowledge-mcp-legacy-config-'));
+    temporaryDirectories.push(directory);
+    const namedPath = join(directory, 'named.yaml');
+    await writeFile(
+      namedPath,
+      'repository_slug: owner/named-knowledge\nconfig_version: 0\n',
+      { mode: 0o600 },
+    );
+    await expect(readUserConfigWithMetadata(namedPath)).resolves.toMatchObject({
+      config: { repositorySlug: 'owner/named-knowledge', approvalMode: 'always' },
+      sourceSchemaVersion: 0,
+      warnings: [expect.stringContaining('legacy-config-named')],
+    });
+
+    const futurePath = join(directory, 'future.yaml');
+    await writeFile(futurePath, 'schema_version: 2\nrepository:\n  slug: owner/future\n', {
+      mode: 0o600,
+    });
+    await expect(readUserConfig(futurePath)).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      message: 'The config schema version 2 is newer than this image supports.',
+    });
   });
 });

@@ -251,8 +251,8 @@ Exit gate:
 - [x] minimal `init`, optional `init --advanced`
 - [x] `doctor` text/JSON output
 - [x] Codex·Claude Code command generator
-- 두 client용 capture/search instruction template
-- config compatibility adapters
+- [x] 두 client용 capture/search instruction template
+- [x] config compatibility adapters
 - image digest pinning과 upgrade check
 - SBOM, signing, provenance, vulnerability CI
 - 설치·문제해결·보안 정책 문서

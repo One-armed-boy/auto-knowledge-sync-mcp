@@ -99,4 +99,27 @@ describe('doctor output', () => {
     });
     expect(formatDoctorText(report)).toContain('ERROR AUTH_FAILED');
   });
+
+  it('surfaces legacy config warnings without turning a readable repository into a failure', () => {
+    const report = createDoctorReport(
+      {
+        private: true,
+        readable: true,
+        write_permission_reported: true,
+        branch: 'main',
+        head: 'abcdef1',
+        initialized: true,
+        compatibility: { state: 'ready' },
+      },
+      'owner/knowledge',
+      ['legacy-config-flat: read-only compatibility adapter applied; init will not rewrite this file automatically.'],
+    );
+
+    expect(report.status).toBe('warn');
+    expect(report.configuration_warnings).toHaveLength(1);
+    expect(formatDoctorText(report)).toContain('configuration warnings:');
+    expect(report.next_steps).toContain(
+      'Keep using the legacy config read-only or run init with a separate output directory to create the current format.',
+    );
+  });
 });
