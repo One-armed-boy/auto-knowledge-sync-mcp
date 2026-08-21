@@ -58,7 +58,7 @@ release workflow의 외부 action은 mutable major tag가 아니라 검토된 re
 
 ## 3. 호스트 파일
 
-init이 생성하는 기본 위치:
+호스트에서 권장하는 기본 위치 (init은 이 중 `config.yaml`만 생성):
 
 ```text
 ~/.config/auto-knowledge-sync/
@@ -131,14 +131,15 @@ privacy:
 
 search:
   vector:
-    enabled: true
-    model_id: "<supported-local-model-id>"
+    enabled: false
 
 maintenance:
   inline_budget_ms: 200
 ```
 
 - custom privacy rule은 built-in을 약화할 수 없다.
+- 현재 release image는 lexical 검색만 지원하므로 `search.vector.enabled: true`는 거부된다. vector adapter가
+  별도 release로 지원될 때에만 해당 옵션과 `model_id`를 사용한다.
 - `require_source_comparison_for_code_context`는 명시성을 위한 고정 true 값이며 false로 완화할 수 없다.
 - PAT 값은 config에 둘 수 없다.
 - unknown field는 오타를 숨기지 않도록 기본적으로 오류다.
@@ -149,23 +150,47 @@ maintenance:
 문서상의 placeholder는 release tooling이 실제 owner, version, digest로 치환한다.
 
 ```sh
+PAT_FILE=<ABSOLUTE_PAT_FILE>
+CONFIG_DIR=<ABSOLUTE_CONFIG_DIR>
+
 docker run --rm -it \
-  --mount type=bind,src=<ABSOLUTE_CONFIG_DIR>,dst=/output \
+  --mount type=bind,src=${PAT_FILE},dst=/run/secrets/github_pat,readonly \
+  --mount type=bind,src=${CONFIG_DIR},dst=/output \
   ghcr.io/<owner>/auto-knowledge-sync-mcp@sha256:<digest> \
-  init --repository owner/private-knowledge
+  init --repository owner/private-knowledge --output-dir /output
+```
+
+위 명령은 host의 `${CONFIG_DIR}/config.yaml`을 생성한다. PAT는 `/run/secrets/github_pat`로
+읽기 전용 마운트되며 config에 복사되지 않는다. host PAT는 먼저 regular file과 `0600` 권한으로
+만든다. 기존 config가 다르면 init은 실패하고 덮어쓰지 않는다. source checkout에서 실행할 때도
+같은 동작이며, `--output-dir`를 생략하면 `~/.config/auto-knowledge-sync`에 생성한다.
+
+승인 모드, custom privacy rule을 바꾸는 경우에만 추가 옵션을 명시한다.
+
+```sh
+PAT_FILE=<ABSOLUTE_PAT_FILE>
+CONFIG_DIR=<ABSOLUTE_CONFIG_DIR>
+PRIVACY_FILE=<ABSOLUTE_PRIVACY_RULES_FILE>
+
+docker run --rm -it \
+  --mount type=bind,src=${PAT_FILE},dst=/run/secrets/github_pat,readonly \
+  --mount type=bind,src=${CONFIG_DIR},dst=/output \
+  --mount type=bind,src=${PRIVACY_FILE},dst=/config/privacy-rules.yaml,readonly \
+  ghcr.io/<owner>/auto-knowledge-sync-mcp@sha256:<digest> \
+  init --advanced --repository owner/private-knowledge --output-dir /output \
+  --approval-mode on_risk --privacy-rules-file /config/privacy-rules.yaml
 ```
 
 init:
 
-1. host용 파일 생성 방법 안내
-2. PAT 파일 존재·권한 검사
-3. GitHub repository와 권한 확인
+1. PAT 파일 존재·권한 검사
+2. GitHub repository metadata와 권한 확인
+3. empty repository면 schema bootstrap
 4. config 생성
-5. empty repository면 사용자 확인 후 schema bootstrap
-6. Codex·Claude Code 등록 명령 출력
-7. `doctor` smoke test 실행 안내
+5. 생성된 config 경로와 다음 `serve` 명령 출력
 
-기본 init은 저장소 외 질문을 하지 않는다. `init --advanced`에서만 승인, vector, custom policy를 묻는다.
+기본 init은 저장소와 PAT 외 설정을 요구하지 않는다. `init --advanced`에서만 승인 모드와
+custom policy 같은 선택 설정을 명시할 수 있다. vector는 현재 image에서 지원하지 않는다.
 
 자동 감지한 기본 branch가 직접 쓰기를 금지하면 init은 임의로 ruleset을 변경하지 않는다. 사용자가 같은 repository의 writable knowledge branch를 지정해야 하며, PR-only repository는 v1 write 대상으로 사용할 수 없다.
 
@@ -183,7 +208,7 @@ docker run --rm -i \
   --mount type=bind,src=<ABSOLUTE_PAT_FILE>,dst=/run/secrets/github_pat,readonly \
   --mount type=volume,src=auto-knowledge-sync-cache-v1,dst=/var/lib/auto-knowledge-sync \
   ghcr.io/<owner>/auto-knowledge-sync-mcp@sha256:<digest> \
-  serve --stdio
+  serve --stdio --config-file /config/config.yaml
 ```
 
 config를 생략하는 최소 경로는 config mount를 제거하고 마지막에 `--repository owner/private-knowledge`를 추가한다.

@@ -2,7 +2,7 @@
 
 개발 세션에서 얻은 일반화 가능한 기술 지식을 안전하고 완결된 문서로 정리해 private GitHub 저장소에 축적하고, 이후 검색·검증·보강·재구성할 수 있게 하는 로컬 MCP 서버입니다.
 
-이 저장소는 현재 **M4 검색 가능한 지식 구현 중·M2 실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
+이 저장소는 현재 **M6 배포 후보 구현 중·M2 실저장소 검증 대기 단계**입니다. 구현의 기준은 아래 문서이며, 코드가 문서와 다르면 명세 변경 또는 ADR이 먼저 필요합니다.
 
 > GitHub REST 경로와 원자적 writer는 구현됐지만 이 checkout에는 사용자의 private test repository와 PAT가 없으므로 실제 GitHub 통합 gate는 아직 실행되지 않았습니다. 이 gate 전에는 production-ready로 간주하지 않습니다. `--memory`는 테스트 전용이며 프로세스 종료 시 데이터가 사라집니다.
 
@@ -76,7 +76,8 @@
 - M5 repeated consolidation regression suite: 완료 (merge → reclassify → deprecate → split → merge, 각 단계 atomic commit·retrieval 검증)
 - M6 multi-stage non-root read-only Docker image: 완료 (CI image build·stdio discovery smoke test)
 - M6 multi-architecture release build: 완료 (GHCR amd64/arm64 manifest·immutable digest artifact)
-- 다음 단계: M6 minimal `init`, optional `init --advanced`
+- M6 minimal `init`, optional `init --advanced`: 완료
+- 다음 단계: M6 `doctor` 출력·client command generator·config migration compatibility
 - 라이선스 목표: Apache-2.0
 
 ## 개발 및 검증
@@ -100,17 +101,20 @@ node dist/cli.js init \
   --token-file /absolute/path/to/github_pat
 ```
 
+기본 init은 `~/.config/auto-knowledge-sync/config.yaml`을 생성하며 기존 파일을 덮어쓰지 않습니다.
+승인 모드나 custom privacy rule처럼 추가 설정이 필요할 때만 `--advanced`를 붙입니다. PAT는
+생성된 config에 복사되지 않고 지정한 파일에서만 읽습니다.
+
 진단 후 stdio MCP를 실행합니다.
 
 ```bash
 node dist/cli.js doctor \
-  --repository owner/private-knowledge \
+  --config-file /absolute/path/to/config.yaml \
   --token-file /absolute/path/to/github_pat
 
 node dist/cli.js serve --stdio \
-  --repository owner/private-knowledge \
-  --token-file /absolute/path/to/github_pat \
-  --approval-mode always
+  --config-file /absolute/path/to/config.yaml \
+  --token-file /absolute/path/to/github_pat
 ```
 
 GitHub 없이 M1 fake를 실행하는 개발 전용 명령은 다음과 같습니다.

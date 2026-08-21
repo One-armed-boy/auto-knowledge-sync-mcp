@@ -13,6 +13,10 @@ export interface AppConfig {
 export function createDefaultConfig(
   repositorySlug = 'memory/local-specification',
   approvalMode: ApprovalMode = 'always',
+  overrides: {
+    readonly proposalTtlMs?: number;
+    readonly maintenanceBudgetMs?: number;
+  } = {},
 ): AppConfig {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repositorySlug)) {
     throw new AppError(
@@ -28,11 +32,22 @@ export function createDefaultConfig(
       'Approval mode must be always, on_risk, or never.',
     );
   }
+  const proposalTtlMs = overrides.proposalTtlMs ?? 30 * 60 * 1000;
+  const maintenanceBudgetMs = overrides.maintenanceBudgetMs ?? 200;
+  if (!Number.isInteger(proposalTtlMs) || proposalTtlMs < 0) {
+    throw new AppError('CONFIG_INVALID', 'Proposal TTL must be a non-negative integer.');
+  }
+  if (!Number.isInteger(maintenanceBudgetMs) || maintenanceBudgetMs < 0 || maintenanceBudgetMs > 2_000) {
+    throw new AppError(
+      'CONFIG_INVALID',
+      'Maintenance budget must be an integer between 0 and 2000 milliseconds.',
+    );
+  }
   return {
     repositorySlug,
     approvalMode,
-    proposalTtlMs: 30 * 60 * 1000,
-    maintenanceBudgetMs: 200,
+    proposalTtlMs,
+    maintenanceBudgetMs,
   };
 }
 
