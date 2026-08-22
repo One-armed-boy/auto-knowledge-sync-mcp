@@ -128,7 +128,7 @@ semantic/destructive migration이 필요한 release는 자동 실행하지 않�
 
 Knowledge document schema v2는 독립 예제의 의미 내용을 기계적으로 창작하지 않기 위해 repository 전체를 자동 rewrite하지 않는다. v1 reader compatibility를 유지하므로 이미지 업그레이드는 중단 없이 동작하고, v1 문서는 읽기·검색할 수 있다. 해당 문서를 다음에 수정할 때만 host가 완결된 v2 독립 예제를 작성해야 하며, v1 mutation은 `knowledge-schema-upgrade-required`로 차단한다. 이는 정보 손실 없는 자동 변환이 불가능한 semantic migration 경계다.
 
-application `0.3.0`은 repository/config schema를 바꾸지 않는다. 기존 canonical 문서와 파생 cache는 그대로 호환되며 자동 repository migration도 없다. 다만 0.x MCP mutation 계약 변경으로 `capture_knowledge`와 완결된 `challenge_knowledge` revision에 `portability_attestation`이 필요하고, 신규 read-only `prepare_capture`가 추가된다. Codex와 Claude Code는 다음 MCP 시작 시 tool schema를 다시 읽으므로 저장소 변환이나 재인증은 필요 없다.
+application `0.3.x`는 repository/config schema를 바꾸지 않는다. 기존 canonical 문서와 파생 cache는 그대로 호환되며 자동 repository migration도 없다. 다만 0.x MCP mutation 계약 변경으로 `capture_knowledge`와 완결된 `challenge_knowledge` revision에 `portability_attestation`이 필요하고, 신규 read-only `prepare_capture`가 추가된다. Codex와 Claude Code는 다음 MCP 시작 시 tool schema를 다시 읽으므로 저장소 변환이나 재인증은 필요 없다.
 
 지원 범위 정책:
 

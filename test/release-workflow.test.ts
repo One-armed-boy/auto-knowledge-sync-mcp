@@ -21,6 +21,7 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('attestations: write');
     expect(source).toContain('registry: ${{ env.REGISTRY }}');
     expect(source).toContain('password: ${{ secrets.GITHUB_TOKEN }}');
+    expect(source).toContain("tr '[:upper:]' '[:lower:]'");
     expect(source).toContain('platforms: linux/amd64,linux/arm64');
     expect(source).toContain('push: true');
     expect(source).toContain('flavor: latest=false');
