@@ -17,9 +17,12 @@ describe('Docker image contract', () => {
     ]);
 
     expect(dockerfile.match(/^FROM /gmu)).toHaveLength(3);
-    expect(dockerfile).toMatch(/^ARG NODE_IMAGE=node:\d+\.\d+\.\d+-bookworm-slim$/mu);
+    expect(dockerfile).toMatch(
+      /^ARG NODE_IMAGE=node:\d+\.\d+\.\d+-alpine@sha256:[0-9a-f]{64}$/mu,
+    );
     expect(dockerfile).toContain('npm ci --omit=dev --ignore-scripts');
     expect(dockerfile).toContain('COPY --from=build --chown=node:node /app/dist ./dist');
+    expect(dockerfile).toContain('rm -rf /usr/local/lib/node_modules/npm');
     expect(dockerfile).toMatch(/^USER node$/mu);
     expect(dockerfile).toMatch(/^HEALTHCHECK NONE$/mu);
     expect(dockerfile).toContain('ENTRYPOINT ["node", "dist/cli.js"]');
