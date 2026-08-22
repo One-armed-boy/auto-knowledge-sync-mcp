@@ -137,13 +137,17 @@ gate는 아래 release workflow가 담당한다.
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
-`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.3`은
-`v0.3.3`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.4`는
+`v0.3.4`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
 각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical
-finding이 하나라도 있거나 어느 platform scan이 실패하면 정식 tag 승격, 서명, 최종 artifact 생성을
-중단한다. 실패 보고서는 `candidate-security-<release-tag>-<attempt>` artifact로 남는다.
+finding은 기본적으로 정식 tag 승격, 서명, 최종 artifact 생성을 중단한다. 예외는
+`security/release-vulnerability-policy.json`에 CVE, package name/type/version, 적용 platform, upstream
+advisory, OpenVEX `not_affected` justification과 실행 경로 분석이 모두 정확히 기록된 경우뿐이다. 정책은
+검토일로부터 최대 90일 안에 만료해야 하며, package version이 달라지거나 예외 finding이 사라져 stale이
+되거나 새 finding이 생기면 gate가 실패한다. 전체 미수정 finding을 일괄 제외하는 `only-fixed` 완화는 쓰지
+않는다. 실패 보고서는 `candidate-security-<release-tag>-<attempt>` artifact로 남는다.
 
 두 scan이 통과하면 manifest digest에 GitHub OIDC 기반 Cosign keyless signature와 GitHub SLSA build
 provenance를 생성하고, platform별 SBOM도 해당 platform digest에 attest한다. workflow 자체가 다음을
@@ -162,13 +166,17 @@ BuildKit image에도 SPDX SBOM과 `mode=max` provenance를 포함한다. 외부 
 ghcr.io/owner/auto-knowledge-sync-mcp@sha256:<manifest-digest>
 ```
 
-artifact에는 `release-manifest.json`, platform digest, platform별 SBOM과 vulnerability JSON, Cosign/GitHub
-검증 결과, signed Sigstore bundle 세 개와 `release-evidence-checksums.txt`도 들어간다. release manifest는
+artifact에는 `release-manifest.json`, platform digest, platform별 SBOM과 원본 vulnerability JSON,
+machine-readable gate 결과, OpenVEX 문서, 적용된 예외 정책, Cosign/GitHub 검증 결과, signed Sigstore
+bundle 세 개와 `release-evidence-checksums.txt`도 들어간다. release manifest는
 application version, source revision, immutable image reference, 지원 repository/config schema 범위와
-`linux/amd64`·`linux/arm64` platform을 담는다. `upgrade --check`는 이 bounded JSON 파일을 입력으로
+`linux/amd64`·`linux/arm64` platform, 취약점 정책 ID/digest/만료 시각을 담는다. `upgrade --check`는 이 bounded JSON 파일을 입력으로
 사용하며 symlink, 상대 경로, mutable image tag, malformed digest를 거부한다.
 
-성공한 workflow는 설치에 필요한 `image-digest.txt`, `release-manifest.json`, `release-evidence-checksums.txt`를 GitHub Release asset으로도 첨부한다. 따라서 신규 사용자는 Actions artifact 권한이나 source build 없이 latest release의 immutable image reference를 내려받을 수 있다.
+성공한 workflow는 설치에 필요한 `image-digest.txt`, `release-manifest.json`,
+`release-evidence-checksums.txt`와 감사용 `vulnerability-gate.json`, `release.openvex.json`을 GitHub
+Release asset으로도 첨부한다. 따라서 신규 사용자는 Actions artifact 권한이나 source build 없이 latest
+release의 immutable image reference와 취약점 판정 근거를 내려받을 수 있다.
 
 상세 결정과 실패 candidate 처리 경계는 [ADR-0018](adr/0018-gate-release-tags-on-platform-supply-chain-evidence.md)에 기록한다.
 

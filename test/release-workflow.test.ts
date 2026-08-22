@@ -34,9 +34,13 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('sbom-linux-arm64.spdx.json');
     expect(source).toContain('severity-cutoff: high');
     expect(source).toContain('only-fixed: false');
+    expect(source.match(/fail-build: false/gu)).toHaveLength(2);
     expect(source.match(/syft-version: v1\.50\.0/gu)).toHaveLength(2);
     expect(source.match(/grype-version: v0\.116\.1/gu)).toHaveLength(2);
-    expect(source).toContain('Both platform scans must pass');
+    expect(source).toContain('enforce-release-vulnerability-policy.mjs');
+    expect(source).toContain('security/release-vulnerability-policy.json');
+    expect(source).toContain('vulnerability-gate.json');
+    expect(source).toContain('release.openvex.json');
     expect(source).toContain('cosign sign --yes "$IMAGE_REFERENCE"');
     expect(source).toContain('--certificate-identity "$CERTIFICATE_IDENTITY"');
     expect(source).toContain('--certificate-oidc-issuer https://token.actions.githubusercontent.com');
@@ -52,6 +56,7 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('repository_schema: { minimum: 1, maximum: 1, target: 1 }');
     expect(source).toContain('config_schema: { minimum: 0, maximum: 1, target: 1 }');
     expect(source).toContain("platforms: ['linux/amd64', 'linux/arm64']");
+    expect(source).toContain('vulnerability_policy:');
     expect(source).toContain('if-no-files-found: error');
     expect(source).toContain('gh release upload "$RELEASE_TAG"');
 

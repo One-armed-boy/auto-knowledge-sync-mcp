@@ -135,12 +135,10 @@ jobs:
           syft-version: v1.50.0
 
       - name: Scan linux/amd64 SBOM
-        id: scan_amd64
-        continue-on-error: true
         uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           sbom: sbom-linux-amd64.spdx.json
-          fail-build: true
+          fail-build: false
           severity-cutoff: high
           only-fixed: false
           output-format: json
@@ -149,18 +147,28 @@ jobs:
           grype-version: v0.116.1
 
       - name: Scan linux/arm64 SBOM
-        id: scan_arm64
-        continue-on-error: true
         uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           sbom: sbom-linux-arm64.spdx.json
-          fail-build: true
+          fail-build: false
           severity-cutoff: high
           only-fixed: false
           output-format: json
           output-file: vulnerability-linux-arm64.json
           cache-db: true
           grype-version: v0.116.1
+
+      - name: Enforce vulnerability gate
+        env:
+          IMAGE_REFERENCE: ${{ env.REGISTRY }}/${{ steps.image_name.outputs.value }}@${{ steps.build.outputs.digest }}
+        run: >-
+          node scripts/enforce-release-vulnerability-policy.mjs
+          --policy security/release-vulnerability-policy.json
+          --amd64 vulnerability-linux-amd64.json
+          --arm64 vulnerability-linux-arm64.json
+          --image "$IMAGE_REFERENCE"
+          --output vulnerability-gate.json
+          --vex-output release.openvex.json
 
       - name: Upload candidate security evidence
         if: always()
@@ -173,18 +181,11 @@ jobs:
             sbom-linux-arm64.spdx.json
             vulnerability-linux-amd64.json
             vulnerability-linux-arm64.json
+            vulnerability-gate.json
+            release.openvex.json
+            security/release-vulnerability-policy.json
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Enforce vulnerability gate
-        env:
-          AMD64_SCAN_OUTCOME: ${{ steps.scan_amd64.outcome }}
-          ARM64_SCAN_OUTCOME: ${{ steps.scan_arm64.outcome }}
-        run: |
-          if [ "$AMD64_SCAN_OUTCOME" != success ] || [ "$ARM64_SCAN_OUTCOME" != success ]; then
-            echo "Both platform scans must pass the high/critical vulnerability gate." >&2
-            exit 1
-          fi
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -268,6 +269,7 @@ jobs:
           node - <<'NODE'
           const fs = require('node:fs');
           const packageJson = require('./package.json');
+          const vulnerabilityGate = JSON.parse(fs.readFileSync('vulnerability-gate.json', 'utf8'));
           const imageRef = process.env.IMAGE_NAME_WITH_REGISTRY + '@' + process.env.IMAGE_DIGEST;
           const manifest = {
             schema_version: 1,
@@ -277,6 +279,11 @@ jobs:
             repository_schema: { minimum: 1, maximum: 1, target: 1 },
             config_schema: { minimum: 0, maximum: 1, target: 1 },
             platforms: ['linux/amd64', 'linux/arm64'],
+            vulnerability_policy: {
+              id: vulnerabilityGate.policy_id,
+              digest: vulnerabilityGate.policy_digest,
+              expires_at: vulnerabilityGate.policy_expires_at,
+            },
           };
           fs.writeFileSync('image-digest.txt', imageRef + '\n', { encoding: 'utf8', mode: 0o600 });
           fs.writeFileSync('release-manifest.json', JSON.stringify(manifest, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
@@ -287,6 +294,8 @@ jobs:
           sha256sum image-digest.txt release-manifest.json platform-digests.json
           sbom-linux-amd64.spdx.json sbom-linux-arm64.spdx.json
           vulnerability-linux-amd64.json vulnerability-linux-arm64.json
+          vulnerability-gate.json release.openvex.json
+          security/release-vulnerability-policy.json
           cosign-verification.json provenance-verification.json
           provenance.sigstore.json sbom-linux-amd64.sigstore.json
           sbom-linux-arm64.sigstore.json > release-evidence-checksums.txt
@@ -303,6 +312,9 @@ jobs:
             sbom-linux-arm64.spdx.json
             vulnerability-linux-amd64.json
             vulnerability-linux-arm64.json
+            vulnerability-gate.json
+            release.openvex.json
+            security/release-vulnerability-policy.json
             cosign-verification.json
             provenance-verification.json
             provenance.sigstore.json
@@ -342,4 +354,5 @@ jobs:
         run: >-
           gh release upload "$RELEASE_TAG"
           image-digest.txt release-manifest.json release-evidence-checksums.txt
+          vulnerability-gate.json release.openvex.json
           --repo "$GITHUB_REPOSITORY" --clobber

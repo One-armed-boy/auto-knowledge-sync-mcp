@@ -149,7 +149,8 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 - SQLite FTS and cache corruption
 - Docker mounts and permissions
 - release workflow의 candidate → 양 platform SBOM/scan → keyless signature/provenance → tag promotion 순서
-- high/critical finding 시 정식 tag 미승격, identity-bound Cosign/GitHub attestation 검증 계약
+- high/critical finding 시 정식 tag 미승격, exact package/version/platform과 90일 이내 만료를 갖춘
+  `not_affected` VEX 예외만 허용, identity-bound Cosign/GitHub attestation 검증 계약
 - release action 40자리 SHA pin과 signed bundle/checksum evidence 완결성
 - 모든 GitHub workflow 외부 action의 40자리 commit SHA pin
 - fresh-install gate의 Linux/macOS/Windows/WSL path·permission·MCP discovery contract
