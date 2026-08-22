@@ -124,8 +124,8 @@ stdout report에는 repository·branch·HEAD의 짧은 SHA-256 fingerprint, aggr
 때는 disposable repository 생성 시점, fine-grained PAT permission 화면, JSON report를 함께 사람이 검토하되
 PAT 값과 repository URL은 artifact에 넣지 않는다.
 
-Dockerfile은 Node 24 patch release를 고정하고 build dependency와 production dependency를 분리한 뒤,
-최종 stage에 `dist`, production dependency, package metadata만 복사한다. 최종 process는 `node` 사용자로
+Dockerfile은 Node 24 build image와 shell·package manager가 없는 distroless Node runtime을 digest로 고정하고 build dependency와 production dependency를 분리한 뒤,
+최종 stage에 `dist`, production dependency, package metadata만 복사한다. 최종 process는 numeric non-root 사용자로
 실행하며 daemon healthcheck를 두지 않는다. Docker build context도 package metadata, TypeScript 설정,
 `src`만 허용하는 allowlist라서 작업 디렉터리의 임의 secret/config 파일을 daemon에 전달하지 않는다. CI는 `--read-only`, capability 전체 제거,
 `no-new-privileges`, 제한된 `/tmp` tmpfs 조건에서 in-memory stdio MCP를 시작하고 initialize 및 tool
@@ -137,8 +137,8 @@ gate는 아래 release workflow가 담당한다.
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
-`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.2`는
-`v0.3.2`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.3`은
+`v0.3.3`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
 각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical

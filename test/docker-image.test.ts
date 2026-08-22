@@ -20,12 +20,15 @@ describe('Docker image contract', () => {
     expect(dockerfile).toMatch(
       /^ARG NODE_IMAGE=node:\d+\.\d+\.\d+-alpine@sha256:[0-9a-f]{64}$/mu,
     );
+    expect(dockerfile).toMatch(
+      /^ARG RUNTIME_IMAGE=gcr\.io\/distroless\/nodejs24-debian13:nonroot@sha256:[0-9a-f]{64}$/mu,
+    );
     expect(dockerfile).toContain('npm ci --omit=dev --ignore-scripts');
-    expect(dockerfile).toContain('COPY --from=build --chown=node:node /app/dist ./dist');
-    expect(dockerfile).toContain('rm -rf /usr/local/lib/node_modules/npm');
-    expect(dockerfile).toMatch(/^USER node$/mu);
+    expect(dockerfile).toContain('COPY --from=build --chown=1000:1000 /app/dist ./dist');
+    expect(dockerfile).toContain('/runtime-cache /var/lib/auto-knowledge-sync');
+    expect(dockerfile).toMatch(/^USER 1000:1000$/mu);
     expect(dockerfile).toMatch(/^HEALTHCHECK NONE$/mu);
-    expect(dockerfile).toContain('ENTRYPOINT ["node", "dist/cli.js"]');
+    expect(dockerfile).toContain('ENTRYPOINT ["/nodejs/bin/node", "dist/cli.js"]');
     expect(dockerfile).not.toMatch(/\b(?:TOKEN|PAT|SECRET)\s*=/u);
 
     const contextRules = dockerignore.trim().split('\n');
@@ -55,7 +58,9 @@ describe('Docker image contract', () => {
         '{{.Config.User}}|{{json .Config.Entrypoint}}',
         dockerImage,
       ]);
-      expect(inspection.stdout.trim()).toBe('node|["node","dist/cli.js"]');
+      expect(inspection.stdout.trim()).toBe(
+        '1000:1000|["/nodejs/bin/node","dist/cli.js"]',
+      );
 
       const output = await runMcpContainer(dockerImage);
       const responses = output.stdout
