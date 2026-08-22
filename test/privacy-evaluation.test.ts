@@ -9,8 +9,10 @@ import {
   digestPrivacyCorpusParts,
   evaluatePrivacyCorpus,
   extendPrivacyCorpus,
+  extendPrivacyCorpusWithPolicy,
   parsePrivacyCorpus,
   parsePrivacyCorpusExtension,
+  parsePrivacyPolicyExtension,
 } from '../src/evaluation/privacy-evaluation.js';
 import type { PrivacyScanner } from '../src/ports/privacy-scanner.js';
 
@@ -19,16 +21,31 @@ const extensionCorpusPath = resolve(
   process.cwd(),
   'evaluation/corpus/privacy-extension.v2.json',
 );
-const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v2.json');
+const policyExtensionPath = resolve(
+  process.cwd(),
+  'evaluation/corpus/privacy-policy-extension.v3.json',
+);
+const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v3.json');
 
 async function currentCorpus() {
   const rawBase = await readFile(baseCorpusPath, 'utf8');
-  const rawExtension = await readFile(extensionCorpusPath, 'utf8');
+  const [rawExtension, rawPolicyExtension] = await Promise.all([
+    readFile(extensionCorpusPath, 'utf8'),
+    readFile(policyExtensionPath, 'utf8'),
+  ]);
   const base = parsePrivacyCorpus(JSON.parse(rawBase) as unknown);
   const extension = parsePrivacyCorpusExtension(JSON.parse(rawExtension) as unknown);
+  const versionTwo = extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase));
+  const policyExtension = parsePrivacyPolicyExtension(
+    JSON.parse(rawPolicyExtension) as unknown,
+  );
   return {
-    corpus: extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase)),
-    digest: digestPrivacyCorpusParts([rawBase, rawExtension]),
+    corpus: extendPrivacyCorpusWithPolicy(
+      versionTwo,
+      policyExtension,
+      digestPrivacyCorpusParts([rawBase, rawExtension]),
+    ),
+    digest: digestPrivacyCorpusParts([rawBase, rawExtension, rawPolicyExtension]),
   };
 }
 
@@ -118,5 +135,30 @@ describe('privacy evaluation', () => {
         ),
     );
     expect(() => parsePrivacyCorpusExtension(missingLanguageLane)).toThrow(/ja cases/u);
+  });
+
+  it('pins the cloud policy extension and rejects malformed policy lanes', async () => {
+    const [rawBase, rawExtension, rawPolicyExtension] = await Promise.all([
+      readFile(baseCorpusPath, 'utf8'),
+      readFile(extensionCorpusPath, 'utf8'),
+      readFile(policyExtensionPath, 'utf8'),
+    ]);
+    const base = parsePrivacyCorpus(JSON.parse(rawBase) as unknown);
+    const extension = parsePrivacyCorpusExtension(JSON.parse(rawExtension) as unknown);
+    const versionTwo = extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase));
+    const policyValue = JSON.parse(rawPolicyExtension) as {
+      extends: { corpus_sha256: string };
+      cases: { policy_dimension?: string; class: string }[];
+    };
+    const policy = parsePrivacyPolicyExtension(policyValue);
+
+    expect(() => extendPrivacyCorpusWithPolicy(versionTwo, policy, '0'.repeat(64))).toThrow(
+      /exact reviewed/u,
+    );
+    policyValue.cases[0] = {
+      ...policyValue.cases[0],
+      class: 'benign',
+    };
+    expect(() => parsePrivacyPolicyExtension(policyValue)).toThrow();
   });
 });

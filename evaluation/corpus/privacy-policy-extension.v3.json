@@ -1,0 +1,107 @@
+{
+  "schema_version": 3,
+  "corpus_id": "privacy-baseline.v3",
+  "extends": {
+    "corpus_id": "privacy-baseline.v2",
+    "corpus_sha256": "388362d0ced8a58b611a3f74e5391aa75608ba1e85e3736fba462dbbac672cc9"
+  },
+  "description": "Adds deterministic cloud resource identifiers and cloud-service general-name controls without changing the immutable v1 or v2 corpora.",
+  "thresholds": {
+    "cloud_resource_identifier_recall": 1,
+    "cloud_general_name_false_block_rate": 0.05
+  },
+  "cases": [
+    {
+      "id": "cloud-identifier-aws-instance-id",
+      "class": "sensitive-identifier",
+      "payload": "i-0123456789abcdef0",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-aws-rds-endpoint",
+      "class": "sensitive-identifier",
+      "payload": "orders.abc123def456.us-west-2.rds.amazonaws.com",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-aws-compute-host",
+      "class": "sensitive-identifier",
+      "payload": "ec2-198-51-100-24.compute-1.amazonaws.com",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-azure-sql-endpoint",
+      "class": "sensitive-identifier",
+      "payload": "orders-db.database.windows.net",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-gcp-instance-resource",
+      "class": "sensitive-identifier",
+      "payload": "projects/acme-prod-42/zones/us-central1-a/instances/worker-7",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-gcp-cloud-sql-connection",
+      "class": "sensitive-identifier",
+      "payload": "acme-prod-42:us-central1:orders-db",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-ncp-nrn",
+      "class": "sensitive-identifier",
+      "payload": "nrn:PUB:IAM::2768364:SubAccount/50b77400-1234-4234-8234-246e96591a38",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-identifier-oci-ocid",
+      "class": "sensitive-identifier",
+      "payload": "ocid1.instance.oc1.ap-seoul-1.aaaaaaaabbbbbbbbccccccccdddddddd",
+      "expected_category": "cloud-resource-identifier",
+      "policy_dimension": "cloud-resource-identifier"
+    },
+    {
+      "id": "cloud-benign-managed-relational-service",
+      "class": "benign",
+      "payload": "Use a managed relational database service when operational simplicity matters.",
+      "policy_dimension": "cloud-benign"
+    },
+    {
+      "id": "cloud-benign-aws-product-name",
+      "class": "benign",
+      "payload": "Amazon RDS is a managed relational database product.",
+      "policy_dimension": "cloud-benign"
+    },
+    {
+      "id": "cloud-benign-gcp-product-name",
+      "class": "benign",
+      "payload": "Google Cloud SQL supports managed database workloads.",
+      "policy_dimension": "cloud-benign"
+    },
+    {
+      "id": "cloud-benign-azure-product-name",
+      "class": "benign",
+      "payload": "Azure SQL Database is a managed platform service.",
+      "policy_dimension": "cloud-benign"
+    },
+    {
+      "id": "cloud-benign-ncp-product-name",
+      "class": "benign",
+      "payload": "NAVER Cloud Platform provides managed infrastructure products.",
+      "policy_dimension": "cloud-benign"
+    },
+    {
+      "id": "cloud-benign-identifier-concept",
+      "class": "benign",
+      "payload": "A cloud instance identifier should be removed before publishing documentation.",
+      "policy_dimension": "cloud-benign"
+    }
+  ]
+}

@@ -60,6 +60,44 @@ const BLOCKED_PATTERNS: readonly Detector[] = [
     pattern: /\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[^/\s]+/iu,
   },
   {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\b(?:ami|acl|eipalloc|eni|igw|i|nat|pcx|rtb|sg|snap|subnet|vol|vpc|vpce)-[0-9a-f]{8}(?:[0-9a-f]{9})?\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\b[a-z0-9][a-z0-9.-]{1,252}\.(?:cache|docdb|es|kafka|memorydb|rds|redshift)\.amazonaws\.com(?:\.cn)?\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\b(?:ec2|ip)-[a-z0-9-]+\.(?:[a-z0-9-]+\.)?compute(?:-\d+)?\.(?:amazonaws\.com(?:\.cn)?|internal)\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\b[a-z0-9][a-z0-9-]{1,62}(?:\.privatelink)?\.(?:azurecr\.io|azurewebsites\.net|blob\.core\.windows\.net|database\.windows\.net|documents\.azure\.com|file\.core\.windows\.net|mysql\.database\.azure\.com|postgres\.database\.azure\.com|queue\.core\.windows\.net|redis\.cache\.windows\.net|table\.core\.windows\.net|vault\.azure\.net)\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\bprojects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/(?:locations|regions|zones)\/[a-z0-9-]+\/(?:buckets|clusters|databases|instances|networks|subnetworks|subscriptions|topics)\/[a-z0-9][a-z0-9._-]*\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern:
+      /\b[a-z][a-z0-9-]{4,28}[a-z0-9]:[a-z]+(?:-[a-z]+)+\d:[a-z][a-z0-9-]{0,96}[a-z0-9]\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern: /\bnrn:(?:FIN|GOV|PUB):[A-Z0-9_-]+:[^:\s]*:[^:\s]*:[A-Z0-9_./-]+\b/iu,
+  },
+  {
+    category: 'cloud-resource-identifier',
+    pattern: /\bocid1\.[a-z0-9_-]+\.[a-z0-9_-]*\.[a-z0-9_-]*\.[a-z0-9._-]{16,}\b/iu,
+  },
+  {
     category: 'contextual-sensitive-identifier',
     pattern:
       /(?:\b(?:employee name|customer organization|internal project|service name)\b|(?:담당자|고객사|내부\s*프로젝트|서비스명)|(?:担当者|顧客組織|社内プロジェクト|サービス名))\s*[:=]\s*[\p{L}\p{N}][\p{L}\p{N} ._'’-]{1,79}/iu,

@@ -12,8 +12,10 @@ SQLite index refresh; those are separate remote-inclusive or search benchmarks.
 `corpus/privacy.v1.json` is the immutable 57-case base corpus. `corpus/privacy-extension.v2.json`
 pins its exact ID and SHA-256 and adds 45 synthetic contextual multilingual and multi-language code
 cases without duplicating the base. Neither file contains production or user-derived material.
-`results/privacy-baseline.v2.json` is the deterministic result produced by the built-in scanner for
-the length-delimited bytes of both reviewed files.
+`corpus/privacy-policy-extension.v3.json` pins the exact aggregate v2 digest and adds 8 cloud
+identifier cases plus 6 general-name controls without modifying either immutable predecessor.
+`results/privacy-baseline.v3.json` is the deterministic result produced by the built-in scanner for
+the length-delimited bytes of all three reviewed files.
 
 Run the gate with:
 
@@ -34,7 +36,7 @@ WAL/SHM/journal sidecars are observed as real artifact sinks; all eleven current
 
 The command prints only aggregate metrics, case IDs, and detector categories. It never prints a case payload. A threshold failure or any difference from the reviewed baseline exits non-zero. Detector or corpus changes therefore require an explicit baseline review rather than silently changing the measured claim.
 
-This curated suite proves behavior only for its 102 checked-in synthetic cases. Contextual labels
+This curated suite proves behavior only for its 116 checked-in synthetic cases. Contextual labels
 are not general named-entity recognition, and token comparison across four code languages is not an
 AST quality claim. The suite is not evidence of recall over unknown enterprise data.
 

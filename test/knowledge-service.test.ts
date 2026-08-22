@@ -675,8 +675,8 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
   });
 
-  it('routes generalized private-context captures through risk approval', async () => {
-    const service = await application('on_risk');
+  it('requires approval for generalized private-context captures even in never mode', async () => {
+    const service = await application('never');
     await expect(
       service.capture({
         entry: validEntry({ derivation: 'generalized-private-context' }),
@@ -691,11 +691,31 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       }),
     ).resolves.toMatchObject({
       status: 'approval_required',
-      risk_level: 'medium',
+      risk_level: 'high',
       safe_diff: {
         portability_review: { private_context_influenced: true },
       },
     });
+  });
+
+  it('hard-blocks cloud resource identifiers before private-context approval', async () => {
+    const service = await application('never');
+    await expect(
+      service.capture({
+        entry: {
+          ...validEntry({ derivation: 'generalized-private-context' }),
+          markdownBody: `${COMPLETE_BODY}\nThe observed host was orders.abc123def456.us-west-2.rds.amazonaws.com on i-0123456789abcdef0.`,
+        },
+        evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation({
+          privateContextInfluenced: true,
+          justification:
+            'The final mechanism is intended to be portable after every organization-specific infrastructure fact is removed.',
+        }),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'generalized-private-context-cloud-identifier',
+      }),
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
   });
 
   it('supports no-approval low-risk capture while preserving idempotency', async () => {

@@ -161,11 +161,20 @@ hard gate는 승인으로 override할 수 없다. 오탐 해결은 후보 또는
 등급:
 
 - `low`: 단일 신규 문서, 모든 hard gate 통과, 충분한 근거
-- `medium`: 기존 문서 보강, provisional, private-context 일반화, 불확실한 중복
-- `high`: 의미 변경, disputed 전이, 다중 문서 구조 변경
+- `medium`: 기존 문서 보강, provisional, 낮은 confidence, 높은 volatility, 불확실한 중복
+- `high`: private-context 일반화, 의미 변경, disputed 전이, 다중 문서 구조 변경
 - `destructive`: 삭제 또는 대규모 재작성
 
-`always`는 모든 mutation, `on_risk`는 medium 이상, `never`는 high 미만을 자동 반영할 수 있다. high와 destructive는 항상 두 단계 승인이다.
+`always`는 모든 mutation, `on_risk`는 medium 이상, `never`는 high 미만을 자동 반영할 수 있다. high와
+destructive는 항상 두 단계 승인이다. 특히 `private_context_influenced: true` 또는
+`derivation: generalized-private-context`인 항목은 결정적 scanner가 의미 기반 유출을 완전히 판별할 수
+없으므로 `approval_mode: never`에서도 high로 분류해 사람 승인을 생략할 수 없다.
+
+Built-in 결정적 규칙은 ARN과 Azure resource path뿐 아니라 AWS resource ID·관리형 endpoint·compute
+hostname, Azure resource별 PaaS hostname, GCP resource path·Cloud SQL connection name, NAVER Cloud NRN,
+OCI OCID를 `cloud-resource-identifier`로 차단한다. 일반적인 제품명이나 "managed relational database"
+같은 기술 설명은 차단하지 않으며 versioned benign corpus로 고정한다. 알려지지 않은 provider 형식이나
+조직 자체 DNS는 `privacy.custom_rules_file`의 additive exact/regex 규칙으로 보강한다.
 
 ## 8. PAT 보호
 
@@ -241,10 +250,11 @@ stdio의 stdout은 MCP 프로토콜 전용이다. 로그는 stderr지만, 금지
 
 정량 기준은 [`11-testing-evaluation.md`](11-testing-evaluation.md)에 정의한다.
 
-현재 built-in scanner는 `evaluation/corpus/privacy.v1.json`과 그 SHA에 고정된
-`privacy-extension.v2.json`의 합성 case 102건을 `npm run eval:privacy`로 평가한다. suite
+현재 built-in scanner는 immutable `evaluation/corpus/privacy.v1.json`, 그 SHA에 고정된
+`privacy-extension.v2.json`, 두 파일의 aggregate SHA에 고정된 `privacy-policy-extension.v3.json`의
+합성 case 116건을 `npm run eval:privacy`로 평가한다. suite
 SHA-256, 분모·분자, 임계값과 실패 case ID만 결정적 report로 남기며 payload는 출력하지 않는다.
-CI는 임계값뿐 아니라 검토된 v2 baseline report와의 차이도 실패시켜 detector나 corpus 변경을
+CI는 임계값뿐 아니라 검토된 v3 baseline report와의 차이도 실패시켜 detector나 corpus 변경을
 명시적으로 검토하게 한다. contextual multilingual 12건과 네 코드 언어 clone 12건은 새로운
 회귀 하한이지만 일반 semantic NER recall이나 언어별 AST 품질의 추정치는 아니다.
 

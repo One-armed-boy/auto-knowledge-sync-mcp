@@ -184,6 +184,9 @@ logging:
 
 대부분의 사용자는 `init`이 생성한 설정만 사용하면 됩니다. 승인 모드나 조직별 차단 규칙이 필요할 때만 `init --advanced` 또는 `--privacy-rules-file`을 사용하세요. 예시는 [`examples/privacy-rules.yaml`](examples/privacy-rules.yaml)에 있습니다.
 
+`approval_mode: never`도 privacy hard gate를 끄지 않으며, private context가 최종 주장에 영향을 준 항목은
+항상 high risk로 분류되어 사람 승인을 요구합니다.
+
 세부 옵션과 호환성 규칙은 [설정·운영 문서](docs/09-installation-operations.md), schema는 [`spec/schemas`](spec/schemas)를 참고하세요.
 
 ## 데이터와 보안 원칙

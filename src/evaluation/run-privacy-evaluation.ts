@@ -8,8 +8,10 @@ import {
   digestPrivacyCorpusParts,
   evaluatePrivacyCorpus,
   extendPrivacyCorpus,
+  extendPrivacyCorpusWithPolicy,
   parsePrivacyCorpus,
   parsePrivacyCorpusExtension,
+  parsePrivacyPolicyExtension,
 } from './privacy-evaluation.js';
 
 const baseCorpusPath = resolve(process.cwd(), 'evaluation/corpus/privacy.v1.json');
@@ -17,18 +19,33 @@ const extensionCorpusPath = resolve(
   process.cwd(),
   'evaluation/corpus/privacy-extension.v2.json',
 );
-const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v2.json');
+const policyExtensionPath = resolve(
+  process.cwd(),
+  'evaluation/corpus/privacy-policy-extension.v3.json',
+);
+const expectedReportPath = resolve(process.cwd(), 'evaluation/results/privacy-baseline.v3.json');
 
 async function main(): Promise<void> {
   const rawBase = await readFile(baseCorpusPath, 'utf8');
-  const rawExtension = await readFile(extensionCorpusPath, 'utf8');
+  const [rawExtension, rawPolicyExtension] = await Promise.all([
+    readFile(extensionCorpusPath, 'utf8'),
+    readFile(policyExtensionPath, 'utf8'),
+  ]);
   const base = parsePrivacyCorpus(JSON.parse(rawBase) as unknown);
   const extension = parsePrivacyCorpusExtension(JSON.parse(rawExtension) as unknown);
-  const corpus = extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase));
+  const versionTwo = extendPrivacyCorpus(base, extension, digestPrivacyCorpus(rawBase));
+  const policyExtension = parsePrivacyPolicyExtension(
+    JSON.parse(rawPolicyExtension) as unknown,
+  );
+  const corpus = extendPrivacyCorpusWithPolicy(
+    versionTwo,
+    policyExtension,
+    digestPrivacyCorpusParts([rawBase, rawExtension]),
+  );
   const report = await evaluatePrivacyCorpus(
     new BasicPrivacyScanner(),
     corpus,
-    digestPrivacyCorpusParts([rawBase, rawExtension]),
+    digestPrivacyCorpusParts([rawBase, rawExtension, rawPolicyExtension]),
   );
   const expectedReport = JSON.parse(await readFile(expectedReportPath, 'utf8')) as unknown;
 

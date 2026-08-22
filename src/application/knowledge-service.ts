@@ -1761,7 +1761,13 @@ function classifyRisk(
   options: MutationOptions,
   portabilityAttestation?: PortabilityAttestation,
 ): RiskLevel {
-  if (options.forceApproval) return 'high';
+  if (
+    options.forceApproval ||
+    portabilityAttestation?.privateContextInfluenced === true ||
+    entry.frontmatter.derivation === 'generalized-private-context'
+  ) {
+    return 'high';
+  }
   const existingEvidence = new Map(
     snapshot.evidence.map((card) => [card.frontmatter.id, card] as const),
   );
@@ -1776,9 +1782,7 @@ function classifyRisk(
   if (existing === undefined) {
     return entry.frontmatter.status === 'provisional' ||
       entry.frontmatter.confidence === 'low' ||
-      entry.frontmatter.volatility === 'high' ||
-      entry.frontmatter.derivation === 'generalized-private-context' ||
-      portabilityAttestation?.privateContextInfluenced === true
+      entry.frontmatter.volatility === 'high'
       ? 'medium'
       : 'low';
   }

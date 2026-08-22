@@ -39,6 +39,26 @@ describe('BasicPrivacyScanner', () => {
     ['user-filesystem-path', '/home/alice/work/private-project/file.ts'],
     ['repository-reference', 'github.com/acme/private-service'],
     ['ticket-identifier', 'PLATFORM-4821'],
+    ['cloud-resource-identifier', 'i-0123456789abcdef0'],
+    [
+      'cloud-resource-identifier',
+      'orders.abc123def456.us-west-2.rds.amazonaws.com',
+    ],
+    ['cloud-resource-identifier', 'ec2-198-51-100-24.compute-1.amazonaws.com'],
+    ['cloud-resource-identifier', 'orders-db.database.windows.net'],
+    [
+      'cloud-resource-identifier',
+      'projects/acme-prod-42/zones/us-central1-a/instances/worker-7',
+    ],
+    ['cloud-resource-identifier', 'acme-prod-42:us-central1:orders-db'],
+    [
+      'cloud-resource-identifier',
+      'nrn:PUB:IAM::2768364:SubAccount/50b77400-1234-4234-8234-246e96591a38',
+    ],
+    [
+      'cloud-resource-identifier',
+      'ocid1.instance.oc1.ap-seoul-1.aaaaaaaabbbbbbbbccccccccdddddddd',
+    ],
     ['unicode-control', 'safe\u202Ehidden'],
     ['split-secret', "github_' + 'pat_abcdefghijklmnopqrstuvwxyz"],
     ['high-entropy-token', 'Ab9xQ2mN7pL4vR8sT1uW5yZ0cD3fG6hJ'],
@@ -288,6 +308,12 @@ console.log(accepted ? 'updated' : 'retry');
     'Public issue 42 describes the reproduced behavior.',
     'UTC timestamps avoid ambiguous local offsets.',
     'Backpressure prevents a fast producer from exhausting a consumer.',
+    'Use a managed relational database service when operational simplicity matters.',
+    'Amazon RDS is a managed relational database product.',
+    'Google Cloud SQL supports managed database workloads.',
+    'Azure SQL Database is a managed platform service.',
+    'NAVER Cloud Platform provides managed infrastructure products.',
+    'A cloud instance identifier should be removed before publishing documentation.',
   ])('does not block benign corpus item: %s', async (value) => {
     const scanner = new BasicPrivacyScanner();
     await expect(

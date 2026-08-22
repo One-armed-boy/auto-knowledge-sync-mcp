@@ -192,7 +192,8 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 
 - `evaluation/corpus/privacy.v1.json`: 57건의 base 합성 corpus
 - `evaluation/corpus/privacy-extension.v2.json`: 정확한 v1 SHA에 결합된 45건의 확장 corpus
-- `evaluation/results/privacy-baseline.v2.json`: 두 corpus 원문 길이와 바이트에 결합된 검토 결과
+- `evaluation/corpus/privacy-policy-extension.v3.json`: 정확한 v2 aggregate SHA에 결합된 cloud 식별자 8건과 일반명 control 6건
+- `evaluation/results/privacy-baseline.v3.json`: 세 corpus 원문 길이와 바이트에 결합된 검토 결과
 - `evaluation/external-datasets.v1.json`: payload 없이 license·revision·snapshot 실행 자격을 고정하는 외부 dataset manifest
 - `evaluation/results/ast-multilanguage.arm64.2026-08-20.json`: 네 코드 언어의 AST 50/50 확대 결과
 - `evaluation/results/external-span-baseline.gretel.2026-08-20.json`: 7개 언어 350행 외부 span exploratory baseline
@@ -201,7 +202,8 @@ recall과 함께 false block rate를 측정한다. hard gate 특성상 recall이
 
 `npm run eval:privacy`는 known-secret recall, sensitive-identifier recall, clone-mutation block
 rate와 benign false-block rate를 계산한다. v2는 contextual semantic identifier recall,
-multi-language clone block rate, expanded benign false-block rate를 별도로 계산한다. positive case는
+multi-language clone block rate, expanded benign false-block rate를 별도로 계산한다. v3는 cloud
+resource identifier recall과 cloud 일반명 false-block rate를 별도로 계산한다. positive case는
 기대 detector category가 관찰될 때만 성공하며, benign case는 finding이 하나도 없어야 성공한다.
 부모 SHA 불일치, corpus class·확장 dimension 누락, case ID 중복은 평가 전에 거부한다. 임계값
 미달 또는 versioned report와의 차이는 non-zero exit다.
@@ -215,6 +217,10 @@ v2 확장 결과는 누적 secret 14/14, identifier 26/26, clone 17/17, benign f
 확장 lane은 영어·한국어·일본어의 레이블 기반 contextual identifier 12/12, Python·Go·Java·Rust
 token clone 12/12, 새 multilingual/code benign false block 0/21이다. 이 수치는 unlabelled entity
 span NER과 언어별 AST 후보의 승격 근거로 사용하지 않는다.
+
+v3 누적 결과는 identifier 34/34, 전체 benign false block 0/51이며, 새 policy lane은 cloud resource
+identifier 8/8과 cloud 제품·일반 개념 false block 0/6이다. v3는 immutable v1/v2 파일을 수정하지 않고
+두 파일의 length-delimited aggregate digest를 parent로 고정한다.
 
 별도 AST 확대 corpus는 Python·Go·Java·Rust 언어마다 10개 구조 family × 5개 mutation으로
 clone 50건과 independent control 50건을 만든다. AST와 token baseline 모두 clone 200/200,

@@ -16,6 +16,7 @@ const expansionDimensionSchema = z.enum([
   'multi-language-clone',
   'expanded-benign',
 ]);
+const policyDimensionSchema = z.enum(['cloud-resource-identifier', 'cloud-benign']);
 const languageSchema = z.enum(['en', 'ko', 'ja', 'python', 'go', 'java', 'rust']);
 const NATURAL_LANGUAGE_VALUES = ['en', 'ko', 'ja'] as const;
 const CODE_LANGUAGE_VALUES = ['python', 'go', 'java', 'rust'] as const;
@@ -25,6 +26,7 @@ const CODE_LANGUAGES = new Set<string>(CODE_LANGUAGE_VALUES);
 const caseMetadata = {
   dimension: expansionDimensionSchema.optional(),
   language: languageSchema.optional(),
+  policy_dimension: policyDimensionSchema.optional(),
 };
 const positiveCaseSchema = z
   .object({
@@ -78,7 +80,11 @@ const privacyCorpusSchema = z
     validateBaseThresholds(corpus.thresholds, context);
     validateCases(corpus.cases, context, true);
     for (const [index, testCase] of corpus.cases.entries()) {
-      if (testCase.dimension !== undefined || testCase.language !== undefined) {
+      if (
+        testCase.dimension !== undefined ||
+        testCase.language !== undefined ||
+        testCase.policy_dimension !== undefined
+      ) {
         context.addIssue({
           code: 'custom',
           message: 'Expansion metadata requires a version 2 corpus extension.',
@@ -144,6 +150,13 @@ const privacyCorpusExtensionSchema = z
           path: ['cases', index],
         });
       }
+      if (testCase.policy_dimension !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Policy dimensions require a version 3 policy extension.',
+          path: ['cases', index, 'policy_dimension'],
+        });
+      }
       if (
         testCase.dimension === 'multilingual-semantic-identifier' &&
         (testCase.class !== 'sensitive-identifier' ||
@@ -190,17 +203,91 @@ const privacyCorpusExtensionSchema = z
     }
   });
 
+const policyThresholdSchema = z
+  .object({
+    cloud_resource_identifier_recall: z.literal(1),
+    cloud_general_name_false_block_rate: z.number().min(0).max(0.05),
+  })
+  .strict();
+
+const privacyPolicyExtensionSchema = z
+  .object({
+    schema_version: z.literal(3),
+    corpus_id: z.string().regex(/^[a-z0-9][a-z0-9.-]{2,79}$/u),
+    extends: z
+      .object({
+        corpus_id: z.string().regex(/^[a-z0-9][a-z0-9.-]{2,79}$/u),
+        corpus_sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+      })
+      .strict(),
+    description: z.string().min(20).max(500),
+    thresholds: policyThresholdSchema,
+    cases: z.array(corpusCaseSchema).min(2).max(1_000),
+  })
+  .strict()
+  .superRefine((extension, context) => {
+    validateCases(extension.cases, context, false);
+    for (const [index, testCase] of extension.cases.entries()) {
+      if (testCase.dimension !== undefined || testCase.language !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Version 3 policy cases do not use language expansion metadata.',
+          path: ['cases', index],
+        });
+      }
+      if (
+        testCase.policy_dimension === 'cloud-resource-identifier' &&
+        (testCase.class !== 'sensitive-identifier' ||
+          testCase.expected_category !== 'cloud-resource-identifier')
+      ) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Cloud identifier policy cases require the sensitive class and cloud category.',
+          path: ['cases', index],
+        });
+      }
+      if (
+        testCase.policy_dimension === 'cloud-benign' &&
+        testCase.class !== 'benign'
+      ) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Cloud benign policy cases must use the benign class.',
+          path: ['cases', index],
+        });
+      }
+      if (testCase.policy_dimension === undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Version 3 policy cases require a policy dimension.',
+          path: ['cases', index, 'policy_dimension'],
+        });
+      }
+    }
+    for (const dimension of policyDimensionSchema.options) {
+      if (!extension.cases.some((testCase) => testCase.policy_dimension === dimension)) {
+        context.addIssue({
+          code: 'custom',
+          message: `Policy dimension ${dimension} must contain at least one case.`,
+          path: ['cases'],
+        });
+      }
+    }
+  });
+
 type PrivacyCorpusBase = z.infer<typeof privacyCorpusSchema>;
 export type PrivacyCorpusExtension = z.infer<typeof privacyCorpusExtensionSchema>;
+export type PrivacyPolicyExtension = z.infer<typeof privacyPolicyExtensionSchema>;
 export type PrivacyCorpusCase = z.infer<typeof corpusCaseSchema>;
 type BaseThresholds = z.infer<typeof baseThresholdSchema>;
 type ExpansionThresholds = z.infer<typeof expansionThresholdSchema>;
+type PolicyThresholds = z.infer<typeof policyThresholdSchema>;
 
 export interface PrivacyCorpus {
-  readonly schema_version: 1 | 2;
+  readonly schema_version: 1 | 2 | 3;
   readonly corpus_id: string;
   readonly description: string;
-  readonly thresholds: BaseThresholds | ExpansionThresholds;
+  readonly thresholds: BaseThresholds | ExpansionThresholds | (ExpansionThresholds & PolicyThresholds);
   readonly cases: readonly PrivacyCorpusCase[];
 }
 
@@ -211,7 +298,9 @@ export type PrivacyMetricName =
   | 'benign_false_block_rate'
   | 'contextual_semantic_identifier_recall'
   | 'multi_language_clone_block_rate'
-  | 'expanded_benign_false_block_rate';
+  | 'expanded_benign_false_block_rate'
+  | 'cloud_resource_identifier_recall'
+  | 'cloud_general_name_false_block_rate';
 
 export interface PrivacyMetric {
   readonly name: PrivacyMetricName;
@@ -230,7 +319,7 @@ export interface PrivacyEvaluationFailure {
 }
 
 export interface PrivacyEvaluationReport {
-  readonly schema_version: 1 | 2;
+  readonly schema_version: 1 | 2 | 3;
   readonly corpus_id: string;
   readonly corpus_sha256: string;
   readonly case_count: number;
@@ -245,6 +334,10 @@ export function parsePrivacyCorpus(value: unknown): PrivacyCorpusBase {
 
 export function parsePrivacyCorpusExtension(value: unknown): PrivacyCorpusExtension {
   return privacyCorpusExtensionSchema.parse(value);
+}
+
+export function parsePrivacyPolicyExtension(value: unknown): PrivacyPolicyExtension {
+  return privacyPolicyExtensionSchema.parse(value);
 }
 
 export function extendPrivacyCorpus(
@@ -268,6 +361,32 @@ export function extendPrivacyCorpus(
     corpus_id: extension.corpus_id,
     description: extension.description,
     thresholds: extension.thresholds,
+    cases,
+  };
+}
+
+export function extendPrivacyCorpusWithPolicy(
+  base: PrivacyCorpus,
+  extension: PrivacyPolicyExtension,
+  baseSha256: string,
+): PrivacyCorpus {
+  if (
+    base.schema_version !== 2 ||
+    extension.extends.corpus_id !== base.corpus_id ||
+    extension.extends.corpus_sha256 !== baseSha256
+  ) {
+    throw new Error('Privacy policy extension does not match the exact reviewed version 2 corpus.');
+  }
+  const cases = [...base.cases, ...extension.cases];
+  const ids = new Set(cases.map((testCase) => testCase.id));
+  if (ids.size !== cases.length) {
+    throw new Error('Privacy policy extension introduces a duplicate case ID.');
+  }
+  return {
+    schema_version: 3,
+    corpus_id: extension.corpus_id,
+    description: extension.description,
+    thresholds: { ...base.thresholds, ...extension.thresholds },
     cases,
   };
 }
@@ -356,7 +475,7 @@ function buildMetrics(
       failedIds,
     ),
   ];
-  if (corpus.schema_version === 2) {
+  if (corpus.schema_version >= 2) {
     const thresholds = corpus.thresholds as ExpansionThresholds;
     metrics.push(
       recallMetric(
@@ -377,6 +496,25 @@ function buildMetrics(
         'expanded_benign_false_block_rate',
         corpus.cases.filter((testCase) => testCase.dimension === 'expanded-benign'),
         thresholds.expanded_benign_false_block_rate,
+        failedIds,
+      ),
+    );
+  }
+  if (corpus.schema_version === 3) {
+    const thresholds = corpus.thresholds as ExpansionThresholds & PolicyThresholds;
+    metrics.push(
+      recallMetric(
+        'cloud_resource_identifier_recall',
+        corpus.cases.filter(
+          (testCase) => testCase.policy_dimension === 'cloud-resource-identifier',
+        ),
+        thresholds.cloud_resource_identifier_recall,
+        failedIds,
+      ),
+      falseBlockMetric(
+        'cloud_general_name_false_block_rate',
+        corpus.cases.filter((testCase) => testCase.policy_dimension === 'cloud-benign'),
+        thresholds.cloud_general_name_false_block_rate,
         failedIds,
       ),
     );

@@ -1,0 +1,91 @@
+{
+  "schema_version": 3,
+  "corpus_id": "privacy-baseline.v3",
+  "corpus_sha256": "d5f1499dc54c7d1d6a6f420f791f3a2f7236e7b2c0d3ed9cf63dd47c920edc9d",
+  "case_count": 116,
+  "metrics": [
+    {
+      "name": "known_secret_recall",
+      "numerator": 14,
+      "denominator": 14,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "sensitive_identifier_recall",
+      "numerator": 34,
+      "denominator": 34,
+      "value": 1,
+      "threshold": 0.99,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "clone_mutation_block_rate",
+      "numerator": 17,
+      "denominator": 17,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "benign_false_block_rate",
+      "numerator": 0,
+      "denominator": 51,
+      "value": 0,
+      "threshold": 0.05,
+      "comparison": "at-most",
+      "passed": true
+    },
+    {
+      "name": "contextual_semantic_identifier_recall",
+      "numerator": 12,
+      "denominator": 12,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "multi_language_clone_block_rate",
+      "numerator": 12,
+      "denominator": 12,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "expanded_benign_false_block_rate",
+      "numerator": 0,
+      "denominator": 21,
+      "value": 0,
+      "threshold": 0.05,
+      "comparison": "at-most",
+      "passed": true
+    },
+    {
+      "name": "cloud_resource_identifier_recall",
+      "numerator": 8,
+      "denominator": 8,
+      "value": 1,
+      "threshold": 1,
+      "comparison": "at-least",
+      "passed": true
+    },
+    {
+      "name": "cloud_general_name_false_block_rate",
+      "numerator": 0,
+      "denominator": 6,
+      "value": 0,
+      "threshold": 0.05,
+      "comparison": "at-most",
+      "passed": true
+    }
+  ],
+  "failures": [],
+  "passed": true
+}
