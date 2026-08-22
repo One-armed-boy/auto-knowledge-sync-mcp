@@ -20,6 +20,39 @@ const statusSchema = z.enum([
   'superseded',
 ]);
 
+const derivationSchema = z
+  .enum([
+    'public-source',
+    'synthetic-reproduction',
+    'mixed-public-and-synthetic',
+    'generalized-private-context',
+  ])
+  .describe(
+    'Primary origin of the final claim. Use generalized-private-context whenever private context materially influenced the final claim; otherwise select its public, synthetic, or mixed verification basis.',
+  );
+
+export const portabilityAttestationSchema = z
+  .object({
+    private_context_influenced: z
+      .boolean()
+      .describe('True when private work context materially influenced the final technical claim.'),
+    independent_of_source_context: z
+      .literal(true)
+      .describe('Attests that a reader can understand and apply the entry without the source project.'),
+    organization_specific_facts_removed: z
+      .literal(true)
+      .describe('Attests that organization-specific identities, values, topology, and procedures were removed.'),
+    justification: z
+      .string()
+      .min(40)
+      .max(1_000)
+      .refine((value) => !value.includes('{{') && !value.includes('}}'), {
+        message: 'replace every capture-template placeholder',
+      })
+      .describe('A concrete explanation of why the final claims remain true outside the source environment.'),
+  })
+  .strict();
+
 const frontmatterSchema = z
   .object({
     schema_version: z.union([z.literal(1), z.literal(2)]),
@@ -36,12 +69,7 @@ const frontmatterSchema = z
     version_scope: z
       .array(versionScopeSchema)
       .max(30),
-    derivation: z.enum([
-      'public-source',
-      'synthetic-reproduction',
-      'mixed-public-and-synthetic',
-      'generalized-private-context',
-    ]),
+    derivation: derivationSchema,
     tags: z.array(z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u).max(64)).max(30),
     relations: z
       .array(
@@ -62,7 +90,11 @@ const frontmatterSchema = z
           .strict(),
       )
       .max(100),
-    evidence_ids: z.array(uuidV7).min(1).max(100),
+    evidence_ids: z
+      .array(uuidV7)
+      .min(1)
+      .max(100)
+      .describe('IDs of complete evidence cards present at the same repository head.'),
     supersedes: z.array(uuidV7).max(30),
     superseded_by: z.array(uuidV7).max(30),
   })
@@ -87,7 +119,11 @@ const frontmatterSchema = z
 export const knowledgeEntrySchema = z
   .object({
     frontmatter: frontmatterSchema,
-    markdown_body: z.string().min(1).max(200_000),
+    markdown_body: z
+      .string()
+      .min(1)
+      .max(200_000)
+      .describe('Canonical Markdown with the thirteen ordered sections and the independent-example contract.'),
   })
   .strict();
 
@@ -262,8 +298,46 @@ export const captureKnowledgeInputSchema = z
     evidence: z.array(evidenceCardSchema).max(100).default([]),
     regression_cases: z.array(retrievalRegressionCaseSchema).max(20).default([]),
     source_context: sourceContextSchema,
-    capture_reason: z.string().max(1_000).optional(),
+    portability_attestation: portabilityAttestationSchema,
     expected_head: z.string().min(1).max(200).nullable().default(null),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const generalized = value.entry.frontmatter.derivation === 'generalized-private-context';
+    if (generalized !== value.portability_attestation.private_context_influenced) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entry', 'frontmatter', 'derivation'],
+        message:
+          'generalized-private-context must be used exactly when private_context_influenced is true',
+      });
+    }
+  });
+
+export const prepareCaptureInputSchema = z
+  .object({
+    title: z
+      .string()
+      .min(8)
+      .max(160)
+      .regex(/^[^\r\n]+$/u)
+      .describe('Specific technical title for the future canonical entry.'),
+    knowledge_type: z
+      .enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide'])
+      .default('concept'),
+    verification_basis: z
+      .enum(['public-source', 'synthetic-reproduction', 'mixed-public-and-synthetic'])
+      .describe('Evidence path that the completed entry will use.'),
+    private_context_influenced: z
+      .boolean()
+      .describe('True when private work context materially influenced the final claim.'),
+    contained_source_code: z
+      .boolean()
+      .default(false)
+      .describe('True when source code was present in the originating work context.'),
+    example_kind: z
+      .enum(['runnable-code', 'illustrative-code', 'conceptual'])
+      .default('conceptual'),
   })
   .strict();
 
@@ -280,13 +354,35 @@ export const challengeKnowledgeInputSchema = z
       })
       .strict(),
     revised_entry: knowledgeEntrySchema.nullable().default(null),
+    portability_attestation: portabilityAttestationSchema.nullable().default(null),
     source_context: sourceContextSchema.default({
       contained_source_code: false,
       private_comparison_fragments: [],
     }),
     expected_head: z.string().min(1).max(200).nullable().default(null),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.revised_entry === null) return;
+    if (value.portability_attestation === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['portability_attestation'],
+        message: 'a complete challenge revision requires a portability attestation',
+      });
+      return;
+    }
+    const generalized =
+      value.revised_entry.frontmatter.derivation === 'generalized-private-context';
+    if (generalized !== value.portability_attestation.private_context_influenced) {
+      context.addIssue({
+        code: 'custom',
+        path: ['revised_entry', 'frontmatter', 'derivation'],
+        message:
+          'generalized-private-context must be used exactly when private_context_influenced is true',
+      });
+    }
+  });
 
 export const applyProposalInputSchema = z
   .object({

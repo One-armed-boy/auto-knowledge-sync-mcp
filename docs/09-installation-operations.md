@@ -27,6 +27,22 @@ docker build --tag auto-knowledge-sync-mcp:local .
 DOCKER_IMAGE=auto-knowledge-sync-mcp:local npx vitest run test/docker-image.test.ts
 ```
 
+### 2.1 자격 증명 없는 평가
+
+release의 `image-digest.txt`를 내려받으면 repository, PAT, config 없이 실제 stdio 계약을 먼저 확인할 수 있다.
+
+```sh
+curl -fsSL \
+  https://github.com/One-armed-boy/auto-knowledge-sync-mcp/releases/latest/download/image-digest.txt \
+  --output /tmp/auto-knowledge-sync-image-digest.txt
+IMAGE_REF="$(tr -d '\r\n' < /tmp/auto-knowledge-sync-image-digest.txt)"
+
+claude mcp add --transport stdio --scope user auto-knowledge-sync-preview \
+  -- docker run --rm -i "$IMAGE_REF" serve --stdio --memory
+```
+
+`--memory`는 GitHub API, PAT, migration, local SQLite를 사용하지 않는다. 프로세스 종료 시 데이터가 사라지는 평가 전용 adapter이며 SSOT가 아니다. `repository_status`, 8개 tool discovery, `prepare_capture`, capture proposal/apply/read/search 계약을 확인한 뒤 preview 등록을 제거한다. Codex에서는 같은 Docker command를 `codex mcp add auto-knowledge-sync-preview -- ...` 뒤에 전달한다.
+
 ### 2.2 Fresh-install gate
 
 source checkout에서 다음 gate를 실행하면 원격 repository나 PAT 없이 최소 설치 계약을 확인한다.
@@ -44,7 +60,7 @@ immutable image와 read-only Docker flags, PAT 회전·image digest 변경 뒤�
 ### 2.2.1 STDIO client smoke gate
 
 Codex와 Claude Code의 사용자 설정 파일을 자동으로 수정하지 않는 protocol-level gate도 제공한다.
-이 gate는 실제 stdio child process를 시작해 initialize, 7개 tool discovery, capture proposal/apply,
+이 gate는 실제 stdio child process를 시작해 initialize, 8개 tool discovery, prepare, capture proposal/apply,
 read-after-write, search-after-write를 순서대로 검증한다.
 
 ```sh
@@ -121,8 +137,8 @@ gate는 아래 release workflow가 담당한다.
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
-`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.2.0`은
-`v0.2.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.0`은
+`v0.3.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
 각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical
@@ -151,6 +167,8 @@ artifact에는 `release-manifest.json`, platform digest, platform별 SBOM과 vul
 application version, source revision, immutable image reference, 지원 repository/config schema 범위와
 `linux/amd64`·`linux/arm64` platform을 담는다. `upgrade --check`는 이 bounded JSON 파일을 입력으로
 사용하며 symlink, 상대 경로, mutable image tag, malformed digest를 거부한다.
+
+성공한 workflow는 설치에 필요한 `image-digest.txt`, `release-manifest.json`, `release-evidence-checksums.txt`를 GitHub Release asset으로도 첨부한다. 따라서 신규 사용자는 Actions artifact 권한이나 source build 없이 latest release의 immutable image reference를 내려받을 수 있다.
 
 상세 결정과 실패 candidate 처리 경계는 [ADR-0018](adr/0018-gate-release-tags-on-platform-supply-chain-evidence.md)에 기록한다.
 
@@ -406,6 +424,7 @@ MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출�
 지침의 핵심:
 
 - 중요한 기술적 결론이 안정됐을 때만 포착
+- 결론이 생긴 즉시 `prepare_capture`로 저장 없는 skeleton 준비
 - 작업 종료 시 한 번 누락 점검
 - 호스트가 완결된 문서와 독립 예제를 작성
 - 저장소 결과를 최신 권위로 간주하지 않음
@@ -503,7 +522,7 @@ planned extensions
 
 출력은 `PASS | WARN | FAIL`, 안전한 이유와 한 가지 다음 행동을 제공한다. `--json`은 자동화 가능한 stable schema를 사용한다.
 
-## 14. 문제 해결과 보안 운영
+## 12. 문제 해결과 보안 운영
 
 ### `config path must be absolute` 또는 권한 오류
 
@@ -540,7 +559,7 @@ stable runtime descriptor에 반영한다. mutable tag, same-version digest repl
 PAT, private Markdown, source comparison material, raw logs를 신고 내용에 첨부하지 않는다. 안전한
 신고 경로와 지원 release 범위는 repository root의 [`SECURITY.md`](../SECURITY.md)를 따른다.
 
-## 12. 업그레이드
+## 13. 업그레이드
 
 1. release notes와 supported schema range 표시
 2. GitHub release의 `verified-release-<release-tag>` artifact를 내려받음
@@ -612,7 +631,7 @@ gh attestation verify \
 
 구버전 이미지는 남아 있어도 최신 schema에 write할 수 없으므로 잘못된 downgrade를 막는다. 자세한 정책은 [`10-migrations.md`](10-migrations.md)에 있다.
 
-## 13. 운영 원칙
+## 14. 운영 원칙
 
 - 별도 daemon 없음
 - container는 client stdio lifecycle에 종속

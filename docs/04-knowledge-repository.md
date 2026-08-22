@@ -103,7 +103,7 @@ superseded_by: []
 ### 필드 불변식
 
 - `verified`는 `verified_at`과 하나 이상의 유효한 근거가 필요하다.
-- `provisional`은 불확실한 부분과 검증 계획을 본문에 적는다.
+- `provisional`은 완결된 설명 안에 불확실한 부분과 검증 계획을 적는다. 미완성 초안 상태가 아니다.
 - `disputed`는 열린 challenge 또는 conflict review가 필요하다.
 - `deprecated`는 이유와 권장 대안을 제공한다.
 - `superseded`는 하나 이상의 후속 문서 ID가 필요하다.
@@ -111,6 +111,19 @@ superseded_by: []
 - `confidence`는 문서의 문장 유창성이 아니라 근거의 강도를 나타낸다.
 - `volatility`는 재검증 주기와 검색 경고에 사용한다.
 - relation target은 같은 HEAD에서 존재해야 한다. migration 중의 원자적 생성은 예외다.
+
+### `derivation` 선택 규칙
+
+`derivation`은 지식을 처음 떠올린 장소가 아니라 **최종 주장의 주된 유래**를 기록한다. private context가 최종 주장에 실질적으로 영향을 줬는지가 최우선 판정 기준이다.
+
+| 값 | 선택 기준 | 통과 예 | 경계·거부 예 |
+|---|---|---|---|
+| `public-source` | 최종 주장과 근거가 공개 자료만으로 완결됨 | 사내 작업에서 검색 계기를 얻었지만 vendor 공식 문서만으로 주장 전체를 다시 구성 | 공개 문서가 사내 관찰의 핵심 부분을 뒷받침하지 못함 |
+| `synthetic-reproduction` | 새 합성 환경의 직접 재현이 최종 근거의 전부임 | 업무 코드와 무관한 최소 프로그램에서 동작을 재현 | 합성 입력·토폴로지가 원래 시스템을 역추론하게 함 |
+| `mixed-public-and-synthetic` | 공개 자료와 새 합성 재현이 함께 최종 주장을 완결함 | 공식 명세의 규칙과 독립 실험의 관찰을 각각 evidence card로 연결 | private 관찰이 둘 사이의 증명되지 않은 결론을 채움 |
+| `generalized-private-context` | private 관찰이 일반화된 최종 주장에 실질적으로 영향을 줌 | 공개 근거가 없는 사내 관찰에서 일반 원리를 추출하되 조직 사실을 모두 제거하고 독립 예제로 검증 | 조직 고유 수치·설정·토폴로지·운영 절차가 조금이라도 남음 |
+
+capture/challenge 입력의 `portability_attestation.private_context_influenced`는 마지막 값과 정확히 일치해야 한다. 즉 private influence가 `true`면 반드시 `generalized-private-context`, `false`면 나머지 세 값 중 evidence basis에 맞는 값을 쓴다. 이 선언은 proposal 검토용이며 canonical frontmatter를 중복하지 않는다.
 
 ## 5. 본문 필수 구조
 

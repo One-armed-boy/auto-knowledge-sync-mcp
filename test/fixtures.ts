@@ -2,6 +2,7 @@ import type {
   ChallengeReview,
   EvidenceCard,
   KnowledgeEntry,
+  PortabilityAttestation,
   PublicSourceEvidenceFrontmatter,
   RetrievalRegressionCase,
 } from '../src/domain/types.js';
@@ -12,6 +13,29 @@ export const REVIEW_ID = '018f1e50-7a2b-7c3d-8e4f-3123456789ab';
 export const REGRESSION_CASE_ID = '018f1e50-7a2b-7c3d-8e4f-5123456789ab';
 export const EVIDENCE_CLAIM =
   'A conditional write rejects a stale expected revision instead of replacing newer state.';
+
+export function validPortabilityAttestation(
+  overrides: Partial<PortabilityAttestation> = {},
+): PortabilityAttestation {
+  return {
+    privateContextInfluenced: false,
+    independentOfSourceContext: true,
+    organizationSpecificFactsRemoved: true,
+    justification:
+      'The claim is defined and verified entirely in a synthetic environment that is independent of any source project.',
+    ...overrides,
+  };
+}
+
+export function mcpPortabilityAttestation() {
+  const attestation = validPortabilityAttestation();
+  return {
+    private_context_influenced: attestation.privateContextInfluenced,
+    independent_of_source_context: attestation.independentOfSourceContext,
+    organization_specific_facts_removed: attestation.organizationSpecificFactsRemoved,
+    justification: attestation.justification,
+  } as const;
+}
 
 export const COMPLETE_EVIDENCE_BODY = `# Two-writer conditional update experiment
 

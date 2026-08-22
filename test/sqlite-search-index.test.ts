@@ -13,7 +13,12 @@ import { createDefaultConfig } from '../src/adapters/config/config.js';
 import { createGitHubApplication } from '../src/composition-root.js';
 import type { KnowledgeEntry } from '../src/domain/types.js';
 import { FakeGitHub } from './fake-github.js';
-import { COMPLETE_BODY, validEntry, validEvidence } from './fixtures.js';
+import {
+  COMPLETE_BODY,
+  validEntry,
+  validEvidence,
+  validPortabilityAttestation,
+} from './fixtures.js';
 
 const openIndexes: SqliteSearchIndex[] = [];
 
@@ -400,6 +405,7 @@ describe('SQLite FTS5 search index', () => {
       await application.service.capture({
         entry: validEntry(),
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'sqlite-production-composition',
       });

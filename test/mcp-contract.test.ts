@@ -11,6 +11,7 @@ import {
   EVIDENCE_ID,
   mcpEntry,
   mcpEvidence,
+  mcpPortabilityAttestation,
   validEntry,
   mcpReview,
   validRegressionCase,
@@ -34,12 +35,37 @@ describe('MCP contract', () => {
     const listing = await client.listTools();
     expect(listing.tools.map((tool) => tool.name).sort()).toEqual([...TOOL_NAMES].sort());
 
+    const preparation = await client.callTool({
+      name: 'prepare_capture',
+      arguments: {
+        title: 'Optimistic concurrency for repository writes',
+        knowledge_type: 'mechanism',
+        verification_basis: 'synthetic-reproduction',
+        private_context_influenced: false,
+      },
+    });
+    expect(preparation.structuredContent).toMatchObject({
+      ok: true,
+      status: 'template_ready',
+      data: {
+        persisted: false,
+        canonical: false,
+        next_tool: 'capture_knowledge',
+        capture_payload: {
+          entry: { frontmatter: { derivation: 'synthetic-reproduction' } },
+          portability_attestation: { private_context_influenced: false },
+        },
+      },
+    });
+    expect(JSON.stringify(preparation.structuredContent)).toContain('{{');
+
     const capture = await client.callTool({
       name: 'capture_knowledge',
       arguments: {
         idempotency_key: 'mcp-capture-operation',
         entry: mcpEntry(),
         evidence: [mcpEvidence()],
+        portability_attestation: mcpPortabilityAttestation(),
         source_context: {
           contained_source_code: false,
           private_comparison_fragments: [],
@@ -88,6 +114,7 @@ describe('MCP contract', () => {
             updated_at: '2026-08-20T12:00:00.000Z',
           }),
         ),
+        portability_attestation: mcpPortabilityAttestation(),
         source_context: {
           contained_source_code: false,
           private_comparison_fragments: [],
@@ -290,6 +317,7 @@ describe('MCP contract', () => {
         idempotency_key: 'mcp-secret-canary',
         entry: mcpEntry({ ...entry, markdownBody: `${COMPLETE_BODY}\n${canary}` }),
         evidence: [mcpEvidence()],
+        portability_attestation: mcpPortabilityAttestation(),
         source_context: {
           contained_source_code: false,
           private_comparison_fragments: [],

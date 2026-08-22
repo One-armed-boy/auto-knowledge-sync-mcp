@@ -137,7 +137,7 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 
 ### Contract
 
-- 7개 MCP tool input/output
+- 8개 MCP tool input/output와 non-persistent `prepare_capture` skeleton
 - structured error codes
 - old/new protocol era where official SDK supports it
 - stdout protocol purity
@@ -239,6 +239,7 @@ baseline이며 출시 hard gate나 default dependency가 아니다. 자세한 �
 ### 5.2 전체 sink leakage canary
 
 `npm run eval:leakage`는 후보 본문의 secret canary가 세 승인 모드 모두에서 차단되는지,
+`portability_attestation.justification`에 숨은 canary도 proposal 전에 차단되는지,
 scanner가 canary를 포함한 예외를 던져도 안전한 오류로 치환되는지, 일회성 source comparison
 fragment가 승인·최종 재검사 사이에 저장되지 않는지를 함께 실행한다. 검사 sink는 다음과 같다.
 

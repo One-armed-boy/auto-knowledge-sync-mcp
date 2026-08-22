@@ -118,6 +118,10 @@ secret의 실제 값은 오류에 포함하지 않고 category, detector ID, 안
 - 조직 고유 수치·토폴로지·운영 절차 불포함
 - 불확실하면 거부
 
+모든 capture와 완결된 challenge revision은 `portability_attestation`을 함께 제출한다. 호스트는 private context가 최종 주장에 영향을 줬는지, 원래 프로젝트 없이도 이해·적용 가능한지, 조직 고유 식별자·수치·토폴로지·절차를 제거했는지를 선언하고 구체적인 이유를 쓴다. private influence와 `derivation`이 맞지 않거나 이유가 비어 있으면 hard gate가 거부한다. justification도 L2/L3 검사를 받고 proposal digest에 포함되며 apply 직전에 다시 검사한다.
+
+이 장치는 기계가 알 수 없는 판단을 in-band로 강제하고 승인자에게 검토 문장을 제공한다. 선언이 사실임을 MCP가 독립 증명하거나 설정 이름·수치·토폴로지의 모든 의미를 탐지한다고 주장하지 않는다. 조직 정책 확인과 사람 검토는 계속 필요하다.
+
 ### L6 최종 산출물 재검사
 
 자동 수정이나 reconciliation 후 생성된 최종 tree를 처음부터 다시 검사한다. 입력 초안 통과를 최종 파일 통과로 간주하지 않는다.
@@ -149,6 +153,7 @@ hard gate는 승인으로 override할 수 없다. 오탐 해결은 후보 또는
 - 새 문서가 아닌 기존 의미 변경
 - 낮은 근거 강도
 - 높은 volatility
+- private context에서 일반화한 주장
 - 다중 문서 변경
 - 상태를 `deprecated`/`superseded`로 변경
 - 삭제·병합·분할·taxonomy 이동
@@ -156,7 +161,7 @@ hard gate는 승인으로 override할 수 없다. 오탐 해결은 후보 또는
 등급:
 
 - `low`: 단일 신규 문서, 모든 hard gate 통과, 충분한 근거
-- `medium`: 기존 문서 보강, provisional, 불확실한 중복
+- `medium`: 기존 문서 보강, provisional, private-context 일반화, 불확실한 중복
 - `high`: 의미 변경, disputed 전이, 다중 문서 구조 변경
 - `destructive`: 삭제 또는 대규모 재작성
 

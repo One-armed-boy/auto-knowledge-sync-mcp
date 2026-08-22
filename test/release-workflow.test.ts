@@ -16,6 +16,7 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('RELEASE_TAG: ${{ github.event.release.tag_name }}');
     expect(source).toContain("process.env.RELEASE_TAG !== 'v' + version");
     expect(source).toContain('packages: write');
+    expect(source).toContain('contents: write');
     expect(source).toContain('id-token: write');
     expect(source).toContain('attestations: write');
     expect(source).toContain('registry: ${{ env.REGISTRY }}');
@@ -51,17 +52,22 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('config_schema: { minimum: 0, maximum: 1, target: 1 }');
     expect(source).toContain("platforms: ['linux/amd64', 'linux/arm64']");
     expect(source).toContain('if-no-files-found: error');
+    expect(source).toContain('gh release upload "$RELEASE_TAG"');
 
     const vulnerabilityGate = source.indexOf('- name: Enforce vulnerability gate');
     const signatureVerification = source.indexOf('- name: Verify keyless image signature');
     const provenanceVerification = source.indexOf('- name: Verify GitHub provenance attestation');
     const evidenceUpload = source.indexOf('- name: Upload verified release evidence');
     const releasePromotion = source.indexOf('- name: Promote fully verified digest to release tags');
+    const releaseAttachment = source.indexOf(
+      '- name: Attach immutable runtime metadata to GitHub Release',
+    );
     expect(vulnerabilityGate).toBeGreaterThan(0);
     expect(signatureVerification).toBeGreaterThan(vulnerabilityGate);
     expect(provenanceVerification).toBeGreaterThan(signatureVerification);
     expect(evidenceUpload).toBeGreaterThan(provenanceVerification);
     expect(releasePromotion).toBeGreaterThan(evidenceUpload);
+    expect(releaseAttachment).toBeGreaterThan(releasePromotion);
 
     const actionReferences = [...source.matchAll(/^\s*uses:\s+([^@\s]+)@([^\s#]+)/gmu)];
     expect(actionReferences).toHaveLength(16);

@@ -23,6 +23,7 @@ import {
   validChallengeReview,
   validEntry,
   validEvidence,
+  validPortabilityAttestation,
   validRegressionCase,
   withRunnableIndependentExample,
 } from './fixtures.js';
@@ -45,7 +46,7 @@ class RejectOnFinalScan implements PrivacyScanner {
   public scan(): Promise<readonly SecurityFinding[]> {
     this.#calls += 1;
     return Promise.resolve(
-      this.#calls <= 2 ? [] : [{ code: 'blocked-pattern', category: 'final-scan-canary' }],
+      this.#calls <= 3 ? [] : [{ code: 'blocked-pattern', category: 'final-scan-canary' }],
     );
   }
 }
@@ -332,6 +333,7 @@ describe('KnowledgeService', () => {
       entry: validEntry(),
       evidenceCards: [validEvidence()],
       regressionCases: [validRegressionCase()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-with-regression-case',
     });
@@ -423,6 +425,7 @@ describe('KnowledgeService', () => {
     const proposal = await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-operation-1',
     });
@@ -450,6 +453,7 @@ describe('KnowledgeService', () => {
       service.capture({
         entry: validEntry(),
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-operation-1',
       }),
@@ -478,6 +482,7 @@ describe('KnowledgeService', () => {
     await service.capture({
       entry: alternative,
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-relation-target',
     });
@@ -486,6 +491,7 @@ describe('KnowledgeService', () => {
         aliases: ['relation-seed-token'],
         relations: [{ type: 'alternative-to', target_id: alternative.frontmatter.id }],
       }),
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-relation-seed',
     });
@@ -523,6 +529,7 @@ describe('KnowledgeService', () => {
       service.capture({
         entry,
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-secret-1',
       }),
@@ -532,6 +539,7 @@ describe('KnowledgeService', () => {
       await service.capture({
         entry,
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-secret-2',
       });
@@ -552,6 +560,7 @@ describe('KnowledgeService', () => {
             markdownBody: `${evidence.markdownBody}\npassword = "synthetic-sensitive-value"`,
           },
         ],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'sensitive-evidence',
       }),
@@ -573,6 +582,7 @@ describe('KnowledgeService', () => {
         service.capture({
           entry,
           evidenceCards: [validEvidence()],
+          portabilityAttestation: validPortabilityAttestation(),
           sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
           idempotencyKey: `hard-gate-${approvalMode}`,
         }),
@@ -588,6 +598,7 @@ describe('KnowledgeService', () => {
       service.capture({
         entry,
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: true, privateComparisonFragments: [] },
         idempotencyKey: 'capture-code-1',
       }),
@@ -611,6 +622,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       service.capture({
         entry: { ...validEntry(), markdownBody: withRunnableIndependentExample() },
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: {
           containedSourceCode: true,
           privateComparisonFragments: [privateFragment],
@@ -626,10 +638,64 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await expect(
       service.capture({
         entry,
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'capture-incomplete-1',
       }),
     ).rejects.toMatchObject({ code: 'INCOMPLETE_ENTRY' });
+  });
+
+  it('hard-blocks inconsistent or sensitive portability attestations', async () => {
+    const service = await application();
+    const base = {
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+    } as const;
+
+    await expect(
+      service.capture({
+        ...base,
+        portabilityAttestation: validPortabilityAttestation({
+          privateContextInfluenced: true,
+        }),
+        idempotencyKey: 'portability-mismatch',
+      }),
+    ).rejects.toMatchObject({ code: 'INCOMPLETE_ENTRY' });
+
+    await expect(
+      service.capture({
+        ...base,
+        portabilityAttestation: validPortabilityAttestation({
+          justification:
+            'This remains portable, but the original host was service.private.internal and must not leave the session.',
+        }),
+        idempotencyKey: 'portability-sensitive-justification',
+      }),
+    ).rejects.toMatchObject({ code: 'PRIVACY_REJECTED' });
+  });
+
+  it('routes generalized private-context captures through risk approval', async () => {
+    const service = await application('on_risk');
+    await expect(
+      service.capture({
+        entry: validEntry({ derivation: 'generalized-private-context' }),
+        evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation({
+          privateContextInfluenced: true,
+          justification:
+            'The final mechanism uses generic state transitions and a fresh synthetic reproduction, with every organization-specific fact removed.',
+        }),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'generalized-private-context-risk',
+      }),
+    ).resolves.toMatchObject({
+      status: 'approval_required',
+      risk_level: 'medium',
+      safe_diff: {
+        portability_review: { private_context_influenced: true },
+      },
+    });
   });
 
   it('supports no-approval low-risk capture while preserving idempotency', async () => {
@@ -637,6 +703,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     const command = {
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-direct-1',
     } as const;
@@ -655,6 +722,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     const command = {
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'evidence-idempotency',
     } as const;
@@ -683,6 +751,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       onRisk.capture({
         entry: validEntry({ volatility: 'high' }),
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'medium-risk-capture',
       }),
@@ -692,6 +761,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await never.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'initial-low-risk-capture',
     });
@@ -705,6 +775,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await expect(
       never.capture({
         entry: revised,
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'semantic-update-capture',
       }),
@@ -725,6 +796,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     const proposal = await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'final-rescan-proposal',
     });
@@ -759,6 +831,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       await service.capture({
         entry: validEntry(),
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'scanner-failure',
       });
@@ -800,6 +873,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-before-challenge',
     });
@@ -812,6 +886,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
         targetEntryId: ENTRY_ID,
         revisedEntry: revised,
         review: validChallengeReview(),
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'challenge-1',
       });
@@ -835,6 +910,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-before-review-resolution',
     });
@@ -847,6 +923,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
         updated_at: '2026-08-20T12:00:00.000Z',
       }),
       review: validChallengeReview(),
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'open-review',
     });
@@ -866,6 +943,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       targetEntryId: ENTRY_ID,
       revisedEntry: validEntry({ updated_at: '2026-08-20T13:00:00.000Z' }),
       review: resolvedReview,
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'resolve-review',
     } as const;
@@ -892,6 +970,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'capture-before-sensitive-review',
     });
@@ -908,6 +987,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
           ...review,
           markdownBody: `${review.markdownBody}\npassword = "synthetic-sensitive-value"`,
         },
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'sensitive-review',
       }),
@@ -923,6 +1003,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     const proposal = await service.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'expiring-proposal',
     });
@@ -940,6 +1021,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     const freshProposal = await freshService.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'stale-head-proposal',
     });

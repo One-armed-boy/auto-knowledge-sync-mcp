@@ -156,7 +156,28 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - `at_commit`은 감사와 과거 이력 비교용 read-only 기능이다.
 - 원문 Git diff 전체 대신 구조화된 revision summary를 기본 반환한다.
 
-## 4. `capture_knowledge`
+## 4. `prepare_capture`
+
+목적: 저장이나 원격 접근 없이 `capture_knowledge`의 완전한 입력 skeleton을 한 번에 만든다. 첫 호출에서 필수 필드와 섹션을 오류로 하나씩 발견하지 않게 하는 read-only 도구다.
+
+입력:
+
+```json
+{
+  "title": "Optimistic concurrency for repository writes",
+  "knowledge_type": "mechanism",
+  "verification_basis": "mixed-public-and-synthetic",
+  "private_context_influenced": false,
+  "contained_source_code": false,
+  "example_kind": "conceptual"
+}
+```
+
+결과는 UUIDv7, timestamp, 순서가 고정된 본문 13개 섹션, verification basis에 맞는 evidence card, `source_context`, `portability_attestation`를 포함하는 `capture_payload`다. `persisted: false`, `canonical: false`, `next_tool: capture_knowledge`를 명시한다. `{{...}}` 표식은 호스트가 채워야 하며 하나라도 남으면 admission gate가 거부한다.
+
+`prepare_capture`는 초안을 SSOT에 넣지 않는다. 세션에서 가치 있는 결론이 안정된 즉시 호출하고, 가능한 호스트에서는 반환된 skeleton 작성만 서브에이전트에 맡길 수 있다. `provisional` skeleton도 완결성 요구는 동일하며 상태는 검증 확실성만 나타낸다.
+
+## 5. `capture_knowledge`
 
 목적: 새 문서 또는 기존 문서 보강 제안을 검사하고 승인 정책에 따라 반영한다.
 
@@ -188,10 +209,14 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
   ],
   "source_context": {
     "contained_source_code": true,
-    "private_comparison_fragments": [],
-    "purpose": "source-independence-check"
+    "private_comparison_fragments": []
   },
-  "capture_reason": "A reusable mechanism was verified while debugging",
+  "portability_attestation": {
+    "private_context_influenced": false,
+    "independent_of_source_context": true,
+    "organization_specific_facts_removed": true,
+    "justification": "The claims are fully established by public documentation and a fresh synthetic example that contains no source-environment fact."
+  },
   "expected_head": null
 }
 ```
@@ -211,6 +236,15 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - 원래 맥락에 코드가 없으면 빈 배열이 허용되며 일반 secret·identifier·유사성 검사는 계속한다.
 - MCP는 호스트가 거짓으로 `contained_source_code: false`를 선언하는 것을 독립적으로 증명할 수 없으므로 client instruction과 사용자 승인도 방어선으로 유지한다.
 
+`portability_attestation`:
+
+- 모든 capture에 필수다. 단순 checkbox가 아니라 40~1,000자의 구체적 justification을 요구한다.
+- `independent_of_source_context`와 `organization_specific_facts_removed`는 반드시 `true`여야 한다.
+- 사내·개인 private context가 최종 주장에 실질적으로 영향을 줬으면 `private_context_influenced: true`와 `derivation: generalized-private-context`가 함께 있어야 한다.
+- 계기만 private context에서 얻었더라도 최종 주장과 근거가 공개 자료 또는 새 합성 재현으로 독립 완결됐다면 `private_context_influenced: false`이고 evidence basis에 해당하는 derivation을 쓴다.
+- justification 자체도 privacy scan, proposal digest, apply 직전 재검사에 포함되며 승인 화면의 `safe_diff.portability_review`에 표시된다. canonical GitHub 문서에는 별도 metadata로 저장하지 않는다.
+- 이 선언은 모델이 알아서 의미 기반 기밀을 완벽하게 탐지한다는 보장이 아니다. 호스트에게 판단을 명시적으로 일으키고 승인자에게 검토 대상을 제공하는 강제 장치다.
+
 가능 결과:
 
 - `committed`: 낮은 위험이며 정책상 자동 반영
@@ -219,7 +253,9 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - `needs_revision`: 완결성·근거 보완 가능
 - `reconciliation_required`: 기존 문서 갱신·병합 여부를 호스트가 결정해야 함
 
-## 5. `challenge_knowledge`
+형식 검증에 실패하면 remediation은 `prepare_capture`를 호출해 한 번에 skeleton을 받도록 안내한다. 응답은 누락 category와 안전한 path만 반환하며 민감한 입력을 되풀이하지 않는다.
+
+## 6. `challenge_knowledge`
 
 목적: 기존 문서의 특정 주장에 최신 근거, 반례 또는 범위 수정을 제안한다.
 
@@ -249,6 +285,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
     "evidence": []
   },
   "revised_entry": null,
+  "portability_attestation": null,
   "expected_head": null
 }
 ```
@@ -264,7 +301,9 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 
 근거만으로 판정할 수 없으면 완결된 open challenge review와 `disputed` 전이 제안을 만든다. 해소할 때는 기존 open review의 같은 ID를 `resolved`로 갱신한다. challenge revision은 기존 evidence ID를 제거할 수 없고, review·entry·새 evidence는 같은 commit에 저장된다. MCP가 review 본문이나 사실 판정을 창작하지 않는다.
 
-## 6. `apply_proposal`
+`revised_entry`가 있으면 capture와 같은 `portability_attestation`이 필수다. 개정안이 없어서 `needs_revision`만 받는 탐색 호출에서는 `null`이 허용된다.
+
+## 7. `apply_proposal`
 
 목적: 앞선 도구가 만든 승인 대기 제안을 정확히 적용한다.
 
@@ -294,7 +333,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 - apply의 `source_context`는 일회성 최종 재검사 입력이다. proposal digest, idempotency state, 응답, 로그, cache, GitHub에 넣지 않는다. 코드 맥락이 아니면 필드를 생략한다.
 - 사용자 승인의 진위는 호스트의 도구 승인 UX와 두 단계 호출로 확보한다. MCP는 사람을 가장한 호출을 암호학적으로 구분할 수 없음을 문서화한다.
 
-## 7. `maintain_knowledge`
+## 8. `maintain_knowledge`
 
 목적: 저장소 건강도를 분석하거나 명시적인 구조 변경 제안을 검증한다.
 
@@ -379,7 +418,7 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 `expected_entry_ids`에는 변경 대상이 하나 이상 포함되어야 하며, `forbidden_entry_ids`는 deprecated·superseded
 문서의 조용한 재등장을 막는 데 사용한다.
 
-## 8. `repository_status`
+## 9. `repository_status`
 
 목적: 설치·동기화·스키마·마이그레이션·캐시 상태를 민감정보 없이 진단한다.
 
@@ -408,7 +447,7 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 }
 ```
 
-## 9. 오류 코드
+## 10. 오류 코드
 
 | 코드 | 재시도 | 의미 |
 |---|---:|---|
@@ -431,7 +470,7 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 | `NETWORK_ERROR` | 예 | 제한된 backoff 가능 |
 | `INDEX_UNAVAILABLE` | 예 | 정본은 정상, 캐시 재생성 가능 |
 
-## 10. 도구 설명 작성 기준
+## 11. 도구 설명 작성 기준
 
 호스트 LLM의 정확한 선택을 위해 각 tool description은 다음을 명시한다.
 
@@ -442,4 +481,4 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 - 검색 결과가 현재 권위가 아니라는 주의
 - 파괴적 변경은 승인 정책과 무관하게 두 단계라는 규칙
 
-도구 이름과 필수 필드는 v1에서 안정 API다. 선택 필드 추가는 호환 변경이고, 의미 변경이나 제거는 major version과 migration/compatibility note가 필요하다.
+도구 이름과 필수 필드는 1.0 이후 안정 API다. 0.x에서는 breaking contract를 minor version과 compatibility note로 명시한다. 선택 필드 추가는 호환 변경이고, 의미 변경이나 제거는 1.0 이후 major version과 migration/compatibility note가 필요하다.

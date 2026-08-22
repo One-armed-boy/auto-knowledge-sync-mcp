@@ -62,7 +62,7 @@ export class AdmissionValidator {
       'INCOMPLETE_ENTRY',
       'The candidate does not satisfy the knowledge admission contract.',
       false,
-      'Correct every reported structural or repository invariant and submit the complete entry again.',
+      'Correct every reported invariant and submit the complete entry again; call prepare_capture first when a canonical skeleton is needed.',
       findings,
     );
   }
@@ -109,11 +109,17 @@ function collectFindings(entry: KnowledgeEntry, context: AdmissionContext): Find
 
 function validateDocument(entry: KnowledgeEntry, enforceExampleContract: boolean): Finding[] {
   const findings: Finding[] = [];
+  if (/\{\{[^}]+\}\}/u.test(JSON.stringify(entry.frontmatter))) {
+    findings.push({ category: 'capture-template-placeholder', path: 'frontmatter' });
+  }
   if (entry.markdownBody.includes('\0') || entry.markdownBody.includes('\r')) {
     findings.push({ category: 'non-canonical-text', path: 'markdown_body' });
   }
   if (entry.markdownBody.length > 200_000) {
     findings.push({ category: 'body-too-large', path: 'markdown_body' });
+  }
+  if (/\{\{[^\n}]+\}\}/u.test(entry.markdownBody)) {
+    findings.push({ category: 'capture-template-placeholder', path: 'markdown_body' });
   }
 
   const titles = [...entry.markdownBody.matchAll(/^# ([^\n]+)\s*$/gmu)];

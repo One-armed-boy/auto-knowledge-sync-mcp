@@ -101,7 +101,7 @@ try {
     checks.push(
       check(
         'mcp-tool-discovery',
-        handshake.toolNames.length === 7,
+        handshake.toolNames.length === 8,
         `In-memory stdio discovery returned ${String(handshake.toolNames.length)} tools.`,
       ),
     );

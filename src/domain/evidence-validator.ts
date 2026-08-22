@@ -59,7 +59,7 @@ export class EvidenceValidator {
       'INCOMPLETE_ENTRY',
       'The evidence submission does not satisfy the admission contract.',
       false,
-      'Provide complete referenced evidence cards or reuse evidence IDs that exist at the current repository head.',
+      'Provide complete referenced evidence cards or reuse evidence IDs at the current repository head; call prepare_capture first when an evidence skeleton is needed.',
       findings,
     );
   }
@@ -102,6 +102,9 @@ export class EvidenceValidator {
 function validateCard(card: EvidenceCard, existing: EvidenceCard | undefined): Finding[] {
   const findings: Finding[] = [];
   const frontmatter = card.frontmatter;
+  if (/\{\{[^}]+\}\}/u.test(JSON.stringify(frontmatter))) {
+    findings.push({ category: 'capture-template-placeholder', path: 'frontmatter' });
+  }
   const created = Date.parse(frontmatter.created_at);
   const updated = Date.parse(frontmatter.updated_at);
   if (!Number.isFinite(created) || !Number.isFinite(updated) || updated < created) {
@@ -147,6 +150,9 @@ function validateBody(card: EvidenceCard, headings: readonly string[]): Finding[
   const findings: Finding[] = [];
   if (card.markdownBody.includes('\0') || card.markdownBody.includes('\r')) {
     findings.push({ category: 'non-canonical-evidence-text', path: 'markdown_body' });
+  }
+  if (/\{\{[^\n}]+\}\}/u.test(card.markdownBody)) {
+    findings.push({ category: 'capture-template-placeholder', path: 'markdown_body' });
   }
   const titles = [...card.markdownBody.matchAll(/^# ([^\n]+)\s*$/gmu)];
   if (titles.length !== 1 || titles[0]?.[1]?.trim() !== card.frontmatter.title) {

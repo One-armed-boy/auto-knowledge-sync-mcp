@@ -29,6 +29,7 @@ import type {
   EvidenceCard,
   KnowledgeEntry,
   KnowledgeStatus,
+  PortabilityAttestation,
   RelationSearchHit,
   RepositorySnapshot,
   RetrievalMode,
@@ -56,6 +57,7 @@ import type {
   RelationAwareSearchIndex,
   SearchIndex,
 } from '../ports/search-index.js';
+import { APPLICATION_VERSION } from '../version.js';
 import { performance } from 'node:perf_hooks';
 
 const DEFAULT_STATUSES: readonly KnowledgeStatus[] = [
@@ -69,6 +71,7 @@ export interface CaptureCommand {
   readonly evidenceCards?: readonly EvidenceCard[];
   readonly regressionCases?: readonly RetrievalRegressionCase[];
   readonly sourceContext: SourceContext;
+  readonly portabilityAttestation: PortabilityAttestation;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
 }
@@ -88,6 +91,7 @@ export interface ChallengeCommand {
   readonly evidenceCards?: readonly EvidenceCard[];
   readonly regressionCases?: readonly RetrievalRegressionCase[];
   readonly sourceContext: SourceContext;
+  readonly portabilityAttestation?: PortabilityAttestation;
   readonly idempotencyKey: string;
   readonly expectedHead?: string | null;
 }
@@ -133,7 +137,14 @@ interface MutationOptions {
   readonly operation: Exclude<AdmissionOperation, 'repository'>;
 }
 
-interface MutationCommand extends CaptureCommand {
+interface MutationCommand {
+  readonly entry: KnowledgeEntry;
+  readonly evidenceCards?: readonly EvidenceCard[];
+  readonly regressionCases?: readonly RetrievalRegressionCase[];
+  readonly sourceContext: SourceContext;
+  readonly portabilityAttestation?: PortabilityAttestation;
+  readonly idempotencyKey: string;
+  readonly expectedHead?: string | null;
   readonly challengeReview?: ChallengeReview;
 }
 
@@ -385,6 +396,9 @@ export class KnowledgeService {
         regressionCases: command.regressionCases ?? [],
         challengeReview: command.review,
         sourceContext: command.sourceContext,
+        ...(command.portabilityAttestation === undefined
+          ? {}
+          : { portabilityAttestation: command.portabilityAttestation }),
         idempotencyKey: command.idempotencyKey,
         ...(command.expectedHead === undefined ? {} : { expectedHead: command.expectedHead }),
       },
@@ -510,6 +524,13 @@ export class KnowledgeService {
     for (const testCase of proposal.regressionCases) {
       await this.assertSafe(testCase, sourceContext);
     }
+    if (proposal.portabilityAttestation !== undefined) {
+      await this.assertPortability(
+        proposal.entry,
+        proposal.portabilityAttestation,
+        sourceContext,
+      );
+    }
 
     const result = await this.repository.commitUpsert(
       command.expectedHead,
@@ -531,6 +552,7 @@ export class KnowledgeService {
       changed_review_ids: result.changedReviewIds,
       changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
+      portability_reviewed: proposal.portabilityAttestation !== undefined,
       inline_maintenance: currentInlineMaintenance,
     };
     this.#mutationOutcomes.set(proposal.idempotencyKey, {
@@ -539,6 +561,7 @@ export class KnowledgeService {
         proposal.evidenceCards,
         proposal.challengeReview,
         proposal.regressionCases,
+        proposal.portabilityAttestation,
       ),
       result: response,
     });
@@ -726,7 +749,7 @@ export class KnowledgeService {
     const diagnostics = await this.repository.diagnostics();
     if (diagnostics.initialized === false) {
       return {
-        server_version: '0.2.0',
+        server_version: APPLICATION_VERSION,
         repository: this.config.repositorySlug,
         repository_schema: null,
         index: this.searchIndex.state(),
@@ -742,7 +765,7 @@ export class KnowledgeService {
     const inlineMaintenance = await this.runInlineMaintenance(snapshot);
     const index = this.searchIndex.state();
     return {
-      server_version: '0.2.0',
+      server_version: APPLICATION_VERSION,
       repository: this.config.repositorySlug,
       repository_head: snapshot.head,
       repository_schema: 1,
@@ -1016,11 +1039,25 @@ export class KnowledgeService {
     }
     const evidenceCards = command.evidenceCards ?? [];
     const regressionCases = command.regressionCases ?? [];
+    const portabilityAttestation = command.portabilityAttestation;
+    if (
+      (options.operation === 'capture' || options.operation === 'challenge') &&
+      portabilityAttestation === undefined
+    ) {
+      throw new AppError(
+        'INCOMPLETE_ENTRY',
+        'A knowledge mutation requires a portability attestation.',
+        false,
+        'Call prepare_capture, explain why the claim is portable, and submit the emitted portability_attestation.',
+        [{ category: 'portability-attestation-required', path: 'portability_attestation' }],
+      );
+    }
     const inputDigest = mutationInputDigest(
       command.entry,
       evidenceCards,
       command.challengeReview,
       regressionCases,
+      portabilityAttestation,
     );
     const completed = this.#mutationOutcomes.get(command.idempotencyKey);
     if (completed !== undefined) {
@@ -1073,7 +1110,17 @@ export class KnowledgeService {
       await this.assertSafe(command.challengeReview, command.sourceContext);
     }
     for (const testCase of regressionCases) await this.assertSafe(testCase, command.sourceContext);
-    const riskLevel = classifyRisk(command.entry, evidenceCards, existing, snapshot, options);
+    if (portabilityAttestation !== undefined) {
+      await this.assertPortability(command.entry, portabilityAttestation, command.sourceContext);
+    }
+    const riskLevel = classifyRisk(
+      command.entry,
+      evidenceCards,
+      existing,
+      snapshot,
+      options,
+      portabilityAttestation,
+    );
 
     const digest = digestOf({
       baseHead: expectedHead,
@@ -1081,6 +1128,7 @@ export class KnowledgeService {
       evidenceCards,
       challengeReview: command.challengeReview,
       regressionCases,
+      portabilityAttestation,
       riskLevel,
     });
     const prior = this.proposalStore.findByIdempotencyKey(command.idempotencyKey);
@@ -1092,6 +1140,7 @@ export class KnowledgeService {
           prior.evidenceCards,
           prior.challengeReview,
           prior.regressionCases,
+          prior.portabilityAttestation,
         ) !==
         inputDigest
       ) {
@@ -1122,6 +1171,7 @@ export class KnowledgeService {
         riskLevel,
         operation: options.operation,
         containedSourceCode: command.sourceContext.containedSourceCode,
+        ...(portabilityAttestation === undefined ? {} : { portabilityAttestation }),
         expiresAt: new Date(this.clock.now().getTime() + this.config.proposalTtlMs).toISOString(),
       } as const;
       this.proposalStore.put(proposal);
@@ -1148,6 +1198,7 @@ export class KnowledgeService {
       changed_review_ids: result.changedReviewIds,
       changed_regression_case_ids: result.changedRegressionCaseIds ?? [],
       duplicate: result.duplicate,
+      portability_reviewed: portabilityAttestation !== undefined,
       inline_maintenance: inlineMaintenance,
     };
     this.#mutationOutcomes.set(command.idempotencyKey, { inputDigest, result: response });
@@ -1194,6 +1245,18 @@ export class KnowledgeService {
         regression_case_ids: proposal.regressionCases.map((testCase) => testCase.id),
         title: proposal.entry.frontmatter.title,
         status: proposal.entry.frontmatter.status,
+        portability_review:
+          proposal.portabilityAttestation === undefined
+            ? null
+            : {
+                private_context_influenced:
+                  proposal.portabilityAttestation.privateContextInfluenced,
+                independent_of_source_context:
+                  proposal.portabilityAttestation.independentOfSourceContext,
+                organization_specific_facts_removed:
+                  proposal.portabilityAttestation.organizationSpecificFactsRemoved,
+                justification: proposal.portabilityAttestation.justification,
+              },
         source_comparison_required_on_apply: proposal.containedSourceCode,
       },
       ...(inlineMaintenance === undefined ? {} : { inline_maintenance: inlineMaintenance }),
@@ -1207,6 +1270,46 @@ export class KnowledgeService {
     if (this.config.approvalMode === 'always') return true;
     if (this.config.approvalMode === 'on_risk') return riskLevel === 'medium';
     return false;
+  }
+
+  private async assertPortability(
+    entry: KnowledgeEntry,
+    attestation: PortabilityAttestation,
+    sourceContext: SourceContext,
+  ): Promise<void> {
+    const findings: { readonly category: string; readonly path: string }[] = [];
+    const justification = attestation.justification.trim();
+    if (
+      justification.length < 40 ||
+      justification.length > 1_000 ||
+      justification.includes('{{') ||
+      justification.includes('}}')
+    ) {
+      findings.push({
+        category: 'portability-justification-incomplete',
+        path: 'portability_attestation.justification',
+      });
+    }
+    const generalized = entry.frontmatter.derivation === 'generalized-private-context';
+    if (generalized !== attestation.privateContextInfluenced) {
+      findings.push({
+        category: 'derivation-portability-mismatch',
+        path: 'entry.frontmatter.derivation',
+      });
+    }
+    if (findings.length > 0) {
+      throw new AppError(
+        'INCOMPLETE_ENTRY',
+        'The portability attestation does not satisfy the capture contract.',
+        false,
+        'Explain why the claim is independent of its source context and use generalized-private-context exactly when private context materially influenced it.',
+        findings,
+      );
+    }
+    await this.assertSafe(
+      { artifactType: 'portability-attestation', attestation },
+      sourceContext,
+    );
   }
 
   private async assertSafe(
@@ -1585,8 +1688,15 @@ function mutationInputDigest(
   evidenceCards: readonly EvidenceCard[],
   challengeReview: ChallengeReview | undefined,
   regressionCases: readonly RetrievalRegressionCase[] = [],
+  portabilityAttestation?: PortabilityAttestation,
 ): string {
-  return digestOf({ entry, evidenceCards, challengeReview, regressionCases });
+  return digestOf({
+    entry,
+    evidenceCards,
+    challengeReview,
+    regressionCases,
+    portabilityAttestation,
+  });
 }
 
 function structuralInputDigest(
@@ -1649,6 +1759,7 @@ function classifyRisk(
   existing: KnowledgeEntry | undefined,
   snapshot: RepositorySnapshot,
   options: MutationOptions,
+  portabilityAttestation?: PortabilityAttestation,
 ): RiskLevel {
   if (options.forceApproval) return 'high';
   const existingEvidence = new Map(
@@ -1666,7 +1777,8 @@ function classifyRisk(
     return entry.frontmatter.status === 'provisional' ||
       entry.frontmatter.confidence === 'low' ||
       entry.frontmatter.volatility === 'high' ||
-      entry.frontmatter.derivation === 'generalized-private-context'
+      entry.frontmatter.derivation === 'generalized-private-context' ||
+      portabilityAttestation?.privateContextInfluenced === true
       ? 'medium'
       : 'low';
   }

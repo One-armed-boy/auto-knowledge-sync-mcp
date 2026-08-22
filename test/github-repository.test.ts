@@ -24,6 +24,7 @@ import {
   validChallengeReview,
   validEntry,
   validEvidence,
+  validPortabilityAttestation,
   validRegressionCase,
 } from './fixtures.js';
 
@@ -173,6 +174,7 @@ describe('GitHub SSOT repository', () => {
     const proposal = await firstService.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'github-capture-operation',
     });
@@ -191,6 +193,7 @@ describe('GitHub SSOT repository', () => {
         updated_at: '2026-08-20T12:00:00.000Z',
       }),
       review: validChallengeReview(),
+      portabilityAttestation: validPortabilityAttestation(),
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'github-challenge-operation',
     });
@@ -454,6 +457,7 @@ describe('GitHub SSOT repository', () => {
     await expect(
       upgradedService.capture({
         entry: legacyEntry,
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'legacy-write-attempt',
       }),

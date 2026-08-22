@@ -156,12 +156,29 @@ export interface RetrievalRegressionCase {
   readonly updated_at: string;
 }
 
-export type ScannableArtifact = KnowledgeEntry | EvidenceCard | ChallengeReview | RetrievalRegressionCase;
-
 export interface SourceContext {
   readonly containedSourceCode: boolean;
   readonly privateComparisonFragments: readonly string[];
 }
+
+export interface PortabilityAttestation {
+  readonly privateContextInfluenced: boolean;
+  readonly independentOfSourceContext: true;
+  readonly organizationSpecificFactsRemoved: true;
+  readonly justification: string;
+}
+
+export interface PortabilityAttestationArtifact {
+  readonly artifactType: 'portability-attestation';
+  readonly attestation: PortabilityAttestation;
+}
+
+export type ScannableArtifact =
+  | KnowledgeEntry
+  | EvidenceCard
+  | ChallengeReview
+  | RetrievalRegressionCase
+  | PortabilityAttestationArtifact;
 
 export interface SecurityFinding {
   readonly code: 'blocked-pattern' | 'source-comparison-required';
@@ -238,6 +255,7 @@ interface ProposalBase {
   readonly idempotencyKey: string;
   readonly riskLevel: RiskLevel;
   readonly containedSourceCode: boolean;
+  readonly portabilityAttestation?: PortabilityAttestation;
   readonly expiresAt: string;
 }
 

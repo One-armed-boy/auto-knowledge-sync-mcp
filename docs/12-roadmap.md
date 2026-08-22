@@ -58,7 +58,7 @@ Exit:
 
 - TypeScript ESM strict project와 lockfile
 - domain/application/port/adapter 패키지 경계
-- MCP v2 `serveStdio`와 7개 tool registration
+- MCP v2 `serveStdio`와 8개 tool registration
 - Zod input/output와 공통 error envelope
 - in-memory fake repository/search/security adapters
 - config default/validation과 secret-file reader
@@ -76,7 +76,7 @@ search_knowledge → captured entry
 
 Exit gate:
 
-- [x] 공식 MCP Inspector와 MCP client에서 7개 tool discovery
+- [x] 공식 MCP Inspector와 MCP client에서 8개 tool discovery
 - [x] fake vertical slice end-to-end
 - [x] stdout에 log가 섞이지 않음
 - [x] domain에서 MCP/GitHub/SQLite import 0건

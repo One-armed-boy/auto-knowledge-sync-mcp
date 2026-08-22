@@ -43,9 +43,10 @@ LLM과 개발하는 동안 발견한 기술 개념, 실패 원인, 선택 기준
 1. 사용자는 평소처럼 개발한다.
 2. 호스트 LLM은 일반화 가능한 기술적 결론이 안정됐다고 판단한다.
 3. 호스트 LLM이 완결된 초안과 새로 작성한 예제를 만든다.
-4. `capture_knowledge`가 보안·완결성·근거·중복·충돌을 검사한다.
-5. 승인 정책에 따라 즉시 커밋하거나 diff를 제시한다.
-6. 승인된 결과는 원자적 Git commit으로 저장된다.
+4. LLM이 `prepare_capture`로 저장 없는 완결 문서 skeleton을 받아 채운다.
+5. `capture_knowledge`가 보안·완결성·근거·이식성·중복·충돌을 검사한다.
+6. 승인 정책에 따라 즉시 커밋하거나 diff를 제시한다.
+7. 승인된 결과는 원자적 Git commit으로 저장된다.
 
 ### 4.2 사용자 주도 포착
 
@@ -158,7 +159,7 @@ LLM과 개발하는 동안 발견한 기술 개념, 실패 원인, 선택 기준
 - GitHub.com private repository, fine-grained PAT
 - Docker stdio MCP, macOS·Linux·WSL
 - Codex·Claude Code 사용자 범위 연결
-- 7개 MCP 도구
+- 8개 MCP 도구 (`prepare_capture` 포함)
 - 완결된 Markdown, 근거, 타입 관계
 - 보안·승인·직접 커밋·검색·challenge·마이그레이션
 - 기본 FTS와 실험적 로컬 벡터 검색

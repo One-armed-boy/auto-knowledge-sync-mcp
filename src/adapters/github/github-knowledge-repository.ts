@@ -19,6 +19,7 @@ import type {
 } from '../../ports/knowledge-repository.js';
 import type { IndexSnapshot } from '../../ports/knowledge-repository.js';
 import type { SearchIndexChange } from '../../ports/search-index.js';
+import { APPLICATION_VERSION } from '../../version.js';
 import type { GitHubRestClient, GitHubTreeItem } from './github-rest-client.js';
 import {
   challengeReviewPath,
@@ -419,7 +420,7 @@ export class GitHubKnowledgeRepository
     }
     const tree = await this.client.createTree(state.treeSha, changes);
     const commit = await this.client.createCommit(
-      'knowledge(init): initialize repository schema\n\nSchema-Version: 1\nTool-Version: 0.2.0',
+      `knowledge(init): initialize repository schema\n\nSchema-Version: 1\nTool-Version: ${APPLICATION_VERSION}`,
       tree,
       head,
     );
@@ -708,7 +709,7 @@ function commitMessage(
     `Regression-Case-IDs: ${regressionCaseIds.join(',') || 'none'}`,
     `Operation-ID: ${metadata.operationId}`,
     'Schema-Version: 1',
-    'Tool-Version: 0.2.0',
+    `Tool-Version: ${APPLICATION_VERSION}`,
     `Risk-Level: ${metadata.riskLevel}`,
     `Operation-Fingerprint: ${fingerprint}`,
   ].join('\n');

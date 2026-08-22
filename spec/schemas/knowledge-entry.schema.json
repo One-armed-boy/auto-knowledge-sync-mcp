@@ -104,6 +104,7 @@
       }
     },
     "derivation": {
+      "description": "Primary origin of the final claim. Use generalized-private-context whenever private context materially influenced the final claim; otherwise select the public, synthetic, or mixed verification basis.",
       "enum": [
         "public-source",
         "synthetic-reproduction",

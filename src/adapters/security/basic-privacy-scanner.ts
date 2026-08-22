@@ -1,6 +1,7 @@
 import type {
   ChallengeReview,
   EvidenceCard,
+  PortabilityAttestationArtifact,
   RetrievalRegressionCase,
   ScannableArtifact,
   SecurityFinding,
@@ -117,7 +118,9 @@ export class BasicPrivacyScanner implements PrivacyScanner {
       }
     }
 
-    const knownIds = isRetrievalRegressionCase(artifact)
+    const knownIds = isPortabilityAttestationArtifact(artifact)
+      ? new Set<string>()
+      : isRetrievalRegressionCase(artifact)
       ? new Set([
           artifact.id,
           ...artifact.target_entry_ids,
@@ -137,7 +140,8 @@ export class BasicPrivacyScanner implements PrivacyScanner {
       findings.push({ code: 'blocked-pattern', category: 'high-entropy-token' });
     }
 
-    const candidateCode = isRetrievalRegressionCase(artifact)
+    const candidateCode =
+      isPortabilityAttestationArtifact(artifact) || isRetrievalRegressionCase(artifact)
       ? []
       : extractCodeBlocks(artifact.markdownBody);
     if (sourceContext.containedSourceCode && candidateCode.length > 0) {
@@ -167,6 +171,9 @@ export class BasicPrivacyScanner implements PrivacyScanner {
 }
 
 function collectScannableText(artifact: ScannableArtifact): string[] {
+  if (isPortabilityAttestationArtifact(artifact)) {
+    return [artifact.attestation.justification];
+  }
   if (isRetrievalRegressionCase(artifact)) {
     return [
       artifact.title,
@@ -203,6 +210,12 @@ function collectScannableText(artifact: ScannableArtifact): string[] {
     ...artifact.frontmatter.version_scope.flatMap((scope) => [scope.system, scope.constraint]),
     artifact.markdownBody,
   ];
+}
+
+function isPortabilityAttestationArtifact(
+  artifact: ScannableArtifact,
+): artifact is PortabilityAttestationArtifact {
+  return 'artifactType' in artifact;
 }
 
 function isEvidenceCard(artifact: ScannableArtifact): artifact is EvidenceCard {

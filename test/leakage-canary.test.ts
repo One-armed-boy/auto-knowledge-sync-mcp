@@ -34,8 +34,10 @@ import {
   COMPLETE_BODY,
   mcpEntry,
   mcpEvidence,
+  mcpPortabilityAttestation,
   validEntry,
   validEvidence,
+  validPortabilityAttestation,
   withRunnableIndependentExample,
 } from './fixtures.js';
 
@@ -113,6 +115,30 @@ describe('full-sink leakage canary baseline', () => {
       }
     }
 
+    const portabilityStore = new RecordingProposalStore();
+    stores.push(portabilityStore);
+    try {
+      await application(
+        fake,
+        portabilityStore,
+        'never',
+        new BasicPrivacyScanner(),
+        artifactIndex,
+      ).capture({
+        entry: validEntry(),
+        evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation({
+          justification: `The generic claim is portable, but this unsafe declaration contains ${canary}.`,
+        }),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'portability-canary',
+      });
+      expect.fail('The portability declaration must pass the same privacy hard gate.');
+    } catch (error: unknown) {
+      expect(error).toMatchObject({ code: 'PRIVACY_REJECTED' });
+      applicationErrors.push(serializeError(error));
+    }
+
     const failingStore = new RecordingProposalStore();
     stores.push(failingStore);
     const failingService = application(
@@ -126,6 +152,7 @@ describe('full-sink leakage canary baseline', () => {
       await failingService.capture({
         entry: validEntry(),
         evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
         sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
         idempotencyKey: 'scanner-failure-canary',
       });
@@ -184,6 +211,7 @@ describe('full-sink leakage canary baseline', () => {
             markdownBody: withRunnableIndependentExample(),
           }),
           evidence: [mcpEvidence()],
+          portability_attestation: mcpPortabilityAttestation(),
           source_context: {
             contained_source_code: true,
             private_comparison_fragments: [comparisonFragment],
@@ -294,7 +322,7 @@ describe('full-sink leakage canary baseline', () => {
         values: temporaryArtifacts,
       },
     ];
-    const report = evaluateLeakageCanary(canary, 8, observations);
+    const report = evaluateLeakageCanary(canary, 9, observations);
     const expected = JSON.parse(
       await readFile(
         resolve(process.cwd(), 'evaluation/results/leakage-canary-baseline.v1.json'),
@@ -405,6 +433,7 @@ function secretCapture(canary: string, idempotencyKey: string) {
   return {
     entry: { ...validEntry(), markdownBody: `${COMPLETE_BODY}\n${canary}` },
     evidenceCards: [validEvidence()],
+    portabilityAttestation: validPortabilityAttestation(),
     sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
     idempotencyKey,
   } as const;
@@ -482,6 +511,7 @@ async function callSecretCaptureOverStdio(
             idempotency_key: 'stdio-leakage-canary',
             entry: mcpEntry({ ...entry, markdownBody: `${COMPLETE_BODY}\n${canary}` }),
             evidence: [mcpEvidence()],
+            portability_attestation: mcpPortabilityAttestation(),
             source_context: {
               contained_source_code: false,
               private_comparison_fragments: [],

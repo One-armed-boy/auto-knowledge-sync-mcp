@@ -13,6 +13,7 @@ const expectedTools = [
   'challenge_knowledge',
   'get_knowledge',
   'maintain_knowledge',
+  'prepare_capture',
   'repository_status',
   'search_knowledge',
 ];
@@ -120,6 +121,29 @@ async function runStdioSmoke() {
     const toolNames = listing.result?.tools?.map((tool) => tool.name).sort();
     assertEqual(toolNames, expectedTools, 'tool discovery');
 
+    const preparation = await request({
+      method: 'tools/call',
+      params: {
+        name: 'prepare_capture',
+        arguments: {
+          title: 'Optimistic concurrency for repository writes',
+          knowledge_type: 'mechanism',
+          verification_basis: 'synthetic-reproduction',
+          private_context_influenced: false,
+        },
+      },
+    });
+    assertResponse(preparation, 'prepare_capture');
+    const preparationEnvelope = structured(preparation, 'prepare_capture');
+    if (
+      preparationEnvelope.ok !== true ||
+      preparationEnvelope.status !== 'template_ready' ||
+      preparationEnvelope.data?.persisted !== false ||
+      preparationEnvelope.data?.next_tool !== 'capture_knowledge'
+    ) {
+      throw new Error('prepare_capture did not return a non-persistent capture template.');
+    }
+
     const capture = await request({
       method: 'tools/call',
       params: {
@@ -190,7 +214,11 @@ async function runStdioSmoke() {
       checks: [
         ...clientCommandChecks(),
         { id: 'mcp-initialize', status: 'pass', message: 'STDIO initialize completed.' },
-        { id: 'tool-discovery', status: 'pass', message: 'All 7 MCP tools were discovered.' },
+        {
+          id: 'tool-discovery',
+          status: 'pass',
+          message: `All ${String(expectedTools.length)} MCP tools were discovered.`,
+        },
         { id: 'write-proposal-apply', status: 'pass', message: 'Capture and apply completed over STDIO.' },
         { id: 'read-after-write', status: 'pass', message: 'The committed entry and evidence were read back.' },
         { id: 'search-after-write', status: 'pass', message: 'The committed entry was returned by search.' },
@@ -291,6 +319,13 @@ function captureArguments() {
         markdown_body: evidenceBody(),
       },
     ],
+    portability_attestation: {
+      private_context_influenced: false,
+      independent_of_source_context: true,
+      organization_specific_facts_removed: true,
+      justification:
+        'The mechanism and synthetic example apply to any versioned shared state and contain no source-environment facts.',
+    },
     source_context: {
       contained_source_code: false,
       private_comparison_fragments: [],

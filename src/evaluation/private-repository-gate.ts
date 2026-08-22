@@ -193,6 +193,13 @@ async function captureProbe(application: GitHubApplication): Promise<'committed'
   const proposal = await application.service.capture({
     entry: probeEntry(),
     evidenceCards: [probeEvidence()],
+    portabilityAttestation: {
+      privateContextInfluenced: false,
+      independentOfSourceContext: true,
+      organizationSpecificFactsRemoved: true,
+      justification:
+        'The release-gate claim and reproduction use only built-in synthetic data that is independent of any private work context.',
+    },
     sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
     idempotencyKey: 'private-github-roundtrip-capture-v1',
   });

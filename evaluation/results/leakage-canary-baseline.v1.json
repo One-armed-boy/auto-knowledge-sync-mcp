@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evaluation_id": "leakage-canary.v1",
-  "operation_count": 8,
+  "operation_count": 9,
   "representations_checked": [
     "plain",
     "base64",

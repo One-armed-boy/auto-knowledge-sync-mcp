@@ -25,33 +25,61 @@ LLM 개발 세션에서 얻은 기술 지식을 완결된 문서로 정리해, �
 ## 요구사항
 
 - Docker Desktop 또는 Docker Engine
+- `curl`
 - 지식 저장소로 사용할 **private GitHub repository**
 - 해당 repository만 선택한 fine-grained PAT
   - `Metadata: Read-only`
   - `Contents: Read and write`
   - Pull requests, Actions, Administration 권한은 부여하지 않음
-- 소스에서 빌드할 경우 Node.js 24 이상과 Git
+- 소스에서 빌드하거나 기여할 경우에만 Node.js 24 이상과 Git
 
 회사 자료를 저장하기 전 조직의 외부 GitHub 사용 정책을 확인하십시오. 첫 실행에서는 실제 업무 자료가 아닌 합성된 기술 내용으로 연결을 확인하는 것을 권장합니다.
 
-## 빠른 시작
+## 자격 증명 없이 먼저 보기
 
-### 1. 소스와 로컬 이미지 준비
+GitHub repository나 PAT를 만들기 전에 release image를 메모리 모드로 MCP 클라이언트에 연결할 수 있습니다. 이 모드의 데이터는 프로세스가 끝나면 사라지며 도구 계약을 평가하는 용도로만 사용합니다.
 
 ```bash
-git clone https://github.com/One-armed-boy/auto-knowledge-sync-mcp.git
-cd auto-knowledge-sync-mcp
-npm ci
-npm run build
-docker build --tag auto-knowledge-sync-mcp:local .
+PREVIEW_DIR="$(mktemp -d)"
+curl -fsSL \
+  https://github.com/One-armed-boy/auto-knowledge-sync-mcp/releases/latest/download/image-digest.txt \
+  --output "$PREVIEW_DIR/image-digest.txt"
+IMAGE_REF="$(tr -d '\r\n' < "$PREVIEW_DIR/image-digest.txt")"
+docker pull "$IMAGE_REF"
+
+# 둘 중 사용하는 클라이언트 하나에 등록
+claude mcp add --transport stdio --scope user auto-knowledge-sync-preview \
+  -- docker run --rm -i "$IMAGE_REF" serve --stdio --memory
+codex mcp add auto-knowledge-sync-preview \
+  -- docker run --rm -i "$IMAGE_REF" serve --stdio --memory
 ```
+
+연결 후 `repository_status`, `prepare_capture`, `capture_knowledge`를 호출해 저장 없는 흐름을 확인할 수 있습니다. 평가가 끝나면 클라이언트에서 `auto-knowledge-sync-preview` 등록을 제거하십시오.
+
+소스 checkout으로 평가하려면 `npm ci && npm run build` 후 `node dist/cli.js serve --stdio --memory`를 실행해도 됩니다.
+
+## 빠른 시작
+
+### 1. 검증된 release image 준비
+
+```bash
+INSTALL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/auto-knowledge-sync"
+mkdir -p "$INSTALL_DIR"
+curl -fsSL \
+  https://github.com/One-armed-boy/auto-knowledge-sync-mcp/releases/latest/download/image-digest.txt \
+  --output "$INSTALL_DIR/image-digest.txt"
+IMAGE_REF="$(tr -d '\r\n' < "$INSTALL_DIR/image-digest.txt")"
+docker pull "$IMAGE_REF"
+```
+
+`image-digest.txt`에는 mutable tag가 아닌 검증된 `ghcr.io/...@sha256:...` 참조가 들어 있습니다.
 
 ### 2. PAT 파일과 설정 만들기
 
 PAT를 shell command line이나 YAML에 직접 넣지 말고 owner-only 파일로 관리합니다.
 
 ```bash
-CONFIG_DIR="$HOME/.config/auto-knowledge-sync"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/auto-knowledge-sync"
 PAT_FILE="$CONFIG_DIR/secrets/github_pat"
 
 mkdir -p "$CONFIG_DIR/secrets"
@@ -60,9 +88,12 @@ touch "$PAT_FILE"
 chmod 600 "$PAT_FILE"
 ${EDITOR:-nano} "$PAT_FILE"
 
-node dist/cli.js init \
-  --repository <GITHUB_OWNER>/<PRIVATE_KNOWLEDGE_REPOSITORY> \
-  --token-file "$PAT_FILE"
+docker run --rm -i \
+  --mount type=bind,src="$PAT_FILE",dst=/run/secrets/github_pat,readonly \
+  --mount type=bind,src="$CONFIG_DIR",dst=/output \
+  "$IMAGE_REF" init \
+  --repository GITHUB_OWNER/PRIVATE_KNOWLEDGE_REPOSITORY \
+  --output-dir /output
 ```
 
 `init`은 기본 설정 파일을 만들고 repository에 knowledge manifest를 bootstrap합니다. 기본 설정을 그대로 사용하면 YAML을 직접 수정할 필요가 없습니다. 생성된 기본 경로는 다음과 같습니다.
@@ -79,11 +110,13 @@ $HOME/.config/auto-knowledge-sync/secrets/github_pat
 ```bash
 CONFIG_FILE="$CONFIG_DIR/config.yaml"
 
-node dist/cli.js doctor \
-  --config-file "$CONFIG_FILE" \
-  --token-file "$PAT_FILE" \
+docker run --rm -i \
+  --mount type=bind,src="$CONFIG_FILE",dst=/config/config.yaml,readonly \
+  --mount type=bind,src="$PAT_FILE",dst=/run/secrets/github_pat,readonly \
+  "$IMAGE_REF" doctor \
+  --config-file /config/config.yaml \
   --client-commands \
-  --image-ref auto-knowledge-sync-mcp:local \
+  --image-ref "$IMAGE_REF" \
   --host-config-file "$CONFIG_FILE" \
   --host-token-file "$PAT_FILE"
 ```
@@ -97,7 +130,7 @@ claude mcp list
 claude mcp get auto-knowledge-sync
 ```
 
-이미지 대신 호스트의 빌드 결과를 직접 실행하는 client 명령이 필요하면 `doctor --client-commands`에서 `--image-ref`와 host mount 옵션을 생략하십시오. 안정적인 release image와 digest 고정 Compose runtime은 [설치·운영 문서](docs/09-installation-operations.md)를 참고하세요.
+PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 digest 고정 Compose runtime은 [설치·운영 문서](docs/09-installation-operations.md)를 참고하세요. 소스 빌드는 개발 절에만 필요합니다.
 
 ## 기본 사용
 
@@ -105,14 +138,16 @@ claude mcp get auto-knowledge-sync
 
 1. `repository_status`로 원격 저장소와 schema 상태를 확인합니다.
 2. `search_knowledge` 또는 `get_knowledge`로 기존 지식을 읽습니다.
-3. 새로운 기술 지식은 `capture_knowledge`로 제안합니다.
-4. 결과의 privacy·completeness 검사를 확인한 뒤 `apply_proposal`로 커밋합니다.
-5. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
+3. 재사용할 결론이 생긴 시점에 `prepare_capture`로 완결된 skeleton을 받아 채웁니다.
+4. `capture_knowledge`로 제안하고 결과의 privacy·completeness·portability 검사를 확인합니다.
+5. 승인이 필요한 경우 `apply_proposal`로 커밋합니다.
+6. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
 
 제공되는 MCP 도구는 다음과 같습니다.
 
 | 도구 | 용도 |
 |---|---|
+| `prepare_capture` | 저장 없이 ID·13개 섹션·근거 카드·이식성 선언 skeleton 생성 |
 | `search_knowledge` | 기술 지식 검색 및 bounded health hint 확인 |
 | `get_knowledge` | 안정적인 entry ID로 문서·근거·review 읽기 |
 | `capture_knowledge` | 완결성·privacy·독립 코드 예시를 검사한 저장 제안 생성 |
@@ -122,6 +157,8 @@ claude mcp get auto-knowledge-sync
 | `repository_status` | repository, migration, derived index 상태 진단 |
 
 모든 변경은 idempotency key와 원격 HEAD 검사를 사용합니다. 충돌이 발생하면 현재 상태를 다시 검색한 뒤 새 제안을 만들도록 안내합니다.
+
+`provisional`은 미완성 초안이 아니라 검증 한계가 명시된 **완결 문서**입니다. 사내 맥락이 최종 주장에 영향을 줬다면 `derivation: generalized-private-context`와 `portability_attestation.private_context_influenced: true`를 함께 사용해야 합니다. 공개 자료나 새 합성 재현만으로 최종 주장이 완결됐다면 해당 evidence basis를 `derivation`으로 사용합니다.
 
 ## 설정
 
@@ -153,6 +190,7 @@ logging:
 
 - private GitHub repository가 지식의 유일한 SSOT이며, 로컬 SQLite 인덱스는 삭제 후 다시 만들 수 있습니다.
 - 업무 원문, 사내 식별자, credential, private source code를 knowledge entry에 넣지 않습니다.
+- 모든 capture는 조직 고유 식별자·수치·토폴로지를 제거한 이유를 `portability_attestation`으로 명시합니다. 이 선언도 privacy scanner와 승인 검토를 통과해야 합니다.
 - 코드 설명이 필요하면 원본과 독립적인 새 예시를 작성합니다.
 - PAT는 config에 복사되지 않으며 read-only bind mount로 컨테이너에 전달됩니다.
 - config, PAT, private Markdown과 업무 코드가 Git working tree나 Docker build context에 들어가지 않도록 합니다.
@@ -190,4 +228,4 @@ npm run check
 - [GitHub 저장·동시성](docs/07-github-storage.md)
 - [보안·프라이버시](docs/06-security-privacy.md)
 
-패키지 라이선스는 Apache-2.0입니다.
+패키지 라이선스는 [Apache-2.0](LICENSE)입니다.

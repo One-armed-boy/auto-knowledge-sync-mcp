@@ -6,8 +6,11 @@ import type {
   ChallengeReview,
   EvidenceCard,
   KnowledgeEntry,
+  PortabilityAttestation,
   SourceContext,
 } from '../domain/types.js';
+import { createCaptureTemplate } from '../application/capture-template.js';
+import { APPLICATION_VERSION } from '../version.js';
 import {
   applyProposalInputSchema,
   captureKnowledgeInputSchema,
@@ -15,6 +18,7 @@ import {
   getKnowledgeInputSchema,
   jsonObjectSchema,
   maintainKnowledgeInputSchema,
+  prepareCaptureInputSchema,
   repositoryStatusInputSchema,
   searchKnowledgeInputSchema,
   toolResultEnvelopeSchema,
@@ -22,6 +26,7 @@ import {
 import type { JsonObject, ToolResultEnvelope } from './schemas.js';
 
 export const TOOL_NAMES = [
+  'prepare_capture',
   'search_knowledge',
   'get_knowledge',
   'capture_knowledge',
@@ -32,7 +37,32 @@ export const TOOL_NAMES = [
 ] as const;
 
 export function createMcpServer(service: KnowledgeService): McpServer {
-  const server = new McpServer({ name: 'auto-knowledge-sync', version: '0.2.0' });
+  const server = new McpServer({ name: 'auto-knowledge-sync', version: APPLICATION_VERSION });
+
+  server.registerTool(
+    'prepare_capture',
+    {
+      title: 'Prepare a complete capture skeleton',
+      description:
+        'Generate IDs, timestamps, canonical section headings, evidence-card stubs, and a portability attestation skeleton without storing anything. Call this before capture_knowledge instead of discovering the contract through validation errors.',
+      inputSchema: prepareCaptureInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false },
+    },
+    async (input) =>
+      toolResult(() =>
+        Promise.resolve(
+          createCaptureTemplate({
+            title: input.title,
+            knowledgeType: input.knowledge_type,
+            verificationBasis: input.verification_basis,
+            privateContextInfluenced: input.private_context_influenced,
+            containedSourceCode: input.contained_source_code,
+            exampleKind: input.example_kind,
+          }),
+        ),
+      ),
+  );
 
   server.registerTool(
     'search_knowledge',
@@ -85,7 +115,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     {
       title: 'Capture complete technical knowledge',
       description:
-        'Validate privacy, completeness, and source independence before proposing or committing a complete entry.',
+        'Validate privacy, completeness, portability, and source independence before proposing or committing a complete entry. Call prepare_capture first to receive the complete canonical skeleton.',
       inputSchema: captureKnowledgeInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -97,6 +127,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
           evidenceCards: input.evidence.map(toDomainEvidence),
           regressionCases: input.regression_cases,
           sourceContext: toSourceContext(input.source_context),
+          portabilityAttestation: toPortabilityAttestation(input.portability_attestation),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
         }),
@@ -122,6 +153,13 @@ export function createMcpServer(service: KnowledgeService): McpServer {
           evidenceCards: input.challenge.evidence.map(toDomainEvidence),
           regressionCases: input.challenge.regression_cases,
           sourceContext: toSourceContext(input.source_context),
+          ...(input.portability_attestation === null
+            ? {}
+            : {
+                portabilityAttestation: toPortabilityAttestation(
+                  input.portability_attestation,
+                ),
+              }),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
         }),
@@ -250,6 +288,20 @@ function toSourceContext(input: {
   return {
     containedSourceCode: input.contained_source_code,
     privateComparisonFragments: input.private_comparison_fragments,
+  };
+}
+
+function toPortabilityAttestation(input: {
+  readonly private_context_influenced: boolean;
+  readonly independent_of_source_context: true;
+  readonly organization_specific_facts_removed: true;
+  readonly justification: string;
+}): PortabilityAttestation {
+  return {
+    privateContextInfluenced: input.private_context_influenced,
+    independentOfSourceContext: input.independent_of_source_context,
+    organizationSpecificFactsRemoved: input.organization_specific_facts_removed,
+    justification: input.justification,
   };
 }
 

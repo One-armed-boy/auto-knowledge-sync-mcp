@@ -1,4 +1,5 @@
 import { AppError } from '../../domain/errors.js';
+import { APPLICATION_VERSION } from '../../version.js';
 
 export const GITHUB_API_VERSION = '2026-03-10';
 
@@ -244,7 +245,7 @@ export class GitHubRestClient {
             Accept: 'application/vnd.github+json',
             Authorization: `Bearer ${token}`,
             'X-GitHub-Api-Version': GITHUB_API_VERSION,
-            'User-Agent': 'auto-knowledge-sync-mcp/0.2.0',
+            'User-Agent': `auto-knowledge-sync-mcp/${APPLICATION_VERSION}`,
             ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
           },
           ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
