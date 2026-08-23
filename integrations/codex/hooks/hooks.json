@@ -1,0 +1,18 @@
+{
+  "description": "Optional read-first reminder for Auto Knowledge Sync MCP.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.codex/auto-knowledge-sync/session-reminder.mjs\"",
+            "timeout": 3,
+            "additionalContextLimit": 256
+          }
+        ]
+      }
+    ]
+  }
+}

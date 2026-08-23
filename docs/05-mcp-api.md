@@ -4,6 +4,12 @@
 
 서버 이름의 작업 기본값은 `auto-knowledge-sync`다. 모든 도구는 JSON 입력을 받고 MCP structured content와 사람이 읽을 수 있는 짧은 요약을 함께 반환한다.
 
+### 발견과 호출 지침
+
+초기화 응답의 `instructions`는 full tool schema가 지연 로딩되는 호스트에서도 먼저 보이는 짧은 계약이다. 기술 조사, 설계 결정, dependency·version 선택, troubleshooting에서 저장된 지식이 영향을 줄 수 있으면 `search_knowledge`를 조기에 호출하도록 안내한다. 검색 실패나 무결과는 주 작업을 차단하지 않으며, 결과는 최신 권위가 아닌 prior knowledge이므로 변동 가능한 주장은 현재의 권위 있는 공개 출처로 다시 확인한다.
+
+Claude Code에는 `search_knowledge` 하나만 `_meta["anthropic/alwaysLoad"]: true`로 노출한다. 이는 발견성 최적화이지 보안·정확성 계약이 아니며 다른 MCP client의 동작을 전제하지 않는다. 쓰기는 별도 흐름으로 유지하고 완결 문서가 아닌 candidate note는 받지 않는다.
+
 ### 공통 요청 메타데이터
 
 ```json
@@ -58,6 +64,8 @@
 ## 2. `search_knowledge`
 
 목적: 정본의 파생 인덱스를 이용해 관련 지식, 반례와 대안을 찾는다.
+
+이 도구는 read-only다. 비자명한 기술 조사·설계·버전 판단·트러블슈팅의 초기에 호출하되, trivial edit나 저장된 지식이 결과에 영향을 줄 수 없는 작업에는 호출하지 않는다.
 
 입력:
 

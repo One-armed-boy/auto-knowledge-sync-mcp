@@ -35,12 +35,16 @@ MCP 컨테이너는 임의 웹사이트를 조회하지 않는다. 외부 최신
 
 ### 호스트 LLM
 
+- 비자명한 기술 조사·설계·troubleshooting 초기에 read-only 지식 검색
+- 검색 결과의 상태·version·근거 확인과 최신 공개 자료 재검증
 - 지식 후보 식별
 - 완결된 Markdown 작성
 - 공개 근거 검색과 내용 판단
 - 새로운 예제 설계
 - MCP가 반환한 누락·충돌을 보완
 - 사용자 승인 확인 후 `apply_proposal` 호출
+
+MCP server instructions가 최소 read-first 규칙을 전달하고, 선택적 Agent Skill과 client별 advisory hook이 긴 세션에서 이를 재노출한다. 이 활성화 계층은 도구 호출을 강제하거나 원본 세션·query·지식 본문을 저장하지 않는다. write lane의 완결성·privacy gate는 read lane과 독립적이다.
 
 ### MCP
 

@@ -52,6 +52,8 @@ describe('multi-architecture release workflow', () => {
     expect(source).toContain('release-evidence-checksums.txt');
     expect(source).toContain("writeFileSync('image-digest.txt'");
     expect(source).toContain("writeFileSync('release-manifest.json'");
+    expect(source).toContain('host-integrations.tar.gz');
+    expect(source).toContain('integrations/agent-skills');
     expect(source).toContain('application_version: packageJson.version');
     expect(source).toContain('repository_schema: { minimum: 1, maximum: 1, target: 1 }');
     expect(source).toContain('config_schema: { minimum: 0, maximum: 1, target: 1 }');

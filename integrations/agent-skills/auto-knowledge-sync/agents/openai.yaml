@@ -1,0 +1,4 @@
+interface:
+  display_name: "Auto Knowledge Sync"
+  short_description: "Search and curate durable technical knowledge"
+  default_prompt: "Use $auto-knowledge-sync to check existing technical knowledge before researching this problem."

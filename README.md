@@ -134,21 +134,23 @@ PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 dige
 
 ## 기본 사용
 
-연결 후 LLM에서 다음 순서로 사용합니다.
+조회와 저장은 서로 다른 흐름입니다.
 
-1. `repository_status`로 원격 저장소와 schema 상태를 확인합니다.
-2. `search_knowledge` 또는 `get_knowledge`로 기존 지식을 읽습니다.
-3. 재사용할 결론이 생긴 시점에 `prepare_capture`로 완결된 skeleton을 받아 채웁니다.
-4. `capture_knowledge`로 제안하고 결과의 privacy·completeness·portability 검사를 확인합니다.
-5. 승인이 필요한 경우 `apply_proposal`로 커밋합니다.
-6. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
+기술 조사, 설계 결정, dependency·version 선택 또는 troubleshooting을 시작할 때 저장된 지식이 도움이 될 수 있으면 `search_knowledge`를 먼저 호출합니다. 관련 결과가 있으면 `get_knowledge`로 본문과 근거를 읽습니다. 검색 결과는 과거의 기술 지식과 탐색 단서이며 최신 권위가 아니므로, 변동 가능한 사실은 현재의 권위 있는 공개 출처로 다시 확인합니다. MCP가 없거나 결과가 없으면 원래 작업을 계속합니다.
+
+저장은 재사용할 수 있는 결론이 안정된 뒤에만 시작합니다.
+
+1. 결론이 생긴 시점에 `prepare_capture`로 완결된 skeleton을 받아 채웁니다.
+2. `capture_knowledge`로 제안하고 privacy·completeness·portability 검사를 확인합니다.
+3. 승인이 필요한 경우 `apply_proposal`로 커밋합니다.
+4. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
 
 제공되는 MCP 도구는 다음과 같습니다.
 
 | 도구 | 용도 |
 |---|---|
 | `prepare_capture` | 저장 없이 ID·13개 섹션·근거 카드·이식성 선언 skeleton 생성 |
-| `search_knowledge` | 기술 지식 검색 및 bounded health hint 확인 |
+| `search_knowledge` | 기술 조사·설계·version 판단 전에 수행하는 read-only 지식 검색 |
 | `get_knowledge` | 안정적인 entry ID로 문서·근거·review 읽기 |
 | `capture_knowledge` | 완결성·privacy·독립 코드 예시를 검사한 저장 제안 생성 |
 | `challenge_knowledge` | 반례와 개정안을 제출하고 검증 요청 |
@@ -159,6 +161,23 @@ PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 dige
 모든 변경은 idempotency key와 원격 HEAD 검사를 사용합니다. 충돌이 발생하면 현재 상태를 다시 검색한 뒤 새 제안을 만들도록 안내합니다.
 
 `provisional`은 미완성 초안이 아니라 검증 한계가 명시된 **완결 문서**입니다. 사내 맥락이 최종 주장에 영향을 줬다면 `derivation: generalized-private-context`와 `portability_attestation.private_context_influenced: true`를 함께 사용해야 합니다. 공개 자료나 새 합성 재현만으로 최종 주장이 완결됐다면 해당 evidence basis를 `derivation`으로 사용합니다.
+
+## LLM의 자동 호출 돕기
+
+서버는 MCP 초기화 시 검색 시점과 최신 자료 재검증 원칙을 직접 안내하므로 별도 설정 없이도 동작합니다. 자동 호출률을 더 높이고 싶다면 release에 포함된 공용 Agent Skill을 사용자 scope에 설치할 수 있습니다.
+
+```bash
+INTEGRATION_DIR="$(mktemp -d)"
+curl -fsSL \
+  https://github.com/One-armed-boy/auto-knowledge-sync-mcp/releases/latest/download/host-integrations.tar.gz \
+  --output "$INTEGRATION_DIR/host-integrations.tar.gz"
+tar -xzf "$INTEGRATION_DIR/host-integrations.tar.gz" -C "$INTEGRATION_DIR"
+mkdir -p "$HOME/.claude/skills" "$HOME/.codex/skills"
+cp -R "$INTEGRATION_DIR/integrations/agent-skills/auto-knowledge-sync" "$HOME/.claude/skills/"
+cp -R "$INTEGRATION_DIR/integrations/agent-skills/auto-knowledge-sync" "$HOME/.codex/skills/"
+```
+
+Skill은 read-only 검색과 엄격한 capture 흐름을 분리하고, 기술 조사·설계·troubleshooting 같은 trigger만 짧게 상시 노출합니다. Claude Code와 Codex별 선택적 reminder hook, 기존 설정과 안전하게 병합하는 방법은 [설치·운영 문서](docs/09-installation-operations.md#10-호스트-활성화)를 참고하세요. hook 없이도 MCP의 핵심 기능은 동일하게 동작합니다.
 
 ## 설정
 

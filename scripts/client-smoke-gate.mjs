@@ -114,12 +114,22 @@ async function runStdioSmoke() {
       },
     });
     assertResponse(initialize, 'initialize');
+    if (
+      typeof initialize.result?.instructions !== 'string' ||
+      !initialize.result.instructions.includes('search_knowledge early')
+    ) {
+      throw new Error('initialize did not advertise the read-first MCP server instructions.');
+    }
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} })}\n`);
 
     const listing = await request({ method: 'tools/list', params: {} });
     assertResponse(listing, 'tools/list');
     const toolNames = listing.result?.tools?.map((tool) => tool.name).sort();
     assertEqual(toolNames, expectedTools, 'tool discovery');
+    const searchTool = listing.result?.tools?.find((tool) => tool.name === 'search_knowledge');
+    if (searchTool?._meta?.['anthropic/alwaysLoad'] !== true) {
+      throw new Error('search_knowledge is not marked for focused Claude Code preloading.');
+    }
 
     const preparation = await request({
       method: 'tools/call',
@@ -214,6 +224,11 @@ async function runStdioSmoke() {
       checks: [
         ...clientCommandChecks(),
         { id: 'mcp-initialize', status: 'pass', message: 'STDIO initialize completed.' },
+        {
+          id: 'server-activation-instructions',
+          status: 'pass',
+          message: 'Read-first server instructions are visible before deferred schemas load.',
+        },
         {
           id: 'tool-discovery',
           status: 'pass',

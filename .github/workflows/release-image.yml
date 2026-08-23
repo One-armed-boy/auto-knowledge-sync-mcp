@@ -289,9 +289,15 @@ jobs:
           fs.writeFileSync('release-manifest.json', JSON.stringify(manifest, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
           NODE
 
+      - name: Package optional host integrations
+        run: >-
+          tar --create --gzip --file host-integrations.tar.gz
+          integrations/agent-skills integrations/claude-code integrations/codex
+          templates/claude-code templates/codex
+
       - name: Record release evidence checksums
         run: >-
-          sha256sum image-digest.txt release-manifest.json platform-digests.json
+          sha256sum image-digest.txt release-manifest.json host-integrations.tar.gz platform-digests.json
           sbom-linux-amd64.spdx.json sbom-linux-arm64.spdx.json
           vulnerability-linux-amd64.json vulnerability-linux-arm64.json
           vulnerability-gate.json release.openvex.json
@@ -307,6 +313,7 @@ jobs:
           path: |
             image-digest.txt
             release-manifest.json
+            host-integrations.tar.gz
             platform-digests.json
             sbom-linux-amd64.spdx.json
             sbom-linux-arm64.spdx.json
@@ -353,6 +360,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: >-
           gh release upload "$RELEASE_TAG"
-          image-digest.txt release-manifest.json release-evidence-checksums.txt
+          image-digest.txt release-manifest.json host-integrations.tar.gz release-evidence-checksums.txt
           vulnerability-gate.json release.openvex.json
           --repo "$GITHUB_REPOSITORY" --clobber

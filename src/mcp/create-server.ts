@@ -24,6 +24,7 @@ import {
   toolResultEnvelopeSchema,
 } from './schemas.js';
 import type { JsonObject, ToolResultEnvelope } from './schemas.js';
+import { SERVER_INSTRUCTIONS } from './server-instructions.js';
 
 export const TOOL_NAMES = [
   'prepare_capture',
@@ -37,7 +38,10 @@ export const TOOL_NAMES = [
 ] as const;
 
 export function createMcpServer(service: KnowledgeService): McpServer {
-  const server = new McpServer({ name: 'auto-knowledge-sync', version: APPLICATION_VERSION });
+  const server = new McpServer(
+    { name: 'auto-knowledge-sync', version: APPLICATION_VERSION },
+    { instructions: SERVER_INSTRUCTIONS },
+  );
 
   server.registerTool(
     'prepare_capture',
@@ -69,10 +73,11 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     {
       title: 'Search technical knowledge',
       description:
-        'Search the disposable local index derived from the remote knowledge SSOT and return a bounded inline maintenance health hint.',
+        'Read-only search of the local index derived from the remote knowledge SSOT. Call early for non-trivial technical research, design decisions, dependency or version choices, and troubleshooting. Treat matches as prior knowledge and verify changeable claims against current authoritative public sources.',
       inputSchema: searchKnowledgeInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      _meta: { 'anthropic/alwaysLoad': true },
     },
     async (input) =>
       toolResult(() =>

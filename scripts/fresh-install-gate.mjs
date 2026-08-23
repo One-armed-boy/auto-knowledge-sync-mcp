@@ -105,8 +105,16 @@ try {
         `In-memory stdio discovery returned ${String(handshake.toolNames.length)} tools.`,
       ),
     );
+    checks.push(
+      check(
+        'mcp-activation-contract',
+        handshake.instructions.includes('search_knowledge early') && handshake.searchAlwaysLoad,
+        'Server instructions and focused search discovery metadata are available at initialization.',
+      ),
+    );
   } else {
     checks.push({ id: 'mcp-tool-discovery', status: 'warn', message: 'Runtime handshake skipped in static mode.' });
+    checks.push({ id: 'mcp-activation-contract', status: 'warn', message: 'Runtime activation handshake skipped in static mode.' });
   }
 
   const elapsedSeconds = (performance.now() - START) / 1_000;
@@ -177,5 +185,11 @@ async function runMemoryHandshake() {
   });
   clearTimeout(timeout);
   const toolResponse = lines.find((line) => line.id === 1);
-  return { toolNames: toolResponse?.result?.tools?.map((tool) => tool.name) ?? [] };
+  const initializeResponse = lines.find((line) => line.id === 0);
+  const searchTool = toolResponse?.result?.tools?.find((tool) => tool.name === 'search_knowledge');
+  return {
+    toolNames: toolResponse?.result?.tools?.map((tool) => tool.name) ?? [],
+    instructions: initializeResponse?.result?.instructions ?? '',
+    searchAlwaysLoad: searchTool?._meta?.['anthropic/alwaysLoad'] === true,
+  };
 }

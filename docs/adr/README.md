@@ -24,5 +24,6 @@
 | [0020](0020-prepare-complete-captures-and-attest-portability.md) | 완결성 유지, capture 준비와 이식성 선언 | Accepted |
 | [0021](0021-mandatory-private-context-review-and-cloud-identifiers.md) | private-context 의무 검토와 cloud 식별자 차단 | Accepted |
 | [0022](0022-strict-version-constraints-with-legacy-unknown.md) | strict version constraint와 legacy unknown 검색 유지 | Accepted |
+| [0023](0023-layered-host-activation-without-draft-inbox.md) | draft inbox 없이 server instructions·Skill·보조 hook으로 호출 활성화 | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

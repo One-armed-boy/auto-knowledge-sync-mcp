@@ -137,8 +137,8 @@ gate는 아래 release workflow가 담당한다.
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
-`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.6`은
-`v0.3.6`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.4.0`은
+`v0.4.0`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
 각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical
@@ -425,17 +425,32 @@ claude mcp list
 
 Claude Code 내부에서는 `/mcp`로 연결 상태를 확인한다.
 
-## 10. 호스트 지침 배포
+## 10. 호스트 활성화
 
-MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출하는 것은 아니다. 프로젝트는 두 클라이언트용 짧은 instruction/skill template를 함께 제공한다.
+MCP server instructions가 기본 read-first 규칙을 초기화 응답에 포함하므로 MCP만 연결해도 별도 host 설정 없이 사용할 수 있다. Claude Code의 deferred tool search에서는 `search_knowledge` 하나만 focused preload 대상으로 표시한다. 검색은 쓰기 절차와 분리된 read-only 흐름이며 결과를 최신 권위로 간주하지 않는다.
 
-지침의 핵심:
+호스트의 자동 호출률을 더 높이려면 공용 Agent Skill을 user scope에 복사한다. Skill은 Claude Code와 Codex가 공유하는 `SKILL.md` 형식이며 상세 본문은 trigger 후에만 로드된다.
 
+```sh
+INTEGRATION_DIR="$(mktemp -d)"
+curl -fsSL \
+  https://github.com/One-armed-boy/auto-knowledge-sync-mcp/releases/latest/download/host-integrations.tar.gz \
+  --output "$INTEGRATION_DIR/host-integrations.tar.gz"
+tar -xzf "$INTEGRATION_DIR/host-integrations.tar.gz" -C "$INTEGRATION_DIR"
+mkdir -p "$HOME/.claude/skills" "$HOME/.codex/skills"
+cp -R "$INTEGRATION_DIR/integrations/agent-skills/auto-knowledge-sync" "$HOME/.claude/skills/"
+cp -R "$INTEGRATION_DIR/integrations/agent-skills/auto-knowledge-sync" "$HOME/.codex/skills/"
+```
+
+Skill의 핵심:
+
+- 기술 조사·설계·version 선택·troubleshooting 초기에 read-only 검색
+- 결과를 prior knowledge로만 사용하고 변동 가능한 사실 재검증
+- read lane과 write lane 분리
 - 중요한 기술적 결론이 안정됐을 때만 포착
 - 결론이 생긴 즉시 `prepare_capture`로 저장 없는 skeleton 준비
 - 작업 종료 시 한 번 누락 점검
 - 호스트가 완결된 문서와 독립 예제를 작성
-- 저장소 결과를 최신 권위로 간주하지 않음
 - 민감 원문 최소화
 - 무거운 정리는 가능한 경우 서브에이전트로 위임
 
@@ -443,13 +458,22 @@ MCP를 연결하는 것만으로 모델이 적절한 시점에 반드시 호출�
 `doctor --client-commands --runtime-file /absolute/path/to/runtime.compose.yaml`을 사용한다. 실제 absolute
 path만 허용한다. 조직의 managed policy가 user MCP를 금지하면 이를 우회하지 않고 진단만 제공한다.
 
-연결 후 모델이 지식을 누락하지 않도록 다음 template 중 해당 client의 사용자 지침에 추가한다.
+Agent Skill을 설치할 수 없는 환경에서는 다음 fallback instruction template을 사용자 지침에 추가한다.
 
 - Codex: [`templates/codex/AGENTS.md`](../templates/codex/AGENTS.md)
 - Claude Code: [`templates/claude-code/CLAUDE.md`](../templates/claude-code/CLAUDE.md)
 
 template은 MCP 도구를 자동 호출하거나 파일을 덮어쓰지 않는다. 사용자가 검토한 뒤 user-scope
 instruction에 복사하며, 기존 지침 파일은 자동으로 수정하지 않는다.
+
+### 선택적 hook
+
+hook은 host 설정을 수정하고 command를 실행하므로 자동 설치하지 않는다. 조직 정책과 파일 내용을 검토한 사용자가 명시적으로 활성화한다.
+
+- Claude Code: [`integrations/claude-code/hooks`](../integrations/claude-code/hooks)의 script를 `$HOME/.claude/auto-knowledge-sync/`에 복사하고 `settings.fragment.json`의 hook 배열을 기존 `$HOME/.claude/settings.json`에 병합한다. 첫 `WebSearch`/`WebFetch` 전에 세션당 한 번만 리마인드하며 knowledge search가 먼저 실행됐으면 침묵한다.
+- Codex: [`integrations/codex/hooks`](../integrations/codex/hooks)의 script를 `$HOME/.codex/auto-knowledge-sync/`에 복사하고 `hooks.json` 항목을 기존 `$HOME/.codex/hooks.json`에 병합한다. Codex hosted web search는 `PreToolUse` 대상이 아니므로 startup과 compaction에서만 context를 갱신한다.
+
+두 hook 모두 advisory·fail-open이다. 검색이나 외부 도구를 차단하지 않고 query·tool input·지식 본문을 저장하지 않는다. Claude의 once-per-session marker는 임시 디렉터리에 SHA-256 session filename과 빈 내용만 만들며 SessionEnd에서 제거한다. 기존 settings나 hooks 파일을 template으로 덮어쓰지 않는다.
 
 ## 11. `doctor`
 

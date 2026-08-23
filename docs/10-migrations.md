@@ -136,6 +136,11 @@ application `0.3.x`는 repository/config schema를 바꾸지 않는다. 기존 c
 수정할 때 writer가 명시적 constraint로 정규화하도록 요구한다. SQLite cache schema는 바뀌지 않으며
 기존 원문에서 다시 파생할 수 있다.
 
+application `0.4.0`은 repository/config schema를 바꾸지 않는다. MCP 초기화 instructions,
+`search_knowledge` discovery metadata, Agent Skill과 host hook은 호출 활성화 계층의 변경이며 canonical
+Markdown이나 local SQLite cache migration을 요구하지 않는다. 기존 client는 image를 교체한 다음 시작 시
+새 instructions와 tool metadata를 읽고, 선택적 Skill·hook은 release asset에서 별도로 설치한다.
+
 지원 범위 정책:
 
 - 모든 v1.x release는 v1 repository schema에서 최신 v1로 직접 upgrade test

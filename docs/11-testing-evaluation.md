@@ -23,7 +23,10 @@
 | duplicate commit under retries | 0 |
 | cache-deletion recovery | 100% semantic equivalence |
 | supported Codex/Claude contract suites | 모두 통과 |
+| deferred activation contract | server instructions·Skill·host hook 모두 통과 |
 | setup time after prerequisites | median 5분 이내 |
+
+`npm run eval:activation`은 모델의 비결정적 판단률을 합성 수치로 주장하지 않는다. 대신 deferred schema보다 먼저 보이는 MCP server instructions, `search_knowledge`의 read-only·focused preload metadata, Agent Skill description의 trigger, read/write lane 분리, Claude once-per-session·already-searched suppression·fail-open, Codex startup/compaction context를 결정적으로 검사한다. 실제 지원 client release gate는 deferred tool 상태의 기술 조사 prompt에서 tool discovery와 read-only call을 별도로 확인한다.
 
 ## 3. 기준 성능 환경
 

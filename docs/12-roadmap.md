@@ -254,7 +254,9 @@ Exit gate:
 - [x] minimal `init`, optional `init --advanced`
 - [x] `doctor` text/JSON output
 - [x] Codex·Claude Code command generator
-- [x] 두 client용 capture/search instruction template
+- [x] MCP server instructions와 focused search discovery metadata
+- [x] 두 client가 공유하는 Agent Skill과 fallback instruction template
+- [x] Claude/Codex별 optional advisory hook과 activation contract evaluation
 - [x] config compatibility adapters
 - [x] image digest pinning과 read-only upgrade check
 - [x] SBOM, keyless signing, provenance, platform별 vulnerability CI
@@ -356,7 +358,7 @@ M1 이후 다음은 제한적으로 병렬화할 수 있다.
 | 위험 | 영향 | 완화 |
 |---|---|---|
 | 의미상 기밀 탐지 실패 | 매우 큼 | 공개/합성 근거, always 기본, fail-closed, 명확한 비보장 |
-| host가 MCP를 호출하지 않음 | 큼 | client instruction, 종료 점검, contract usability test |
+| host가 MCP를 호출하지 않음 | 큼 | server instructions, focused search preload, Agent Skill, advisory hook, activation gate |
 | 원본 코드 변형 통과 | 매우 큼 | 비교 자료, token/AST clone corpus, human approval |
 | GitHub API race | 큼 | base SHA, non-force ref, idempotency, fault tests |
 | repository 구조 과최적화 | 중간 | canonical/derived 분리, baseline evaluation |

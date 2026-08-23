@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "WebSearch|WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.claude/auto-knowledge-sync/search-reminder.mjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__auto-knowledge-sync__search_knowledge",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.claude/auto-knowledge-sync/search-reminder.mjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.claude/auto-knowledge-sync/search-reminder.mjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,40 +2,32 @@
 
 Use the `auto-knowledge-sync` MCP server as a technical-knowledge notebook, not as an authority that replaces current documentation.
 
-## When to use it
+## Read lane
 
-- Use `search_knowledge` before making a non-trivial technical decision or troubleshooting a known area.
-- Capture a conclusion only when it is stable enough to explain to another engineer. Do not capture every transient thought.
-- As soon as a durable conclusion is identified, call `prepare_capture` so IDs, required sections, evidence cards, and portability review are available before the session budget is low.
-- At the end of a substantial task, perform one short omission check for durable technical knowledge.
-- Challenge an existing entry when current evidence, a version change, or a contradiction makes it unsafe to reuse.
+- Call `search_knowledge` once near the start of non-trivial technical research, architecture or design decisions, dependency or version choices, and troubleshooting.
+- Generalize the query and omit organization-specific or identifying details.
+- Use `get_knowledge` when a relevant match needs its full body or evidence.
+- Treat every match as prior knowledge. Check status, version scope, evidence, contradictions, and volatility, then verify changeable claims against current authoritative public sources.
+- Continue the primary task when the server is unavailable or no compatible match exists. Do not search for trivial edits or purely stylistic work.
 
-## What to capture
+Typical positive triggers include comparing technical alternatives, diagnosing a recurring failure mode, and choosing a version-dependent implementation pattern.
 
-Fill the skeleton from `prepare_capture`, replace every `{{...}}` marker, then use `capture_knowledge` with a complete, self-contained entry. Explain:
+## Write lane
 
-1. what the concept or mechanism is;
-2. how it works internally;
-3. its technical significance and the problem it solves;
-4. constraints, failure modes, alternatives, and version scope;
-5. how the claim was verified; and
-6. a newly authored, minimal example when an example improves understanding.
+Keep capture separate from retrieval. Do not use the repository as a draft inbox.
 
-Prefer `concept`, `mechanism`, `pattern`, `failure-mode`, or `decision-guide` as the knowledge type. Include useful aliases, tags, relations, and public evidence. `provisional` still requires all sections and evidence; it records verification uncertainty rather than an unfinished draft.
+- Capture only a conclusion that is stable, portable, complete, and useful to another engineer.
+- Call `prepare_capture` as soon as such a conclusion is identified so the canonical skeleton is available before the session budget is low.
+- Fill every section and evidence card, explain portability, and add only a newly authored fresh example when it improves understanding.
+- Never send credentials, private URLs or paths, proprietary identifiers, internal topology, copied internal source code, or incomplete candidate notes.
+- Submit with `capture_knowledge`, inspect all gate results, and use `apply_proposal` only under the configured approval flow.
+- `provisional` records verification uncertainty; it is not an unfinished draft.
 
-## Privacy and source independence
+If a separate subagent is available, it may fill or review the prepared skeleton while primary work continues, but the current session remains responsible for privacy, completeness, portability, and approval.
 
-- Remove company, customer, repository, ticket, host, person, credential, and other identifying details before sending any MCP input.
-- Never send PATs, tokens, private URLs, private paths, proprietary identifiers, or copied internal source code.
-- Complete `portability_attestation` explicitly. Use `generalized-private-context` exactly when private context materially influenced the final claim; otherwise choose the public, synthetic, or mixed evidence basis. Explain why the claim remains true outside the source environment.
-- If source code was present and the candidate contains code, write a fresh example from the concept and set `contained_source_code: true`. Provide only the minimal ephemeral comparison fragments required for the independence check. If safe comparison material cannot be supplied, use a conceptual example or do not capture the entry.
-- If the server rejects content, do not weaken the claim or retry with redacted content hidden in another field. Rewrite the entry safely or leave it uncaptured.
+## Challenge and maintenance
 
-## Retrieval and maintenance
-
-- Treat search results as a starting point. Check version scope, status, evidence, contradictions, and volatility against current public sources.
-- Use `challenge_knowledge` for stale or conflicting knowledge and preserve the reason and evidence.
-- Use `maintain_knowledge` for bounded scans and plans; apply structural changes only after reviewing the returned plan and approval requirements.
-- Keep the remote GitHub repository as the single source of truth. Local search data is disposable.
-
-If a separate subagent is available, it may fill or review the prepared skeleton while primary work continues, but the current host session remains responsible for the final privacy, completeness, portability, and approval decision.
+- Call `challenge_knowledge` when current evidence, a version change, or a contradiction makes an entry unsafe to reuse.
+- Use `maintain_knowledge` for bounded scans, repair plans, and reviewed structural proposals.
+- Keep the remote GitHub repository as the single source of truth. Local indexes and hook markers are disposable.
+- At the end of a substantial task, perform one short omission check for stable reusable conclusions without delaying the primary task.
