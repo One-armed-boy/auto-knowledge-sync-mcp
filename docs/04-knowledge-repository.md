@@ -85,7 +85,7 @@ updated_at: "2026-08-20T10:00:00Z"
 verified_at: "2026-08-20T10:00:00Z"
 version_scope:
   - system: "generic"
-    constraint: "not-version-specific"
+    constraint: "all versions"
 derivation: synthetic-reproduction
 tags:
   - concurrency
@@ -111,6 +111,24 @@ superseded_by: []
 - `confidence`는 문서의 문장 유창성이 아니라 근거의 강도를 나타낸다.
 - `volatility`는 재검증 주기와 검색 경고에 사용한다.
 - relation target은 같은 HEAD에서 존재해야 한다. migration 중의 원자적 생성은 예외다.
+
+### `version_scope.constraint` 문법
+
+`constraint`는 산문이 아니라 검색기가 결정적으로 해석하는 기계 문법이다. 허용 형식은 다음과 같다.
+
+| 의미 | 형식 예시 |
+|---|---|
+| 모든 버전 | `all versions`, `any version`, `every version`, `*` |
+| 정확히 일치 | `8`, `8.0`, `8.4.0` |
+| 비교 | `>=8.0`, `<9`, `=8.4.0` |
+| 호환 범위 | `^8.0`, `~8.4` |
+| wildcard | `8.x`, `8.4.x` |
+
+`8.0`은 `8.0.0` 정확히 일치하며 “8.0 이상”이 아니다. 그 의미에는 `>=8.0`을 사용한다.
+`8.0+`, `8.0 and later`, `8.0 이상` 같은 자연어·축약 표기는 신규 또는 수정 mutation에서
+`invalid-version-constraint`로 거부된다. 버전과 무관한 문서는 빈 배열 또는 `generic` +
+`all versions`를 사용한다. 동일 문법은 evidence card의 `version_scope`와 재현 실험의 `environment`에도
+적용된다.
 
 ### `derivation` 선택 규칙
 

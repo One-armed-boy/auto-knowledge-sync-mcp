@@ -137,8 +137,8 @@ gate는 아래 release workflow가 담당한다.
 
 GitHub Release를 publish하면 `.github/workflows/release-image.yml`이 release tag의 source를 checkout해
 `linux/amd64`와 `linux/arm64`를 하나의 GHCR candidate manifest로 build한다. release tag는 `v`와
-`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.5`는
-`v0.3.5`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
+`package.json` version을 결합한 값과 정확히 같아야 하므로, 예를 들어 package version `0.3.6`은
+`v0.3.6`만 허용한다. workflow는 `latest` tag를 만들지 않고 semver tag와 commit SHA tag만 만든다.
 
 candidate는 먼저 run/attempt 범위의 임시 tag로만 push된다. registry manifest에서 두 platform digest를
 각각 해석하고 SPDX JSON SBOM을 생성한 뒤 Grype로 모두 검사한다. fix 유무와 관계없이 high 또는 critical

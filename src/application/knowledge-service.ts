@@ -252,12 +252,32 @@ export class KnowledgeService {
     const budgetedHits = budgeted.hits;
     const budgetedRelations = budgeted.relations;
     const versionContext = input.versionContext ?? [];
+    const hasUnknownVersionConstraint = [...budgetedHits, ...budgetedRelations].some(
+      (hit) =>
+        hit.versionCompatible === null &&
+        hit.versionReason?.startsWith('version:unknown-constraint:') === true,
+    );
+    const hasUnknownVersionContext = [...budgetedHits, ...budgetedRelations].some(
+      (hit) =>
+        hit.versionCompatible === null &&
+        hit.versionReason?.startsWith('version:unknown-context:') === true,
+    );
     const warnings = [
       ...(versionContext.length === 0
         ? []
         : [
-            'Entries incompatible with the requested version context are excluded; verify an authoritative current source when no compatible result remains.',
+            'Only entries proven incompatible with the requested version context are excluded; legacy constraints that cannot be interpreted are retained with unknown compatibility.',
           ]),
+      ...(hasUnknownVersionConstraint
+        ? [
+            'One or more results use a legacy version constraint that cannot be interpreted; normalize the constraint and verify an authoritative current source before relying on version compatibility.',
+          ]
+        : []),
+      ...(hasUnknownVersionContext
+        ? [
+            'The requested version could not be interpreted for one or more scoped results; those results were retained with version_compatible: null.',
+          ]
+        : []),
       ...([...budgetedHits, ...budgetedRelations].some((hit) => hit.stale)
         ? ['One or more results are stale under the built-in volatility window; re-verify before relying on them.']
         : []),

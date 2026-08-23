@@ -11,6 +11,7 @@ import type {
   VersionScope,
   Volatility,
 } from './types.js';
+import { matchVersionConstraint, parseVersionConstraint } from './version-constraint.js';
 
 /** Built-in freshness windows are intentionally conservative and deterministic. */
 export const STALE_DAYS: Readonly<Record<Volatility, number>> = {
@@ -208,72 +209,39 @@ function assessVersionCompatibility(
   if (scopes.length === 0 || scopes.some((scope) => isWildcardSystem(scope.system))) {
     return { versionCompatible: true, versionReason: 'version:unscoped' };
   }
+  let unknownSystem: string | undefined;
+  let unknownContextSystem: string | undefined;
   for (const context of contexts) {
     for (const scope of scopes) {
-      if (
-        normalized(scope.system) === normalized(context.system) &&
-        constraintMatches(scope.constraint, context.version)
-      ) {
+      if (normalized(scope.system) !== normalized(context.system)) continue;
+      if (parseVersionConstraint(scope.constraint) === undefined) {
+        unknownSystem ??= scope.system;
+        continue;
+      }
+      const compatible = matchVersionConstraint(scope.constraint, context.version);
+      if (compatible === true) {
         return {
           versionCompatible: true,
           versionReason: `version:compatible:${versionContextLabel(context)}`,
         };
       }
+      if (compatible === null) unknownContextSystem ??= context.system;
     }
+  }
+  if (unknownSystem !== undefined) {
+    return {
+      versionCompatible: null,
+      versionReason: `version:unknown-constraint:${normalized(unknownSystem)}`,
+    };
+  }
+  if (unknownContextSystem !== undefined) {
+    return {
+      versionCompatible: null,
+      versionReason: `version:unknown-context:${normalized(unknownContextSystem)}`,
+    };
   }
   const labels = contexts.map(versionContextLabel).join('|');
   return { versionCompatible: false, versionReason: `version:incompatible:${labels}` };
-}
-
-function constraintMatches(constraint: string, version: string): boolean {
-  const value = normalized(version).replace(/^v/u, '');
-  const text = normalized(constraint);
-  if (text === '' || /^(all|any|every|\*)\s+versions?$/u.test(text) || text === '*') return true;
-  const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapedValue}(?:$|[^\\p{L}\\p{N}])`, 'u').test(text)) {
-    return true;
-  }
-
-  const requested = parseVersion(value);
-  if (requested === undefined) return false;
-  const range = /^(\^|~|>=|<=|>|<|=)?\s*v?(\d+(?:\.\d+){0,2})(?:\.x)?$/u.exec(text);
-  if (range === null) {
-    const wildcard = /^(\d+)(?:\.(\d+|x))?(?:\.(\d+|x))?$/u.exec(text);
-    if (wildcard === null) return false;
-    const [, major, minor, patch] = wildcard;
-    return (
-      requested[0] === Number(major) &&
-      (minor === undefined || minor === 'x' || requested[1] === Number(minor)) &&
-      (patch === undefined || patch === 'x' || requested[2] === Number(patch))
-    );
-  }
-  const operator = range[1] ?? '=';
-  const target = parseVersion(range[2] ?? '');
-  if (target === undefined) return false;
-  const comparison = compareVersion(requested, target);
-  if (operator === '^') return requested[0] === target[0] && comparison >= 0;
-  if (operator === '~') return requested[0] === target[0] && requested[1] === target[1] && comparison >= 0;
-  if (operator === '>=') return comparison >= 0;
-  if (operator === '<=') return comparison <= 0;
-  if (operator === '>') return comparison > 0;
-  if (operator === '<') return comparison < 0;
-  return comparison === 0;
-}
-
-function parseVersion(value: string): readonly [number, number, number] | undefined {
-  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/u.exec(value);
-  if (match === null) return undefined;
-  return [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)];
-}
-
-function compareVersion(
-  left: readonly [number, number, number],
-  right: readonly [number, number, number],
-): number {
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return (left[index] ?? 0) - (right[index] ?? 0);
-  }
-  return 0;
 }
 
 function parseDate(value: string | undefined | null): Date | undefined {

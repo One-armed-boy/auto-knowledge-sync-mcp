@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EvidenceValidator } from '../src/domain/evidence-validator.js';
+import { AppError } from '../src/domain/errors.js';
 import type { EvidenceCard, RepositorySnapshot } from '../src/domain/types.js';
 import {
   COMPLETE_EVIDENCE_BODY,
@@ -23,6 +24,28 @@ describe('EvidenceValidator', () => {
     expect(() =>
       validator.validateSubmission(validEntry(), [validPublicEvidence()], snapshot()),
     ).not.toThrow();
+  });
+
+  it('rejects unparseable evidence scopes and experiment environments on submission', () => {
+    const invalid = validEvidence({
+      version_scope: [{ system: 'MySQL', constraint: '8.0 이상' }],
+      environment: [{ system: 'MySQL', constraint: '8.0+' }],
+    });
+    try {
+      validator.validateSubmission(validEntry(), [invalid], snapshot());
+      expect.fail('validation should fail');
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(AppError);
+      if (!(error instanceof AppError)) throw error;
+      expect(error.code).toBe('INCOMPLETE_ENTRY');
+      expect(error.details).toEqual(
+        expect.arrayContaining([
+          { category: 'invalid-version-constraint', path: 'version_scope[0].constraint' },
+          { category: 'invalid-version-constraint', path: 'environment[0].constraint' },
+        ]),
+      );
+    }
+    expect(() => validator.validateSnapshot(snapshot([invalid]))).not.toThrow();
   });
 
   it('rejects missing and unreferenced evidence IDs', () => {

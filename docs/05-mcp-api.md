@@ -105,8 +105,11 @@
 }
 ```
 
-현재 구현은 SQLite FTS5 lexical baseline이다. `version_context`가 주어지면 호환되지 않는 문서는
-결과에서 제외하고 `warnings`에 그 사실을 남긴다. 오래된 결과는 `stale`/`stale_reason`으로 표시되며,
+현재 구현은 SQLite FTS5 lexical baseline이다. `version_context`가 주어지면 호환되지 않음이
+확정된 문서만 결과에서 제외하고 `warnings`에 그 사실을 남긴다. 과거 버전에서 저장된 해석 불가
+constraint는 결과를 숨기지 않고 `version_compatible: null`,
+`version_reason: version:unknown-constraint:<system>`으로 반환하며 정규화·외부 검증 경고를 함께 준다.
+오래된 결과는 `stale`/`stale_reason`으로 표시되며,
 `include_deprecated=true`일 때만 deprecated/superseded 후보를 추가한다.
 
 lexical 상위 결과를 seed로 한 1-hop 관계 결과는 본문 순위와 섞지 않고 별도 lane으로 반환한다.
@@ -173,7 +176,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 }
 ```
 
-결과는 UUIDv7, timestamp, 순서가 고정된 본문 13개 섹션, verification basis에 맞는 evidence card, `source_context`, `portability_attestation`를 포함하는 `capture_payload`다. `persisted: false`, `canonical: false`, `next_tool: capture_knowledge`를 명시한다. `{{...}}` 표식은 호스트가 채워야 하며 하나라도 남으면 admission gate가 거부한다.
+결과는 UUIDv7, timestamp, 순서가 고정된 본문 13개 섹션, verification basis에 맞는 evidence card, `source_context`, `portability_attestation`를 포함하는 `capture_payload`다. `persisted: false`, `canonical: false`, `next_tool: capture_knowledge`를 명시한다. `{{...}}` 표식은 호스트가 채워야 하며 하나라도 남으면 admission gate가 거부한다. `version_scope`에는 `>=1.0` 기계 문법 예시가 포함된다. 적용 시스템과 범위로 바꾸거나 진정으로 버전 독립적인 경우 배열을 비운다.
 
 `prepare_capture`는 초안을 SSOT에 넣지 않는다. 세션에서 가치 있는 결론이 안정된 즉시 호출하고, 가능한 호스트에서는 반환된 skeleton 작성만 서브에이전트에 맡길 수 있다. `provisional` skeleton도 완결성 요구는 동일하며 상태는 검증 확실성만 나타낸다.
 
@@ -201,7 +204,7 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
         "updated_at": "2026-08-20T10:00:00Z",
         "version_scope": [{ "system": "generic", "constraint": "all versions" }],
         "supports_claims": ["A complete technical claim supported by this experiment."],
-        "environment": [{ "system": "synthetic store", "constraint": "single process" }],
+        "environment": [{ "system": "synthetic store", "constraint": "1" }],
         "result": "passed"
       },
       "markdown_body": "# Two-writer conditional update experiment\n\n## Problem\n..."
@@ -224,6 +227,10 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 `evidence`는 URL 나열이 아니라 완결된 canonical evidence card 배열이다. 기존 카드 ID는 배열에 다시 보내지 않아도 되지만 현재 HEAD에 실제로 존재해야 한다. 새 카드와 수정 카드는 지식 문서가 참조해야 하며, 두 파일은 하나의 Git commit에 원자적으로 반영된다. `regression_cases`를 보내면 query·기대/금지 entry·filter가 같은 commit에 저장되고, case target은 이번에 변경되는 entry여야 한다. 승인 proposal digest와 idempotency fingerprint에는 카드와 regression case 전체 내용이 포함된다.
 
 새 `entry`와 수정본은 knowledge document `schema_version: 2`를 사용한다. 원격의 v1 문서는 읽기·검색할 수 있지만 mutation 입력으로 제출하면 완결된 v2 독립 예제로 갱신할 때까지 거부된다.
+
+`entry.frontmatter.version_scope`, evidence `version_scope`, 재현 evidence `environment`의 constraint는
+`all versions | * | 8.4.0 | >=8.0 | ^8.0 | ~8.4 | 8.x | 8.4.x` 형태만 허용한다. 해석할 수 없는
+산문은 저장 후 조용히 검색에서 빠지지 않도록 mutation 입력 단계에서 즉시 거부한다.
 
 `source_context`:
 

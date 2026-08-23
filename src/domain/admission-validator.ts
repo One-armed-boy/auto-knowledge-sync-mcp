@@ -5,6 +5,7 @@ import type {
   KnowledgeStatus,
   RepositorySnapshot,
 } from './types.js';
+import { parseVersionConstraint } from './version-constraint.js';
 
 export const REQUIRED_HEADINGS = [
   'Summary',
@@ -62,7 +63,7 @@ export class AdmissionValidator {
       'INCOMPLETE_ENTRY',
       'The candidate does not satisfy the knowledge admission contract.',
       false,
-      'Correct every reported invariant and submit the complete entry again; call prepare_capture first when a canonical skeleton is needed.',
+      'Correct every reported invariant and submit the complete entry again; use version constraints such as all versions, >=8.0, 8.4.0, 8.x, or 8.4.x, and call prepare_capture when a canonical skeleton is needed.',
       findings,
     );
   }
@@ -303,6 +304,16 @@ function validateFrontmatter(entry: KnowledgeEntry, context: AdmissionContext): 
   }
   if (frontmatter.evidence_ids.length === 0) {
     findings.push({ category: 'evidence-required', path: 'evidence_ids' });
+  }
+  if (context.operation !== 'repository') {
+    for (const [index, scope] of frontmatter.version_scope.entries()) {
+      if (parseVersionConstraint(scope.constraint) === undefined) {
+        findings.push({
+          category: 'invalid-version-constraint',
+          path: `version_scope[${String(index)}].constraint`,
+        });
+      }
+    }
   }
 
   for (const [path, values] of [

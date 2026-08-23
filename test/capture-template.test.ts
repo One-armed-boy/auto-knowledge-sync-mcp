@@ -29,6 +29,7 @@ describe('capture preparation contract', () => {
         readonly frontmatter: {
           readonly derivation: string;
           readonly evidence_ids: readonly string[];
+          readonly version_scope: readonly { readonly system: string; readonly constraint: string }[];
         };
         readonly markdown_body: string;
       };
@@ -38,12 +39,19 @@ describe('capture preparation contract', () => {
 
     expect(result).toMatchObject({
       status: 'template_ready',
+      template_contract_version: 2,
       persisted: false,
       canonical: false,
       next_tool: 'capture_knowledge',
     });
     expect(payload.entry.frontmatter.derivation).toBe('generalized-private-context');
     expect(payload.entry.frontmatter.evidence_ids).toHaveLength(2);
+    expect(payload.entry.frontmatter.version_scope).toEqual([
+      { system: '{{system-or-standard}}', constraint: '>=1.0' },
+    ]);
+    expect(result.instructions).toEqual(
+      expect.arrayContaining([expect.stringContaining('machine-readable version constraints')]),
+    );
     expect(payload.evidence).toHaveLength(2);
     expect(payload.portability_attestation.private_context_influenced).toBe(true);
     expect(payload.entry.markdown_body.match(/^## /gmu)).toHaveLength(13);
@@ -69,6 +77,18 @@ describe('capture preparation contract', () => {
       },
     };
     expect(captureKnowledgeInputSchema.safeParse(validPayload).success).toBe(true);
+    expect(
+      captureKnowledgeInputSchema.safeParse({
+        ...validPayload,
+        entry: {
+          ...mcpEntry(),
+          frontmatter: {
+            ...mcpEntry().frontmatter,
+            version_scope: [{ system: 'MySQL', constraint: '8.0 and later' }],
+          },
+        },
+      }).success,
+    ).toBe(false);
     expect(
       captureKnowledgeInputSchema.safeParse({
         ...validPayload,

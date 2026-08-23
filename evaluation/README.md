@@ -1,5 +1,17 @@
 # Privacy evaluation
 
+## Version constraint regression
+
+`corpus/version-constraints.v1.json`은 exact, comparator, major/minor wildcard, 실제 비호환,
+해석 불가 영어·한국어 산문과 `+` 축약을 16개 합성 케이스로 고정한다. 다음 명령은 admission parser와
+검색 matcher가 같은 문법을 사용하는지, 해석 실패가 `false`가 아닌 `null`인지 검사한다.
+
+```bash
+npm run eval:version-constraints
+```
+
+실패한 case ID만 출력하며 입력 constraint를 원격으로 보내거나 사용자 데이터를 수집하지 않는다.
+
 ## Inline maintenance performance
 
 `npm run eval:inline-maintenance` runs the same bounded frontmatter-only maintenance scan used by

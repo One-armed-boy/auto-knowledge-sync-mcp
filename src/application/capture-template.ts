@@ -33,7 +33,7 @@ export function createCaptureTemplate(
 
   return {
     status: 'template_ready',
-    template_contract_version: 1,
+    template_contract_version: 2,
     persisted: false,
     canonical: false,
     next_tool: 'capture_knowledge',
@@ -43,6 +43,7 @@ export function createCaptureTemplate(
       'Use public evidence or an independently authored synthetic reproduction; never attach private source material.',
       'If the work context contained source code and the candidate contains code, provide ephemeral private comparison fragments only in the final call.',
       'A provisional entry must still be complete; provisional describes verification confidence, not a draft.',
+      'Use only machine-readable version constraints such as all versions, >=8.0, 8.4.0, 8.x, or 8.4.x; remove the example scope only when the claim is genuinely version-independent.',
     ],
     capture_payload: {
       idempotency_key: `capture-${entryId}`,
@@ -59,7 +60,7 @@ export function createCaptureTemplate(
           created_at: timestamp,
           updated_at: timestamp,
           verified_at: null,
-          version_scope: [],
+          version_scope: [{ system: '{{system-or-standard}}', constraint: '>=1.0' }],
           derivation,
           tags: [],
           relations: [],
@@ -179,7 +180,7 @@ function evidenceTemplates(
         evidence_type: 'public-source',
         created_at: timestamp,
         updated_at: timestamp,
-        version_scope: [],
+        version_scope: [{ system: '{{system-or-standard}}', constraint: '>=1.0' }],
         supports_claims: ['{{Write one complete claim supported by this public source.}}'],
         canonical_url: 'https://docs.example.com/replace-with-a-public-source',
         publisher: '{{Public publisher}}',
@@ -217,10 +218,10 @@ function evidenceTemplates(
         evidence_type: 'reproducible-experiment',
         created_at: timestamp,
         updated_at: timestamp,
-        version_scope: [],
+        version_scope: [{ system: '{{system-or-standard}}', constraint: '>=1.0' }],
         supports_claims: ['{{Write one complete claim supported by this reproduction.}}'],
         environment: [
-          { system: 'synthetic environment', constraint: '{{State a reproducible version constraint.}}' },
+          { system: 'synthetic environment', constraint: '>=1.0' },
         ],
         result: 'inconclusive',
       },

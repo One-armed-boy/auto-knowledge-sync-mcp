@@ -33,7 +33,12 @@
       "required": ["system", "constraint"],
       "properties": {
         "system": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "constraint": { "type": "string", "minLength": 1, "maxLength": 160 }
+        "constraint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Machine-readable numeric version constraint: all versions, *, exact 8.4.0, comparator >=8.0, caret ^8.0, tilde ~8.4, or wildcard 8.x / 8.4.x. Natural-language qualifiers are rejected on mutation."
+        }
       }
     },
     "baseProperties": {

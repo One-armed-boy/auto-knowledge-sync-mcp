@@ -142,6 +142,7 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 - old/new protocol era where official SDK supports it
 - stdout protocol purity
 - Codex/Claude tool discovery
+- version constraint의 strict-write/legacy-read 삼상태 계약과 wildcard 도달성
 
 ### Integration
 

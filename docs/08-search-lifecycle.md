@@ -88,6 +88,12 @@ final = normalized_bm25
 호환 결과는 `version_compatible`, stale 결과는 `stale`과 `stale_reason`으로 표시한다. `include_deprecated=true`일
 때만 deprecated/superseded 상태를 후보에 추가하며, 이때도 큰 점수 감점을 유지한다.
 
+버전 판정은 `true | false | null`의 세 상태다. `false`는 동일 system의 유효한 constraint를 계산해
+비호환이 증명된 경우에만 사용하고 검색 및 relation lane에서 제외한다. 과거 저장소에 해석 불가 산문
+constraint가 있거나 query version 자체를 해석할 수 없으면 `null`이다. 이 결과는 제외하지 않으며
+`version:unknown-constraint:<system>` reason과 재검증 warning을 붙인다. 새 mutation은 공유 parser로
+constraint를 먼저 검증하므로 unknown 값이 새로 유입되지는 않는다.
+
 랭킹 기본값:
 
 - `verified`: 정상
@@ -158,6 +164,10 @@ index를 사용한다. 따라서 cycle이 있어도 한 호출 안에서 재귀�
 (deprecated/version-incompatible) silent return, stale flag, relation/contradiction recall을 매번 재현한다.
 사용자의 실제 query나 원격 telemetry는 corpus에 들어가지 않는다. 기준 결과는
 [`retrieval-baseline.v2.json`](../evaluation/results/retrieval-baseline.v2.json)이다.
+
+`npm run eval:version-constraints`는 별도 immutable v1 표에서 exact/comparator/wildcard 판정과
+영어·한국어 산문 및 `+` 축약의 거부/unknown 동작을 고정한다. 특히 `8.x`와 `8.0.x`가 comparator에
+가려지지 않는지 매 release gate에서 검사한다.
 
 ## 10. 포착 이벤트
 

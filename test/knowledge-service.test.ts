@@ -104,6 +104,51 @@ async function application(
 }
 
 describe('KnowledgeService', () => {
+  it('retains legacy unknown version constraints and explains the compatibility limit', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    const legacy = validEntry({
+      version_scope: [{ system: 'MySQL', constraint: '8.0 and later' }],
+    });
+    await repository.commitUpsert(
+      'memory-head-0',
+      legacy,
+      {
+        operationId: 'seed-legacy-version-constraint',
+        idempotencyKey: 'seed-legacy-version-constraint',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+
+    const result = await service.search({
+      query: 'optimistic concurrency',
+      versionContext: [{ system: 'MySQL', version: '8.4.0' }],
+    });
+
+    expect(result.hits).toEqual([
+      expect.objectContaining({
+        entry_id: legacy.frontmatter.id,
+        version_compatible: null,
+        version_reason: 'version:unknown-constraint:mysql',
+      }),
+    ]);
+    expect(result.warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('legacy constraints that cannot be interpreted are retained'),
+        expect.stringContaining('normalize the constraint'),
+      ]),
+    );
+  });
+
   it('plans a history-safe revert without moving the repository ref', async () => {
     const repository = new InMemoryKnowledgeRepository();
     const first = await repository.commitUpsert(

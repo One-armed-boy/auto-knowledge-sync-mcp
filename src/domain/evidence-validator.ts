@@ -1,5 +1,6 @@
 import { AppError } from './errors.js';
 import type { EvidenceCard, KnowledgeEntry, RepositorySnapshot } from './types.js';
+import { parseVersionConstraint } from './version-constraint.js';
 
 const PUBLIC_HEADINGS = [
   'Source',
@@ -52,14 +53,14 @@ export class EvidenceValidator {
       }
     }
     for (const card of cards) {
-      findings.push(...validateCard(card, existingById.get(card.frontmatter.id)));
+      findings.push(...validateCard(card, existingById.get(card.frontmatter.id), true));
     }
     if (findings.length === 0) return;
     throw new AppError(
       'INCOMPLETE_ENTRY',
       'The evidence submission does not satisfy the admission contract.',
       false,
-      'Provide complete referenced evidence cards or reuse evidence IDs at the current repository head; call prepare_capture first when an evidence skeleton is needed.',
+      'Provide complete referenced evidence cards or reuse evidence IDs at the current repository head; use version constraints such as all versions, >=8.0, 8.4.0, 8.x, or 8.4.x, and call prepare_capture when an evidence skeleton is needed.',
       findings,
     );
   }
@@ -72,7 +73,7 @@ export class EvidenceValidator {
     }
     for (const card of snapshot.evidence) {
       findings.push(
-        ...validateCard(card, card).map((finding) => ({
+        ...validateCard(card, card, false).map((finding) => ({
           category: finding.category,
           path: `${card.frontmatter.id}:${finding.path ?? 'evidence'}`,
         })),
@@ -99,7 +100,11 @@ export class EvidenceValidator {
   }
 }
 
-function validateCard(card: EvidenceCard, existing: EvidenceCard | undefined): Finding[] {
+function validateCard(
+  card: EvidenceCard,
+  existing: EvidenceCard | undefined,
+  enforceVersionConstraints: boolean,
+): Finding[] {
   const findings: Finding[] = [];
   const frontmatter = card.frontmatter;
   if (/\{\{[^}]+\}\}/u.test(JSON.stringify(frontmatter))) {
@@ -112,6 +117,26 @@ function validateCard(card: EvidenceCard, existing: EvidenceCard | undefined): F
   }
   if (new Set(frontmatter.supports_claims).size !== frontmatter.supports_claims.length) {
     findings.push({ category: 'duplicate-supported-claim', path: 'supports_claims' });
+  }
+  if (enforceVersionConstraints) {
+    for (const [index, scope] of frontmatter.version_scope.entries()) {
+      if (parseVersionConstraint(scope.constraint) === undefined) {
+        findings.push({
+          category: 'invalid-version-constraint',
+          path: `version_scope[${String(index)}].constraint`,
+        });
+      }
+    }
+    if (frontmatter.evidence_type === 'reproducible-experiment') {
+      for (const [index, scope] of frontmatter.environment.entries()) {
+        if (parseVersionConstraint(scope.constraint) === undefined) {
+          findings.push({
+            category: 'invalid-version-constraint',
+            path: `environment[${String(index)}].constraint`,
+          });
+        }
+      }
+    }
   }
   if (existing !== undefined) {
     if (frontmatter.created_at !== existing.frontmatter.created_at) {

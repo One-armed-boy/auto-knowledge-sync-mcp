@@ -309,11 +309,11 @@ function captureArguments() {
           evidence_type: 'reproducible-experiment',
           created_at: '2026-08-20T10:00:00.000Z',
           updated_at: '2026-08-20T10:00:00.000Z',
-          version_scope: [{ system: 'synthetic document store', constraint: 'single-process model' }],
+          version_scope: [{ system: 'synthetic document store', constraint: '1' }],
           supports_claims: [
             'A conditional write rejects a stale expected revision instead of replacing newer state.',
           ],
-          environment: [{ system: 'synthetic document store', constraint: 'single-process model' }],
+          environment: [{ system: 'synthetic document store', constraint: '1' }],
           result: 'passed',
         },
         markdown_body: evidenceBody(),

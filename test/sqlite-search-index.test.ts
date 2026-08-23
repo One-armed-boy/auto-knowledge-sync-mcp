@@ -101,7 +101,12 @@ describe('SQLite FTS5 search index', () => {
       title: 'Deprecated concurrency mechanism',
       status: 'deprecated',
     });
-    await index.sync('policy-head', [validEntry(), stale, versioned, deprecated]);
+    const legacyConstraint = entryWithMetadata({
+      id: '018f1e50-7a2b-7c3d-8e4f-a223456789ab',
+      title: 'Legacy MySQL version mechanism',
+      version_scope: [{ system: 'MySQL', constraint: '8.0 and later' }],
+    });
+    await index.sync('policy-head', [validEntry(), stale, versioned, deprecated, legacyConstraint]);
 
     const filtered = await index.search({
       query: 'optimistic concurrency',
@@ -143,6 +148,20 @@ describe('SQLite FTS5 search index', () => {
       versionReason: 'version:compatible:runtime@2',
     });
 
+    const legacyUnknown = await index.search({
+      query: 'optimistic concurrency',
+      limit: 10,
+      statuses: ['verified'],
+      versionContext: [{ system: 'MySQL', version: '8.4.0' }],
+      asOf: '2026-08-20T00:00:00.000Z',
+    });
+    expect(
+      legacyUnknown.find((hit) => hit.entryId === legacyConstraint.frontmatter.id),
+    ).toMatchObject({
+      versionCompatible: null,
+      versionReason: 'version:unknown-constraint:mysql',
+    });
+
     const withDeprecated = await index.search({
       query: 'optimistic concurrency',
       limit: 10,
@@ -158,6 +177,7 @@ describe('SQLite FTS5 search index', () => {
     const alternative = entryWithMetadata({
       id: '018f1e50-7a2b-7c3d-8e4f-b123456789ab',
       title: 'Pessimistic locking alternative',
+      version_scope: [{ system: 'MySQL', constraint: '8.0 and later' }],
     });
     const contradiction = entryWithMetadata({
       id: '018f1e50-7a2b-7c3d-8e4f-c123456789ab',
@@ -233,6 +253,17 @@ describe('SQLite FTS5 search index', () => {
       ]),
     );
     expect(expanded.some((hit) => hit.entryId === deprecated.frontmatter.id)).toBe(false);
+
+    const legacyRelation = await index.expandRelations([seed.frontmatter.id], {
+      ...query,
+      versionContext: [{ system: 'MySQL', version: '8.4.0' }],
+    });
+    expect(
+      legacyRelation.find((hit) => hit.entryId === alternative.frontmatter.id),
+    ).toMatchObject({
+      versionCompatible: null,
+      versionReason: 'version:unknown-constraint:mysql',
+    });
 
     const betweenSeeds = await index.expandRelations(
       [seed.frontmatter.id, contradiction.frontmatter.id],

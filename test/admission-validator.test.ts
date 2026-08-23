@@ -39,6 +39,25 @@ describe('AdmissionValidator', () => {
     ).not.toThrow();
   });
 
+  it('rejects unparseable version constraints on mutation but reads legacy snapshots', () => {
+    const legacy = validEntry({
+      version_scope: [{ system: 'MySQL', constraint: '8.0 and later' }],
+    });
+    expect(
+      admissionFindings(() =>
+        validator.validate(legacy, {
+          snapshot: snapshot(),
+          existing: undefined,
+          operation: 'capture',
+        }),
+      ),
+    ).toContainEqual({
+      category: 'invalid-version-constraint',
+      path: 'version_scope[0].constraint',
+    });
+    expect(() => validator.validateSnapshot(snapshot([legacy]))).not.toThrow();
+  });
+
   it('reads legacy schema v1 entries but requires v2 before any mutation', () => {
     const legacy: KnowledgeEntry = {
       ...validEntry({ schema_version: 1 }),

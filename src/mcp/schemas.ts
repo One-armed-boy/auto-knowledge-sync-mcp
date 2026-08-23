@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { parseVersionConstraint, VERSION_CONSTRAINT_EXAMPLES } from '../domain/version-constraint.js';
+
 const uuidV7 = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
@@ -8,7 +10,16 @@ const dateTime = z.iso.datetime({ offset: true });
 const versionScopeSchema = z
   .object({
     system: z.string().min(1).max(100),
-    constraint: z.string().min(1).max(160),
+    constraint: z
+      .string()
+      .min(1)
+      .max(160)
+      .refine((value) => parseVersionConstraint(value) !== undefined, {
+        message: `use the machine grammar, for example: ${VERSION_CONSTRAINT_EXAMPLES.join(', ')}`,
+      })
+      .describe(
+        `Machine-readable numeric version constraint. Supported examples: ${VERSION_CONSTRAINT_EXAMPLES.join(', ')}. Natural-language qualifiers are not accepted.`,
+      ),
   })
   .strict();
 

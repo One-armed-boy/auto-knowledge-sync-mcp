@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evaluation_id": "version-constraint-grammar-v1",
+  "cases": [
+    { "id": "greater-or-equal", "constraint": ">=8.0", "version": "8.4.0", "parseable": true, "compatible": true },
+    { "id": "exact-match", "constraint": "8.4.0", "version": "8.4.0", "parseable": true, "compatible": true },
+    { "id": "all-versions", "constraint": "all versions", "version": "8.4.0", "parseable": true, "compatible": true },
+    { "id": "all-versions-opaque-query", "constraint": "all versions", "version": "current", "parseable": true, "compatible": true },
+    { "id": "major-wildcard-match", "constraint": "8.x", "version": "8.4.0", "parseable": true, "compatible": true },
+    { "id": "major-wildcard-mismatch", "constraint": "8.x", "version": "9.0.0", "parseable": true, "compatible": false },
+    { "id": "minor-wildcard-match", "constraint": "8.0.x", "version": "8.0.42", "parseable": true, "compatible": true },
+    { "id": "minor-wildcard-mismatch", "constraint": "8.0.x", "version": "8.4.0", "parseable": true, "compatible": false },
+    { "id": "partial-exact-is-exact", "constraint": "8.0", "version": "8.4.0", "parseable": true, "compatible": false },
+    { "id": "caret-compatible-major", "constraint": "^8.0", "version": "8.9.0", "parseable": true, "compatible": true },
+    { "id": "caret-next-major", "constraint": "^8.0", "version": "9.0.0", "parseable": true, "compatible": false },
+    { "id": "tilde-compatible-minor", "constraint": "~8.4", "version": "8.4.9", "parseable": true, "compatible": true },
+    { "id": "tilde-next-minor", "constraint": "~8.4", "version": "8.5.0", "parseable": true, "compatible": false },
+    { "id": "english-prose-rejected", "constraint": "8.0 and later", "version": "8.4.0", "parseable": false, "compatible": null },
+    { "id": "korean-prose-rejected", "constraint": "8.0 이상", "version": "8.4.0", "parseable": false, "compatible": null },
+    { "id": "plus-shorthand-rejected", "constraint": "8.0+", "version": "8.4.0", "parseable": false, "compatible": null }
+  ]
+}
