@@ -13,6 +13,7 @@ export interface PrepareCaptureInput {
   readonly privateContextInfluenced: boolean;
   readonly containedSourceCode: boolean;
   readonly exampleKind: 'runnable-code' | 'illustrative-code' | 'conceptual';
+  readonly contentLanguage?: string;
 }
 
 export function createCaptureTemplate(
@@ -30,14 +31,23 @@ export function createCaptureTemplate(
     ? 'generalized-private-context'
     : input.verificationBasis;
   const timestamp = now.toISOString();
+  const contentLanguage = input.contentLanguage ?? 'auto';
 
   return {
     status: 'template_ready',
-    template_contract_version: 2,
+    template_contract_version: 3,
     persisted: false,
     canonical: false,
     next_tool: 'capture_knowledge',
+    authoring_language: {
+      mode: contentLanguage === 'auto' ? 'current-conversation' : 'explicit',
+      value: contentLanguage,
+      canonical_structure: 'english-machine-headings',
+    },
     instructions: [
+      languageInstruction(contentLanguage),
+      'Keep the emitted canonical headings, enum values, IDs, version constraints, and code identifiers unchanged; they are language-neutral machine structure.',
+      'Do not send the conversation transcript to the MCP server. Infer the writing language in the host and submit only the completed knowledge payload.',
       'Replace every {{...}} marker with complete, non-sensitive content before capture_knowledge.',
       'Keep all thirteen level-two sections in the emitted order and give each substantive content.',
       'Use public evidence or an independently authored synthetic reproduction; never attach private source material.',
@@ -86,6 +96,12 @@ export function createCaptureTemplate(
       expected_head: null,
     },
   };
+}
+
+function languageInstruction(contentLanguage: string): string {
+  return contentLanguage === 'auto'
+    ? 'Write every human-readable title, claim, attestation, and prose section in the language of the latest substantive user message, unless the user explicitly requested another language.'
+    : `Write every human-readable title, claim, attestation, and prose section in ${contentLanguage}, unless the user explicitly requested another language for this entry.`;
 }
 
 function knowledgeBody(input: PrepareCaptureInput, evidenceIds: readonly string[]): string {
@@ -171,7 +187,7 @@ function evidenceTemplates(
   const timestamp = now.toISOString();
   const templates: Record<string, unknown>[] = [];
   if (input.verificationBasis !== 'synthetic-reproduction') {
-    const title = `Public evidence for ${input.title}`;
+    const title = `${input.title} [public-source]`;
     templates.push({
       frontmatter: {
         schema_version: 1,
@@ -209,7 +225,7 @@ function evidenceTemplates(
     });
   }
   if (input.verificationBasis !== 'public-source') {
-    const title = `Synthetic reproduction for ${input.title}`;
+    const title = `${input.title} [reproducible-experiment]`;
     templates.push({
       frontmatter: {
         schema_version: 1,
@@ -221,7 +237,7 @@ function evidenceTemplates(
         version_scope: [{ system: '{{system-or-standard}}', constraint: '>=1.0' }],
         supports_claims: ['{{Write one complete claim supported by this reproduction.}}'],
         environment: [
-          { system: 'synthetic environment', constraint: '>=1.0' },
+          { system: '{{synthetic-system}}', constraint: '>=1.0' },
         ],
         result: 'inconclusive',
       },

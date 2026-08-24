@@ -140,6 +140,7 @@ async function runStdioSmoke() {
           knowledge_type: 'mechanism',
           verification_basis: 'synthetic-reproduction',
           private_context_influenced: false,
+          content_language: 'ko',
         },
       },
     });
@@ -149,7 +150,8 @@ async function runStdioSmoke() {
       preparationEnvelope.ok !== true ||
       preparationEnvelope.status !== 'template_ready' ||
       preparationEnvelope.data?.persisted !== false ||
-      preparationEnvelope.data?.next_tool !== 'capture_knowledge'
+      preparationEnvelope.data?.next_tool !== 'capture_knowledge' ||
+      preparationEnvelope.data?.authoring_language?.value !== 'ko'
     ) {
       throw new Error('prepare_capture did not return a non-persistent capture template.');
     }

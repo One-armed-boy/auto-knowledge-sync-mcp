@@ -145,6 +145,8 @@ PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 dige
 3. 승인이 필요한 경우 `apply_proposal`로 커밋합니다.
 4. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
 
+별도 언어 설정은 필요하지 않습니다. 호스트 LLM은 기본 `content_language: auto`에서 마지막으로 실질적인 사용자 메시지의 언어를 감지해 제목·주장·설명·근거 요약을 같은 언어로 작성합니다. 사용자가 특정 문서에 다른 언어를 명시하면 그 요청이 우선합니다. MCP에는 언어 감지를 위한 대화 원문을 보내지 않으며, 13개 고정 표제와 enum·ID 같은 기계 구조만 호환성을 위해 영어로 유지합니다.
+
 제공되는 MCP 도구는 다음과 같습니다.
 
 | 도구 | 용도 |
@@ -202,6 +204,8 @@ logging:
 ```
 
 대부분의 사용자는 `init`이 생성한 설정만 사용하면 됩니다. 승인 모드나 조직별 차단 규칙이 필요할 때만 `init --advanced` 또는 `--privacy-rules-file`을 사용하세요. 예시는 [`examples/privacy-rules.yaml`](examples/privacy-rules.yaml)에 있습니다.
+
+지식 작성 언어는 설치 설정이 아니라 현재 대화에서 자동으로 선택됩니다. 따라서 같은 저장소에서도 사용자의 대화 언어를 자연스럽게 따르며, 필요한 문서에만 `prepare_capture.content_language`로 `ko`, `en`, `ja`, `ko-KR` 같은 BCP 47 태그를 명시할 수 있습니다.
 
 `approval_mode: never`도 privacy hard gate를 끄지 않으며, private context가 최종 주장에 영향을 준 항목은
 항상 high risk로 분류되어 사람 승인을 요구합니다.

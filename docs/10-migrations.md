@@ -141,6 +141,8 @@ application `0.4.0`은 repository/config schema를 바꾸지 않는다. MCP 초�
 Markdown이나 local SQLite cache migration을 요구하지 않는다. 기존 client는 image를 교체한 다음 시작 시
 새 instructions와 tool metadata를 읽고, 선택적 Skill·hook은 release asset에서 별도로 설치한다.
 
+application `0.4.1`은 `prepare_capture` template contract를 v3로 올리고 기본 host-side 대화 언어 선택을 추가하지만 repository/config schema는 바꾸지 않는다. 기존 Markdown, GitHub 정본, local SQLite cache와 PAT는 그대로 호환된다. client가 image 교체 후 재시작하면 `content_language` 기본값과 새 instructions를 읽으며, 설정 migration이나 MCP 재등록은 필요 없다. 과거 영어 문서는 자동 번역하지 않는다. 의미·인용·검색 회귀를 사람이 검토하지 않은 대량 번역은 history-safe migration이 아니기 때문이다.
+
 지원 범위 정책:
 
 - 모든 v1.x release는 v1 repository schema에서 최신 v1로 직접 upgrade test

@@ -48,7 +48,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     {
       title: 'Prepare a complete capture skeleton',
       description:
-        'Generate IDs, timestamps, canonical section headings, evidence-card stubs, and a portability attestation skeleton without storing anything. Call this before capture_knowledge instead of discovering the contract through validation errors.',
+        'Generate IDs, timestamps, canonical section headings, evidence-card stubs, and a portability attestation skeleton without storing anything. By default, infer the latest substantive user language and write all human-readable content in that language. Call this before capture_knowledge instead of discovering the contract through validation errors.',
       inputSchema: prepareCaptureInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false },
@@ -63,6 +63,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             privateContextInfluenced: input.private_context_influenced,
             containedSourceCode: input.contained_source_code,
             exampleKind: input.example_kind,
+            contentLanguage: input.content_language,
           }),
         ),
       ),
@@ -120,7 +121,7 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     {
       title: 'Capture complete technical knowledge',
       description:
-        'Validate privacy, completeness, portability, and source independence before proposing or committing a complete entry. Call prepare_capture first to receive the complete canonical skeleton.',
+        'Validate privacy, completeness, portability, and source independence before proposing or committing a complete entry. Keep human-readable content in the language selected by prepare_capture. Call prepare_capture first to receive the complete canonical skeleton.',
       inputSchema: captureKnowledgeInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

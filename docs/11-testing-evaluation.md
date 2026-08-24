@@ -24,9 +24,12 @@
 | cache-deletion recovery | 100% semantic equivalence |
 | supported Codex/Claude contract suites | 모두 통과 |
 | deferred activation contract | server instructions·Skill·host hook 모두 통과 |
+| authoring language contract | auto 기본값·명시 태그·transcript 비전송·고정 machine heading 모두 통과 |
 | setup time after prerequisites | median 5분 이내 |
 
 `npm run eval:activation`은 모델의 비결정적 판단률을 합성 수치로 주장하지 않는다. 대신 deferred schema보다 먼저 보이는 MCP server instructions, `search_knowledge`의 read-only·focused preload metadata, Agent Skill description의 trigger, read/write lane 분리, Claude once-per-session·already-searched suppression·fail-open, Codex startup/compaction context를 결정적으로 검사한다. 실제 지원 client release gate는 deferred tool 상태의 기술 조사 prompt에서 tool discovery와 read-only call을 별도로 확인한다.
+
+작성 언어 평가는 자연어 감지 정확도를 결정적 수치로 과장하지 않는다. tool schema의 `auto` 기본값, BCP 47 override, server instructions·Skill·fallback template의 동일 정책, `prepare_capture` 응답의 authoring mode, transcript 필드 부재를 계약 테스트로 고정한다. 실제 client smoke에서는 한국어 대화 뒤 생성된 payload의 사람이 읽는 내용이 한국어이고 machine heading은 유지되는지 확인한다.
 
 ## 3. 기준 성능 환경
 

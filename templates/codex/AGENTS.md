@@ -18,6 +18,8 @@ Keep capture separate from retrieval. Do not use the repository as a draft inbox
 
 - Capture only a conclusion that is stable, portable, complete, and useful to another engineer.
 - Call `prepare_capture` as soon as such a conclusion is identified so the canonical skeleton is available before the session budget is low.
+- Infer the language of the latest substantive user message and use it for all human-readable titles, claims, attestations, and prose unless the user explicitly requests another language. Keep canonical headings and machine values unchanged.
+- Do not send the conversation transcript to the MCP server for language detection; submit only the completed knowledge payload.
 - Fill every section and evidence card, explain portability, and add only a newly authored fresh example when it improves understanding.
 - Never send credentials, private URLs or paths, proprietary identifiers, internal topology, copied internal source code, or incomplete candidate notes.
 - Submit with `capture_knowledge`, inspect all gate results, and use `apply_proposal` only under the configured approval flow.

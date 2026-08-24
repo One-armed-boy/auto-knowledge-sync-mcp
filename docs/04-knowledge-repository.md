@@ -65,6 +65,8 @@ commit에 저장되고, JSON 본문에는 사용자 프로젝트명·private que
 - 모든 텍스트 파일은 UTF-8, LF, 마지막 newline을 사용한다.
 - 파일명은 ASCII kebab-case로 생성하며 정보 식별자를 넣지 않는다.
 
+사람이 읽는 title·claim·attestation·본문은 capture 당시 마지막 실질적인 사용자 메시지의 언어를 기본으로 한다. 명시적인 사용자 언어 요청이 있으면 이를 우선한다. 문서의 13개 level-two heading, evidence heading, enum, ID, version constraint, 독립 예제의 구조 표식은 validator와 migration이 locale에 의존하지 않도록 영어 machine key로 고정한다. 대화 transcript와 감지 근거는 정본에 저장하지 않는다.
+
 ## 4. 지식 문서 frontmatter
 
 기계 스키마의 정본은 [`spec/schemas/knowledge-entry.schema.json`](../spec/schemas/knowledge-entry.schema.json)이다.

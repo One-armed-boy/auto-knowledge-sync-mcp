@@ -21,6 +21,7 @@ describe('capture preparation contract', () => {
         privateContextInfluenced: true,
         containedSourceCode: false,
         exampleKind: 'conceptual',
+        contentLanguage: 'ko',
       },
       new Date('2026-08-22T10:00:00.000Z'),
     );
@@ -39,10 +40,15 @@ describe('capture preparation contract', () => {
 
     expect(result).toMatchObject({
       status: 'template_ready',
-      template_contract_version: 2,
+      template_contract_version: 3,
       persisted: false,
       canonical: false,
       next_tool: 'capture_knowledge',
+      authoring_language: {
+        mode: 'explicit',
+        value: 'ko',
+        canonical_structure: 'english-machine-headings',
+      },
     });
     expect(payload.entry.frontmatter.derivation).toBe('generalized-private-context');
     expect(payload.entry.frontmatter.evidence_ids).toHaveLength(2);
@@ -50,7 +56,11 @@ describe('capture preparation contract', () => {
       { system: '{{system-or-standard}}', constraint: '>=1.0' },
     ]);
     expect(result.instructions).toEqual(
-      expect.arrayContaining([expect.stringContaining('machine-readable version constraints')]),
+      expect.arrayContaining([
+        expect.stringContaining('in ko'),
+        expect.stringContaining('machine-readable version constraints'),
+        expect.stringContaining('Do not send the conversation transcript'),
+      ]),
     );
     expect(payload.evidence).toHaveLength(2);
     expect(payload.portability_attestation.private_context_influenced).toBe(true);
@@ -65,6 +75,24 @@ describe('capture preparation contract', () => {
       private_context_influenced: false,
     });
     expect(preparation.success).toBe(true);
+    if (preparation.success) expect(preparation.data.content_language).toBe('auto');
+
+    expect(
+      prepareCaptureInputSchema.safeParse({
+        title: '대화 언어를 따르는 지식 문서',
+        verification_basis: 'public-source',
+        private_context_influenced: false,
+        content_language: 'ko-KR',
+      }).success,
+    ).toBe(true);
+    expect(
+      prepareCaptureInputSchema.safeParse({
+        title: 'Unsupported language selector',
+        verification_basis: 'public-source',
+        private_context_influenced: false,
+        content_language: '한국어',
+      }).success,
+    ).toBe(false);
 
     const validPayload = {
       idempotency_key: 'capture-template-schema-test',
@@ -108,5 +136,29 @@ describe('capture preparation contract', () => {
         },
       }).success,
     ).toBe(false);
+  });
+
+  it('defaults authoring to the current conversation without receiving its transcript', () => {
+    const result = createCaptureTemplate(
+      {
+        title: '대화 언어 기반 자동 작성 정책',
+        knowledgeType: 'pattern',
+        verificationBasis: 'public-source',
+        privateContextInfluenced: false,
+        containedSourceCode: false,
+        exampleKind: 'conceptual',
+      },
+      new Date('2026-08-24T10:00:00.000Z'),
+    );
+
+    expect(result.authoring_language).toEqual({
+      mode: 'current-conversation',
+      value: 'auto',
+      canonical_structure: 'english-machine-headings',
+    });
+    expect(JSON.stringify(result)).not.toContain('conversation_transcript');
+    expect(result.instructions).toEqual(
+      expect.arrayContaining([expect.stringContaining('latest substantive user message')]),
+    );
   });
 });

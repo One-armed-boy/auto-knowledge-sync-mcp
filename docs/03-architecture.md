@@ -46,6 +46,8 @@ MCP 컨테이너는 임의 웹사이트를 조회하지 않는다. 외부 최신
 
 MCP server instructions가 최소 read-first 규칙을 전달하고, 선택적 Agent Skill과 client별 advisory hook이 긴 세션에서 이를 재노출한다. 이 활성화 계층은 도구 호출을 강제하거나 원본 세션·query·지식 본문을 저장하지 않는다. write lane의 완결성·privacy gate는 read lane과 독립적이다.
 
+작성 언어도 호스트 경계에서 결정한다. 기본 `auto`는 마지막 실질적인 사용자 메시지의 언어를 사용하고 명시적 사용자 요청을 우선한다. MCP는 대화 transcript나 별도 언어 모델을 받지 않으며, 선택된 언어로 완성된 payload만 검사한다. canonical heading과 enum 같은 기계 구조는 locale에 무관하게 고정한다.
+
 ### MCP
 
 - 스키마와 구조 검증

@@ -37,6 +37,8 @@ describe('host activation contract', () => {
     expect(SERVER_INSTRUCTIONS).toContain('search_knowledge early');
     expect(SERVER_INSTRUCTIONS).toContain('non-authoritative prior knowledge');
     expect(SERVER_INSTRUCTIONS).toContain('complete, privacy-safe entry');
+    expect(SERVER_INSTRUCTIONS).toContain('latest substantive user message');
+    expect(SERVER_INSTRUCTIONS).toContain('Do not send conversation transcripts');
 
     const listing = await client.listTools();
     const search = listing.tools.find((tool) => tool.name === 'search_knowledge');
@@ -48,7 +50,7 @@ describe('host activation contract', () => {
   });
 
   it('ships a progressive-disclosure skill with separate read and write lanes', async () => {
-    const [skill, codexHooks, claudeHooks] = await Promise.all([
+    const [skill, codexHooks, claudeHooks, codexFallback, claudeFallback] = await Promise.all([
       readFile(
         new URL(
           '../integrations/agent-skills/auto-knowledge-sync/SKILL.md',
@@ -61,6 +63,8 @@ describe('host activation contract', () => {
         new URL('../integrations/claude-code/hooks/settings.fragment.json', import.meta.url),
         'utf8',
       ),
+      readFile(new URL('../templates/codex/AGENTS.md', import.meta.url), 'utf8'),
+      readFile(new URL('../templates/claude-code/CLAUDE.md', import.meta.url), 'utf8'),
     ]);
     const readLane = skill.indexOf('## Read lane');
     const writeLane = skill.indexOf('## Write lane');
@@ -72,6 +76,12 @@ describe('host activation contract', () => {
     expect(writeLane).toBeGreaterThan(readLane);
     expect(skill).toContain('not current authority');
     expect(skill).toContain('Do not capture every thought or use the repository as a draft inbox.');
+    expect(skill).toContain('latest substantive user message');
+    expect(skill).toContain('Do not send the conversation transcript');
+    expect(codexFallback).toContain('latest substantive user message');
+    expect(claudeFallback).toContain('latest substantive user message');
+    expect(codexFallback).toContain('Do not send the conversation transcript');
+    expect(claudeFallback).toContain('Do not send the conversation transcript');
     expect(skill).toContain('If a separate subagent is available');
     expect(() => parseJson(codexHooks)).not.toThrow();
     expect(() => parseJson(claudeHooks)).not.toThrow();

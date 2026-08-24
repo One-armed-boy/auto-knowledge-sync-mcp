@@ -180,11 +180,16 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
   "verification_basis": "mixed-public-and-synthetic",
   "private_context_influenced": false,
   "contained_source_code": false,
-  "example_kind": "conceptual"
+  "example_kind": "conceptual",
+  "content_language": "auto"
 }
 ```
 
 결과는 UUIDv7, timestamp, 순서가 고정된 본문 13개 섹션, verification basis에 맞는 evidence card, `source_context`, `portability_attestation`를 포함하는 `capture_payload`다. `persisted: false`, `canonical: false`, `next_tool: capture_knowledge`를 명시한다. `{{...}}` 표식은 호스트가 채워야 하며 하나라도 남으면 admission gate가 거부한다. `version_scope`에는 `>=1.0` 기계 문법 예시가 포함된다. 적용 시스템과 범위로 바꾸거나 진정으로 버전 독립적인 경우 배열을 비운다.
+
+`content_language` 기본값 `auto`는 MCP 서버가 대화를 읽는다는 뜻이 아니다. 호스트 LLM이 마지막 실질적인 사용자 메시지의 언어를 감지해 모든 사람이 읽는 title·claim·attestation·본문을 그 언어로 채운다. 특정 문서만 다른 언어로 작성할 때는 `ko`, `en`, `ja`, `ko-KR` 같은 BCP 47 태그를 전달한다. 명시적인 사용자 언어 요청이 자동 감지나 전달된 태그보다 우선한다. canonical section heading, enum, ID, version constraint, code identifier는 번역하지 않는다.
+
+응답의 `authoring_language`는 `mode: current-conversation | explicit`, 선택값, 고정 구조 정책을 반환한다. 언어 감지를 위해 대화 transcript를 tool input이나 원격 저장소에 넣지 않는다. 자연어는 코드·제품명과 섞이므로 admission gate가 언어를 확률적으로 추정해 차단하지 않고, server instructions·tool schema·Agent Skill의 host authoring 계약으로 집행한다.
 
 `prepare_capture`는 초안을 SSOT에 넣지 않는다. 세션에서 가치 있는 결론이 안정된 즉시 호출하고, 가능한 호스트에서는 반환된 skeleton 작성만 서브에이전트에 맡길 수 있다. `provisional` skeleton도 완결성 요구는 동일하며 상태는 검증 확실성만 나타낸다.
 

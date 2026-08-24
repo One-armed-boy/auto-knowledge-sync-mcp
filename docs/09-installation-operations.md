@@ -429,6 +429,8 @@ Claude Code 내부에서는 `/mcp`로 연결 상태를 확인한다.
 
 MCP server instructions가 기본 read-first 규칙을 초기화 응답에 포함하므로 MCP만 연결해도 별도 host 설정 없이 사용할 수 있다. Claude Code의 deferred tool search에서는 `search_knowledge` 하나만 focused preload 대상으로 표시한다. 검색은 쓰기 절차와 분리된 read-only 흐름이며 결과를 최신 권위로 간주하지 않는다.
 
+작성 언어도 별도 초기 설정 없이 동작한다. 기본 `prepare_capture.content_language: auto`에서 호스트는 마지막 실질적인 사용자 메시지의 언어로 사람이 읽는 내용을 작성한다. 사용자가 특정 언어를 요청하면 이를 우선하며, 필요할 때만 BCP 47 태그를 tool input으로 넘긴다. 감지를 위해 대화 원문을 MCP나 hook에 보내지 않고 canonical heading과 machine value는 번역하지 않는다.
+
 호스트의 자동 호출률을 더 높이려면 공용 Agent Skill을 user scope에 복사한다. Skill은 Claude Code와 Codex가 공유하는 `SKILL.md` 형식이며 상세 본문은 trigger 후에만 로드된다.
 
 ```sh
@@ -449,6 +451,7 @@ Skill의 핵심:
 - read lane과 write lane 분리
 - 중요한 기술적 결론이 안정됐을 때만 포착
 - 결론이 생긴 즉시 `prepare_capture`로 저장 없는 skeleton 준비
+- 마지막 실질적인 사용자 메시지의 언어로 사람이 읽는 내용을 작성하고 명시적 언어 요청 우선
 - 작업 종료 시 한 번 누락 점검
 - 호스트가 완결된 문서와 독립 예제를 작성
 - 민감 원문 최소화

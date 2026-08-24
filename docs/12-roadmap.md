@@ -255,6 +255,7 @@ Exit gate:
 - [x] `doctor` text/JSON output
 - [x] Codex·Claude Code command generator
 - [x] MCP server instructions와 focused search discovery metadata
+- [x] host-side 대화 언어 자동 선택과 per-capture BCP 47 override
 - [x] 두 client가 공유하는 Agent Skill과 fallback instruction template
 - [x] Claude/Codex별 optional advisory hook과 activation contract evaluation
 - [x] config compatibility adapters

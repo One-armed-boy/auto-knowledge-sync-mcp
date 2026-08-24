@@ -332,7 +332,7 @@ export const prepareCaptureInputSchema = z
       .min(8)
       .max(160)
       .regex(/^[^\r\n]+$/u)
-      .describe('Specific technical title for the future canonical entry.'),
+      .describe('Specific technical title for the future canonical entry, written in the current user language unless explicitly overridden.'),
     knowledge_type: z
       .enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide'])
       .default('concept'),
@@ -349,6 +349,15 @@ export const prepareCaptureInputSchema = z
     example_kind: z
       .enum(['runnable-code', 'illustrative-code', 'conceptual'])
       .default('conceptual'),
+    content_language: z
+      .string()
+      .min(2)
+      .max(35)
+      .regex(/^(?:auto|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)$/u)
+      .default('auto')
+      .describe(
+        'Language for human-readable knowledge content. Default auto means infer the language of the latest substantive user message in the host; use a BCP 47 tag such as ko, en, or ja only for an explicit override.',
+      ),
   })
   .strict();
 
