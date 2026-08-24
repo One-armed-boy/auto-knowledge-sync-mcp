@@ -10,16 +10,27 @@ describe('client command generator', () => {
     const commands = generateClientCommands({
       configFile: '/home/user/knowledge config.yaml',
       tokenFile: '/home/user/github_pat',
+      cacheDirectory: '/home/user/knowledge cache',
     });
 
     expect(commands.mode).toBe('local');
     expect(commands.codex).toBe(
-      "codex mcp add auto-knowledge-sync -- auto-knowledge-sync serve --stdio --config-file '/home/user/knowledge config.yaml' --token-file /home/user/github_pat",
+      "codex mcp add auto-knowledge-sync -- auto-knowledge-sync serve --stdio --config-file '/home/user/knowledge config.yaml' --token-file /home/user/github_pat --cache-dir '/home/user/knowledge cache'",
     );
     expect(commands.claude).toContain(
       'claude mcp add --transport stdio --scope user auto-knowledge-sync --',
     );
     expect(commands.claude).toContain("--config-file '/home/user/knowledge config.yaml'");
+    expect(commands.claude).toContain("--cache-dir '/home/user/knowledge cache'");
+  });
+
+  it('always gives local registrations a writable user cache path', () => {
+    const commands = generateClientCommands({
+      configFile: '/home/user/config.yaml',
+      tokenFile: '/home/user/github_pat',
+    });
+
+    expect(commands.codex).toMatch(/ --cache-dir \/[^ ]+\/\.cache\/auto-knowledge-sync$/u);
   });
 
   it('generates digest-pinned Docker commands with read-only mounts', () => {
@@ -44,6 +55,13 @@ describe('client command generator', () => {
   });
 
   it('rejects mutable Docker image references and missing host paths', () => {
+    expect(() =>
+      generateClientCommands({
+        configFile: '/config/config.yaml',
+        tokenFile: '/run/secrets/github_pat',
+        cacheDirectory: 'relative-cache',
+      }),
+    ).toThrow(expect.objectContaining({ code: 'CONFIG_INVALID' }));
     expect(() =>
       generateClientCommands({
         configFile: '/config/config.yaml',

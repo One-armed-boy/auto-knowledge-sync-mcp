@@ -381,9 +381,10 @@ docker run --rm -i \
 ```
 
 config를 생략하는 최소 경로는 config mount를 제거하고 마지막에 `--repository owner/private-knowledge`를 추가한다.
-cache 경로는 별도 설정 없이 `/var/lib/auto-knowledge-sync`다. Docker 밖에서 개발하거나 다른 absolute
-경로가 필요한 경우에만 `--cache-dir /absolute/path`를 추가한다. 상대 경로와 최종 symlink directory는
-거부한다.
+컨테이너의 cache 경로는 별도 설정 없이 `/var/lib/auto-knowledge-sync`다. Docker 밖의 local client command
+generator는 컨테이너 전용 경로를 재사용하지 않고 `~/.cache/auto-knowledge-sync`를 실제 absolute path로
+확장해 `--cache-dir`에 항상 넣는다. 직접 Node 명령을 작성할 때도 writable absolute cache path를 명시해야
+한다. 상대 경로와 최종 symlink directory는 거부한다.
 
 이 직접 명령은 개발·호환용이며 image digest가 command에 포함되므로 upgrade 때 client 재등록이 필요하다.
 MCP 설정의 command/args는 shell expansion을 보장하지 않으므로 installer는 `~`와 `$HOME`이 아닌 실제 absolute path를 출력한다.

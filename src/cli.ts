@@ -327,7 +327,13 @@ function createRequestedClientCommands(
   const hostTokenFile = option(arguments_, '--host-token-file');
   const cacheVolume = option(arguments_, '--cache-volume');
   if (imageRef === undefined) {
-    return generateClientCommands({ configFile, tokenFile });
+    return generateClientCommands({
+      configFile,
+      tokenFile,
+      ...(runtime.cacheDirectory === undefined
+        ? {}
+        : { cacheDirectory: runtime.cacheDirectory }),
+    });
   }
   return generateClientCommands({
     configFile,

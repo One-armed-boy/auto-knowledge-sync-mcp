@@ -1,4 +1,5 @@
-import { isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 
 import { AppError } from '../domain/errors.js';
 import { assertRunnableImageReference } from './image-reference.js';
@@ -6,6 +7,7 @@ import { assertRunnableImageReference } from './image-reference.js';
 export interface ClientCommandOptions {
   readonly configFile: string;
   readonly tokenFile: string;
+  readonly cacheDirectory?: string;
   readonly executable?: string;
   readonly imageRef?: string;
   readonly hostConfigFile?: string;
@@ -22,11 +24,18 @@ export interface ClientCommands {
 }
 
 const SAFE_VOLUME_NAME = /^[A-Za-z0-9_.-]+$/u;
+export const DEFAULT_LOCAL_CACHE_DIRECTORY = join(
+  homedir(),
+  '.cache',
+  'auto-knowledge-sync',
+);
 
 export function generateClientCommands(options: ClientCommandOptions): ClientCommands {
   assertAbsolute(options.configFile, 'The client command config path must be absolute.');
   assertAbsolute(options.tokenFile, 'The client command PAT path must be absolute.');
   if (options.imageRef === undefined) {
+    const cacheDirectory = options.cacheDirectory ?? DEFAULT_LOCAL_CACHE_DIRECTORY;
+    assertAbsolute(cacheDirectory, 'The local client command cache path must be absolute.');
     const command = [
       options.executable ?? 'auto-knowledge-sync',
       'serve',
@@ -35,6 +44,8 @@ export function generateClientCommands(options: ClientCommandOptions): ClientCom
       options.configFile,
       '--token-file',
       options.tokenFile,
+      '--cache-dir',
+      cacheDirectory,
     ]
       .map(shellQuote)
       .join(' ');
