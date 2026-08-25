@@ -176,7 +176,8 @@ export function createMcpServer(service: KnowledgeService): McpServer {
     'apply_proposal',
     {
       title: 'Apply an approved proposal',
-      description: 'Apply exactly the approved digest if its TTL and repository base head still match.',
+      description:
+        'Apply exactly the approved content-and-risk digest if its TTL and repository base head still match. Regenerating unchanged single-entry content on a newer unrelated HEAD preserves the approved digest while all repository checks run again.',
       inputSchema: applyProposalInputSchema,
       outputSchema: toolResultEnvelopeSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

@@ -345,9 +345,13 @@ warning을 반환한다. vector `score_components`는 해당 adapter가 평가�
 
 규칙:
 
-- proposal 기본 TTL은 30분이다.
+- proposal 기본 TTL은 24시간이다. 프로세스 재시작 시 메모리 proposal은 TTL과 무관하게 사라진다.
 - digest가 다르거나 TTL이 지나면 거부한다.
-- 원격 HEAD가 바뀌면 기존 proposal을 적용하지 않고 재생성하도록 한다.
+- single-entry proposal digest는 승인 대상인 정제된 content와 계산된 risk에 결합하며 base HEAD에는 결합하지 않는다. 응답의 `proposal_digest_scope`는 `single-entry-content-and-risk-v1`이다.
+- 원격 HEAD가 바뀌면 기존 proposal을 적용하지 않고 최신 HEAD에서 재생성한다. content와 risk가 같으면 digest도 같으므로 기존 사람 승인을 재사용할 수 있고, risk가 달라지면 새 승인이 필요하다.
+- 동일 작업을 재생성할 때 idempotency key도 그대로 재사용할 수 있다. 서버는 같은 content의 오래된 메모리 proposal을 폐기하고 최신 base HEAD의 새 proposal ID를 반환한다.
+- `base_head`와 apply의 `expected_head`는 digest와 별개의 optimistic-concurrency 조건이다. apply 직전 admission, evidence graph, privacy, portability와 managed path 검사를 최신 snapshot에서 모두 다시 수행한다.
+- canonical managed path 충돌은 proposal을 반환하기 전 read-only preflight에서 검사하고 apply 직전에도 다시 검사한다.
 - 제안에는 정제된 결과와 diff만 남는다. private comparison material은 남지 않는다.
 - 최초 요청이 코드 맥락이었다면 `safe_diff.source_comparison_required_on_apply`가 `true`다. 이 경우 호스트는 `source_context`를 apply에 다시 제출해야 하며 누락하면 fail-closed한다.
 - apply의 `source_context`는 일회성 최종 재검사 입력이다. proposal digest, idempotency state, 응답, 로그, cache, GitHub에 넣지 않는다. 코드 맥락이 아니면 필드를 생략한다.

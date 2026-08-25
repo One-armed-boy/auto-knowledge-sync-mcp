@@ -6,8 +6,10 @@ import { InMemoryProposalStore } from '../src/adapters/memory/in-memory-proposal
 import { InMemorySearchIndex } from '../src/adapters/memory/in-memory-search-index.js';
 import { BasicPrivacyScanner } from '../src/adapters/security/basic-privacy-scanner.js';
 import { KnowledgeService } from '../src/application/knowledge-service.js';
+import { AppError } from '../src/domain/errors.js';
 import type {
   KnowledgeEntry,
+  RepositoryMutationBatch,
   RepositorySnapshot,
   SearchHit,
   SearchQuery,
@@ -83,6 +85,23 @@ class CountingRepository extends InMemoryKnowledgeRepository {
   public override snapshot(): Promise<RepositorySnapshot> {
     this.snapshotCalls += 1;
     return super.snapshot();
+  }
+}
+
+class RejectingPreflightRepository extends InMemoryKnowledgeRepository {
+  public override preflightBatch(
+    expectedHead: string,
+    batch: RepositoryMutationBatch,
+  ): Promise<void> {
+    void expectedHead;
+    void batch;
+    throw new AppError(
+      'INCOMPLETE_ENTRY',
+      'Two canonical artifacts resolve to the same managed repository path.',
+      false,
+      'Use collision-safe artifact paths.',
+      [{ category: 'managed-path-collision', path: 'evidence/example.md' }],
+    );
   }
 }
 
@@ -1062,7 +1081,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
     expect(result.reviews).toEqual([]);
   });
 
-  it('rejects expired proposals and stale repository heads', async () => {
+  it('rejects expired proposals while preserving the approved content digest on regeneration', async () => {
     const clock = new FixedClock();
     const service = await application('always', clock);
     const proposal = await service.capture({
@@ -1072,7 +1091,7 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
       idempotencyKey: 'expiring-proposal',
     });
-    clock.advance(31 * 60 * 1_000);
+    clock.advance(24 * 60 * 60 * 1_000 + 1);
     await expect(
       service.applyProposal({
         proposalId: String(proposal.proposal_id),
@@ -1082,7 +1101,19 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
       }),
     ).rejects.toMatchObject({ code: 'PROPOSAL_EXPIRED' });
 
+    const regenerated = await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'regenerated-expired-proposal',
+    });
+    expect(regenerated.proposal_digest).toBe(proposal.proposal_digest);
+  });
+
+  it('rejects a caller-supplied stale repository head', async () => {
     const freshService = await application();
+
     const freshProposal = await freshService.capture({
       entry: validEntry(),
       evidenceCards: [validEvidence()],
@@ -1098,5 +1129,106 @@ console.log(record.persist(4, 'first'), record.persist(4, 'second'), record.vers
         expectedHead: 'memory-head-99',
       }),
     ).rejects.toMatchObject({ code: 'HEAD_CONFLICT' });
+  });
+
+  it('preserves approval across an unrelated repository commit while rebasing validation', async () => {
+    const repository = new InMemoryKnowledgeRepository();
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    await service.initialize();
+    const firstProposal = await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'approval-across-unrelated-commit',
+    });
+    const unrelatedEvidenceId = '018f1e50-7a2b-7c3d-8e4f-6123456789ab';
+    const unrelatedEntryBase = validEntry({
+      id: '018f1e50-7a2b-7c3d-8e4f-7123456789ab',
+      title: 'Independent unrelated entry',
+      evidence_ids: [unrelatedEvidenceId],
+    });
+    const unrelatedEntry: KnowledgeEntry = {
+      ...unrelatedEntryBase,
+      markdownBody: unrelatedEntryBase.markdownBody
+        .replace('Optimistic concurrency for repository writes', 'Independent unrelated entry')
+        .replaceAll(ENTRY_ID, unrelatedEntryBase.frontmatter.id)
+        .replaceAll('018f1e50-7a2b-7c3d-8e4f-1123456789ab', unrelatedEvidenceId),
+    };
+    const unrelatedWriter = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge', 'never'),
+    );
+    await unrelatedWriter.initialize();
+    await unrelatedWriter.capture({
+      entry: unrelatedEntry,
+      evidenceCards: [validEvidence({ id: unrelatedEvidenceId })],
+      portabilityAttestation: validPortabilityAttestation(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'unrelated-operation',
+    });
+
+    const rebasedProposal = await service.capture({
+      entry: validEntry(),
+      evidenceCards: [validEvidence()],
+      portabilityAttestation: validPortabilityAttestation(),
+      sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+      idempotencyKey: 'approval-across-unrelated-commit',
+      expectedHead: 'memory-head-1',
+    });
+
+    expect(rebasedProposal).toMatchObject({
+      base_head: 'memory-head-1',
+      proposal_digest: firstProposal.proposal_digest,
+      proposal_digest_scope: 'single-entry-content-and-risk-v1',
+    });
+    expect(rebasedProposal.proposal_id).not.toBe(firstProposal.proposal_id);
+    await expect(
+      service.applyProposal({
+        proposalId: String(rebasedProposal.proposal_id),
+        proposalDigest: String(firstProposal.proposal_digest),
+        idempotencyKey: 'apply-rebased-approved-content',
+        expectedHead: 'memory-head-1',
+      }),
+    ).resolves.toMatchObject({ status: 'committed', head: 'memory-head-2' });
+  });
+
+  it('runs managed-path preflight before returning an approval proposal', async () => {
+    const repository = new RejectingPreflightRepository();
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+    await service.initialize();
+
+    await expect(
+      service.capture({
+        entry: validEntry(),
+        evidenceCards: [validEvidence()],
+        portabilityAttestation: validPortabilityAttestation(),
+        sourceContext: { containedSourceCode: false, privateComparisonFragments: [] },
+        idempotencyKey: 'preflight-before-proposal',
+      }),
+    ).rejects.toMatchObject({
+      code: 'INCOMPLETE_ENTRY',
+      details: [{ category: 'managed-path-collision' }],
+    });
   });
 });

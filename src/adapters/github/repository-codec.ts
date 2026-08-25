@@ -25,7 +25,7 @@ const TYPE_DIRECTORIES: Readonly<Record<KnowledgeType, string>> = {
 
 export function knowledgePath(entry: KnowledgeEntry): string {
   const slug = slugify(entry.frontmatter.title);
-  return `knowledge/${TYPE_DIRECTORIES[entry.frontmatter.knowledge_type]}/${slug}--${entry.frontmatter.id.slice(0, 8)}.md`;
+  return `knowledge/${TYPE_DIRECTORIES[entry.frontmatter.knowledge_type]}/${slug}--${entry.frontmatter.id}.md`;
 }
 
 export function evidencePath(card: EvidenceCard): string {
@@ -33,12 +33,12 @@ export function evidencePath(card: EvidenceCard): string {
     card.frontmatter.evidence_type === 'public-source'
       ? 'public-sources'
       : 'reproducible-experiments';
-  return `evidence/${directory}/${slugify(card.frontmatter.title)}--${card.frontmatter.id.slice(0, 8)}.md`;
+  return `evidence/${directory}/${slugify(card.frontmatter.title)}--${card.frontmatter.id}.md`;
 }
 
 export function challengeReviewPath(review: ChallengeReview): string {
   const year = String(new Date(review.frontmatter.created_at).getUTCFullYear());
-  return `reviews/challenges/${year}/${slugify(review.frontmatter.title)}--${review.frontmatter.id.slice(0, 8)}.md`;
+  return `reviews/challenges/${year}/${slugify(review.frontmatter.title)}--${review.frontmatter.id}.md`;
 }
 
 export function retrievalRegressionCasePath(testCase: RetrievalRegressionCase): string {
@@ -141,7 +141,10 @@ export function parseRetrievalRegressionCase(
   }
 }
 
-export function renderIndex(entries: readonly KnowledgeEntry[]): string {
+export function renderIndex(
+  entries: readonly KnowledgeEntry[],
+  existingPathsById: ReadonlyMap<string, string> = new Map(),
+): string {
   const sorted = [...entries].sort(compareIndexEntries);
   const lines = [
     '# Knowledge Index',
@@ -150,8 +153,9 @@ export function renderIndex(entries: readonly KnowledgeEntry[]): string {
     '',
   ];
   for (const entry of sorted) {
+    const path = existingPathsById.get(entry.frontmatter.id) ?? knowledgePath(entry);
     lines.push(
-      `- [${entry.frontmatter.title}](${knowledgePath(entry)}) — ${entry.frontmatter.knowledge_type}, ${entry.frontmatter.status}`,
+      `- [${entry.frontmatter.title}](${path}) — ${entry.frontmatter.knowledge_type}, ${entry.frontmatter.status}`,
     );
   }
   return `${lines.join('\n')}\n`;
@@ -175,11 +179,8 @@ function compareIndexEntries(left: KnowledgeEntry, right: KnowledgeEntry): numbe
   const statusComparison = compareCodePoints(left.frontmatter.status, right.frontmatter.status);
   if (statusComparison !== 0) return statusComparison;
 
-  const pathComparison = compareCodePoints(knowledgePath(left), knowledgePath(right));
-  if (pathComparison !== 0) return pathComparison;
-
-  // The path contains only an ID prefix. Keep the full immutable ID as the
-  // final tie-breaker for the (rare) prefix collision case.
+  // The immutable ID is the final tie-breaker even when normalized titles and
+  // metadata are identical.
   return compareCodePoints(left.frontmatter.id, right.frontmatter.id);
 }
 
@@ -190,14 +191,25 @@ function compareCodePoints(left: string, right: string): number {
 }
 
 function slugify(value: string): string {
-  const slug = value
-    .normalize('NFKD')
+  const normalized = value
+    .normalize('NFKC')
     .toLocaleLowerCase('en-US')
-    .replace(/[^a-z0-9]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
-    .slice(0, 80)
-    .replace(/-+$/u, '');
+    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+  const slug = truncateUtf8(normalized, 180).replace(/-+$/u, '');
   return slug.length === 0 ? 'knowledge-entry' : slug;
+}
+
+function truncateUtf8(value: string, maximumBytes: number): string {
+  let result = '';
+  let bytes = 0;
+  for (const character of value) {
+    const characterBytes = Buffer.byteLength(character, 'utf8');
+    if (bytes + characterBytes > maximumBytes) break;
+    result += character;
+    bytes += characterBytes;
+  }
+  return result;
 }
 
 function serializeDocument(frontmatterValue: unknown, bodyValue: string, title: string): string {

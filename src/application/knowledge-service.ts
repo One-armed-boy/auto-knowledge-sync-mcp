@@ -454,7 +454,7 @@ export class KnowledgeService {
         expired ? 'PROPOSAL_EXPIRED' : 'PROPOSAL_NOT_FOUND',
         expired ? 'The proposal has expired.' : 'The proposal does not exist.',
         false,
-        'Regenerate the proposal from the latest repository state.',
+        'Regenerate the proposal from the latest repository state; unchanged content and risk retain the same approval digest.',
       );
     }
     if (proposal.digest !== command.proposalDigest) {
@@ -470,7 +470,7 @@ export class KnowledgeService {
         'HEAD_CONFLICT',
         'The approved proposal was based on a different repository head.',
         true,
-        'Regenerate the proposal from the latest repository head.',
+        'Regenerate the proposal from the latest repository head; unchanged content and risk retain the same approval digest.',
       );
     }
 
@@ -481,7 +481,7 @@ export class KnowledgeService {
         'HEAD_CONFLICT',
         'The repository head changed after the proposal was approved.',
         true,
-        'Regenerate the proposal from the latest repository head.',
+        'Regenerate the proposal from the latest repository head; unchanged content and risk retain the same approval digest.',
       );
     }
     if (proposal.kind === 'structural-batch') {
@@ -837,6 +837,7 @@ export class KnowledgeService {
     }
     this.validateStructuralBatch(snapshot, command.change, plan, command.batch);
     await this.assertBatchSafe(command.batch, command.sourceContext);
+    await this.repository.preflightBatch(expectedHead, command.batch);
 
     const inputDigest = structuralInputDigest(
       command.change,
@@ -1133,6 +1134,14 @@ export class KnowledgeService {
     if (portabilityAttestation !== undefined) {
       await this.assertPortability(command.entry, portabilityAttestation, command.sourceContext);
     }
+    const mutationBatch: RepositoryMutationBatch = {
+      entries: [command.entry],
+      evidenceCards,
+      challengeReviews:
+        command.challengeReview === undefined ? [] : [command.challengeReview],
+      regressionCases,
+    };
+    await this.repository.preflightBatch(expectedHead, mutationBatch);
     const riskLevel = classifyRisk(
       command.entry,
       evidenceCards,
@@ -1143,7 +1152,8 @@ export class KnowledgeService {
     );
 
     const digest = digestOf({
-      baseHead: expectedHead,
+      approvalScope: 'single-entry-content-and-risk-v1',
+      operation: options.operation,
       entry: command.entry,
       evidenceCards,
       challengeReview: command.challengeReview,
@@ -1171,7 +1181,13 @@ export class KnowledgeService {
           'Use a new idempotency key for a different mutation.',
         );
       }
-      return this.approvalResult(prior, inlineMaintenance);
+      if (prior.baseHead === expectedHead) {
+        return this.approvalResult(prior, inlineMaintenance);
+      }
+      // The operation content is identical, but the optimistic-concurrency
+      // base advanced. Replace the ephemeral proposal so callers can reuse the
+      // same operation idempotency key without reusing stale repository state.
+      this.proposalStore.delete(prior.id);
     }
 
     if (this.requiresApproval(options, riskLevel)) {
@@ -1235,6 +1251,7 @@ export class KnowledgeService {
         status: 'approval_required',
         proposal_id: proposal.id,
         proposal_digest: proposal.digest,
+        proposal_digest_scope: 'structural-plan-and-content-v1',
         base_head: proposal.baseHead,
         expires_at: proposal.expiresAt,
         risk_level: proposal.riskLevel,
@@ -1254,11 +1271,13 @@ export class KnowledgeService {
       status: 'approval_required',
       proposal_id: proposal.id,
       proposal_digest: proposal.digest,
+      proposal_digest_scope: 'single-entry-content-and-risk-v1',
       base_head: proposal.baseHead,
       expires_at: proposal.expiresAt,
       risk_level: proposal.riskLevel,
       safe_diff: {
         operation: 'upsert',
+        mutation_operation: proposal.operation,
         entry_id: proposal.entry.frontmatter.id,
         evidence_ids: proposal.entry.frontmatter.evidence_ids,
         review_id: proposal.challengeReview?.frontmatter.id ?? null,

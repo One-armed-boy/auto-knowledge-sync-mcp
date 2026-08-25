@@ -115,6 +115,19 @@ export class InMemoryKnowledgeRepository
     return Promise.resolve({ initialized: true, writable: true, persistent: false });
   }
 
+  public preflightBatch(expectedHead: string, batch: RepositoryMutationBatch): Promise<void> {
+    assertUniqueBatchIds(batch);
+    if (expectedHead !== this.revisionHead()) {
+      throw new AppError(
+        'HEAD_CONFLICT',
+        'The repository head changed before mutation preflight.',
+        true,
+        'Regenerate the proposal from the latest repository head.',
+      );
+    }
+    return Promise.resolve();
+  }
+
   public commitUpsert(
     expectedHead: string,
     entry: KnowledgeEntry,

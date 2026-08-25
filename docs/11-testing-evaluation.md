@@ -165,7 +165,8 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 - disposable private repository gate의 confirmation·approval·atomic write·cold SSOT recovery·redaction contract
 - upgrade check의 downgrade, same-version digest replacement, cross-repository, schema incompatibility 차단
 - doctor text/JSON envelope와 Codex·Claude command generator
-- proposal TTL and restart
+- 24시간 proposal TTL, restart, 동일 content/risk digest의 HEAD 독립성
+- Unicode title path, 같은 UUIDv7 시간 prefix batch, proposal 이전 managed-path preflight
 - migration matrix
 
 ### End-to-end

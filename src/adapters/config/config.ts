@@ -32,7 +32,7 @@ export function createDefaultConfig(
       'Approval mode must be always, on_risk, or never.',
     );
   }
-  const proposalTtlMs = overrides.proposalTtlMs ?? 30 * 60 * 1000;
+  const proposalTtlMs = overrides.proposalTtlMs ?? 24 * 60 * 60 * 1000;
   const maintenanceBudgetMs = overrides.maintenanceBudgetMs ?? 200;
   if (!Number.isInteger(proposalTtlMs) || proposalTtlMs < 0) {
     throw new AppError('CONFIG_INVALID', 'Proposal TTL must be a non-negative integer.');

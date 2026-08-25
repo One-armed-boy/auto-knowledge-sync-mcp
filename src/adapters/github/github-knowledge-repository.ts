@@ -182,6 +182,17 @@ export class GitHubKnowledgeRepository
     return state.entries.find((entry) => entry.frontmatter.id === entryId);
   }
 
+  public async preflightBatch(
+    expectedHead: string,
+    batch: RepositoryMutationBatch,
+  ): Promise<void> {
+    assertValidBatch(batch);
+    const branch = await this.branch();
+    if ((await this.client.getReference(branch)) !== expectedHead) throw headConflict();
+    const state = await this.loadStateAt(expectedHead);
+    assertNoPathCollisions(batch, state);
+  }
+
   public async commitUpsert(
     expectedHead: string,
     entry: KnowledgeEntry,
@@ -241,7 +252,11 @@ export class GitHubKnowledgeRepository
       ...state.entries.filter((candidate) => !changedEntryIds.has(candidate.frontmatter.id)),
       ...batch.entries,
     ];
-    const indexBlob = await this.client.createBlob(renderIndex(nextEntries));
+    const nextPathsById = new Map(state.pathsById);
+    for (const entry of batch.entries) {
+      nextPathsById.set(entry.frontmatter.id, knowledgePath(entry));
+    }
+    const indexBlob = await this.client.createBlob(renderIndex(nextEntries, nextPathsById));
     const changes: {
       path: string;
       mode: '100644';

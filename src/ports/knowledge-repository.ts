@@ -16,6 +16,7 @@ export interface KnowledgeRepository {
   snapshot(): Promise<RepositorySnapshot>;
   get(entryId: string): Promise<KnowledgeEntry | undefined>;
   diagnostics(): Promise<Record<string, unknown>>;
+  preflightBatch(expectedHead: string, batch: RepositoryMutationBatch): Promise<void>;
   commitUpsert(
     expectedHead: string,
     entry: KnowledgeEntry,

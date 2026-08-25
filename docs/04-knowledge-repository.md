@@ -44,7 +44,7 @@ private GitHub repository의 구성된 기본 브랜치 HEAD가 유일한 지식
 └─ INDEX.md
 ```
 
-`INDEX.md`는 frontmatter에서 결정적으로 재생성하는 인간용 목차다. 성능 인덱스가 아니며 검색 정확성의 근거로 사용하지 않는다. 렌더러는 현재 시각·HEAD·입력 배열 순서·호스트 locale에 의존하지 않는다. 항목은 NFKC 정규화 후 소문자화한 제목의 UTF-16 code-unit 순서로 정렬하고, 동률이면 원본 제목·knowledge type·status·canonical path·전체 immutable ID 순으로 비교한다. canonical path에는 immutable ID prefix가 들어가므로 duplicate title도 입력 순서에 따라 바뀌지 않는다. 출력은 고정된 설명 문구와 마지막 LF를 사용한다.
+`INDEX.md`는 frontmatter에서 결정적으로 재생성하는 인간용 목차다. 성능 인덱스가 아니며 검색 정확성의 근거로 사용하지 않는다. 렌더러는 현재 시각·HEAD·입력 배열 순서·호스트 locale에 의존하지 않는다. 항목은 NFKC 정규화 후 소문자화한 제목의 UTF-16 code-unit 순서로 정렬하고, 동률이면 원본 제목·knowledge type·status·전체 immutable ID 순으로 비교한다. 기존 artifact는 repository tree에서 읽은 실제 managed path를 유지하고, 새로 쓰거나 수정하는 artifact만 현재 path 규칙을 적용한다. 출력은 고정된 설명 문구와 마지막 LF를 사용한다.
 
 `evals/regression-cases/*.json`은 canonical 지식 변경과 함께 저장되는 검색 회귀 계약이다. 각 case는 query, 대상 entry ID,
 기대 entry ID, 금지 entry ID와 검색 filter를 포함하며, 새·수정 entry를 최소 하나 이상 target으로 가리켜야 한다.
@@ -57,8 +57,14 @@ commit에 저장되고, JSON 본문에는 사용자 프로젝트명·private que
 ## 3. 파일과 식별자
 
 - ID: UUIDv7 소문자 문자열. 생성 후 변경 금지.
-- 지식 파일: `knowledge/<type-directory>/<slug>--<uuid-prefix>.md`
-- 근거 파일: `evidence/<kind>/<slug>--<uuid-prefix>.md`
+- 지식 파일: `knowledge/<type-directory>/<unicode-slug>--<full-uuid>.md`
+- 근거 파일: `evidence/<kind>/<unicode-slug>--<full-uuid>.md`
+
+slug는 NFKC 정규화 후 Unicode 문자와 숫자를 보존하므로 한국어처럼 ASCII가 아닌 제목도 읽을 수 있다.
+전체 immutable UUID를 경로에 넣어 같은 제목과 같은 UUIDv7 시간 prefix를 가진 batch도 충돌하지 않게 한다.
+slug는 UTF-8 180 byte에서 code point 경계를 보존해 자르므로 전체 filename도 일반적인 255 byte component
+제한 안에 남는다.
+과거 short-prefix 경로는 문서를 수정할 때까지 그대로 유효하며 `INDEX.md`도 실제 기존 경로를 링크한다.
 - review 파일: `reviews/<kind>/<yyyy>/<uuid>.md`
 - 관계는 경로나 제목이 아닌 전체 ID를 참조한다.
 - 파일 이동·제목 변경은 ID와 관계에 영향을 주지 않는다.
@@ -257,7 +263,7 @@ Example kind: runnable-code | illustrative-code | conceptual
 
 ## 7. challenge review
 
-기계 계약의 정본은 [`spec/schemas/challenge-review.schema.json`](../spec/schemas/challenge-review.schema.json)이다. review는 `reviews/challenges/<year>/<slug>--<uuid-prefix>.md`에 저장하며 다음 본문을 순서대로 모두 가진다.
+기계 계약의 정본은 [`spec/schemas/challenge-review.schema.json`](../spec/schemas/challenge-review.schema.json)이다. review는 `reviews/challenges/<year>/<unicode-slug>--<full-uuid>.md`에 저장하며 다음 본문을 순서대로 모두 가진다.
 
 ```markdown
 # Review title
