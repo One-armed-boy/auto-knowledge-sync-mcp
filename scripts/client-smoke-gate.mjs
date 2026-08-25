@@ -9,6 +9,7 @@ import { generateRuntimeClientCommands } from '../dist/cli/client-commands.js';
 const START = performance.now();
 const expectedTools = [
   'apply_proposal',
+  'audit_knowledge',
   'capture_knowledge',
   'challenge_knowledge',
   'get_knowledge',

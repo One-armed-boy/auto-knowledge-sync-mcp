@@ -144,6 +144,28 @@ describe('MCP contract', () => {
       data: { scanned_entries: 1, checks_run: ['taxonomy'] },
     });
 
+    const audit = await client.callTool({
+      name: 'audit_knowledge',
+      arguments: {
+        mode: 'inspect',
+        scope: { entry_ids: [validEntry().frontmatter.id], knowledge_types: [] },
+        checks: ['retrieval-coverage', 'verification-readiness'],
+        budget_ms: 200,
+      },
+    });
+    expect(audit.structuredContent).toMatchObject({
+      ok: true,
+      status: 'completed',
+      data: {
+        mode: 'inspect',
+        scanned_entries: 1,
+        semantic_review_required: true,
+        audit_packet: {
+          entry: { frontmatter: { id: validEntry().frontmatter.id } },
+        },
+      },
+    });
+
     const repair = await client.callTool({
       name: 'maintain_knowledge',
       arguments: {

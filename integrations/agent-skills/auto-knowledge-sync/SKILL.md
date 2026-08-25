@@ -37,6 +37,8 @@ Keep writing separate from retrieval. Do not capture every thought or use the re
 ## Challenge and maintenance
 
 - Call `challenge_knowledge` when current evidence, a version change, or a contradiction makes an entry unsafe to reuse.
+- Call `audit_knowledge` in inspect mode when a result has weak evidence, suspicious scope, language damage, or operational specificity. Treat findings as triage signals, verify current authoritative sources, and never invent a resolution.
+- During explicit knowledge-base upkeep, use `audit_knowledge` in scan mode to find semantic-quality candidates before challenging them.
 - Use `maintain_knowledge` only for bounded scans, repair plans, or reviewed structural proposals.
 - Keep GitHub as the single source of truth. Treat every local search index and hook marker as disposable.
 

@@ -218,6 +218,21 @@ frontmatter에 대한 이 검사 비용의 p95가 200ms 이내인지 측정한�
 - diff와 영향 범위를 제시
 - 항상 승인
 
+### 의미 품질 감사
+
+`audit_knowledge(mode=scan)`은 구조 invariant와 별도로 evidence coverage, retrieval regression,
+human-readable 언어, 검증 준비도, 문자 무결성, version scope의 품질 신호를 계산한다. 저장소를 바꾸지
+않고 후보 ID만 찾으며, `inspect`는 한 후보의 정본·근거·review·regression을 검토 rubric과 함께 제공한다.
+
+감사 finding은 사실 판정이 아니다. 호스트는 최신 권위 출처와 독립 재현으로 주장 범위를 검증하고,
+`challenge_knowledge`로 확인·수정·범위 축소·dispute·deprecate를 제안한다. 모든 변경은 기존 privacy,
+portability, 완결성, exact digest 승인과 Git commit 이력을 거친다. 감사 상태를 별도 DB나 로컬 큐에
+저장하지 않으므로 GitHub가 계속 유일한 SSOT다.
+
+명시적 `maintain_knowledge(mode=scan)`과 `audit_knowledge`의 budget은 원격 snapshot fetch 이후부터
+측정한다. `snapshot_elapsed_ms`와 실제 scan 시간을 분리해 원격 API 지연이 검사 건수를 0으로 만들지
+않는다.
+
 impact planner는 source/target ID만으로 incoming/outgoing relation, evidence 합집합, open review,
 default-search visibility 변화를 계산한다. merge는 여러 source와 한 target, split은 한 source와 여러
 target, reclassify는 동일 ID와 새 knowledge type, deprecate는 존재하는 권장 대안을 요구한다. open

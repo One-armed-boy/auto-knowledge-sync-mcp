@@ -482,6 +482,51 @@ export const maintainKnowledgeInputSchema = z
   })
   .strict();
 
+export const auditKnowledgeInputSchema = z
+  .object({
+    mode: z.enum(['scan', 'inspect']).default('scan'),
+    scope: z
+      .object({
+        entry_ids: z.array(uuidV7).max(100).default([]),
+        knowledge_types: z
+          .array(z.enum(['concept', 'mechanism', 'pattern', 'failure-mode', 'decision-guide']))
+          .default([]),
+      })
+      .strict()
+      .default({ entry_ids: [], knowledge_types: [] }),
+    checks: z
+      .array(
+        z.enum([
+          'evidence-coverage',
+          'retrieval-coverage',
+          'language-consistency',
+          'verification-readiness',
+          'content-integrity',
+          'scope-specificity',
+        ]),
+      )
+      .default([
+        'evidence-coverage',
+        'retrieval-coverage',
+        'language-consistency',
+        'verification-readiness',
+        'content-integrity',
+        'scope-specificity',
+      ]),
+    budget_ms: z.number().int().min(10).max(5_000).default(500),
+    maximum_candidates: z.number().int().min(1).max(100).default(20),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.mode === 'inspect' && value.scope.entry_ids.length !== 1) {
+      context.addIssue({
+        code: 'custom',
+        path: ['scope', 'entry_ids'],
+        message: 'inspect mode requires exactly one entry ID to keep the audit packet bounded',
+      });
+    }
+  });
+
 export const repositoryStatusInputSchema = z
   .object({
     checks: z

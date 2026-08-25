@@ -442,7 +442,46 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 `expected_entry_ids`에는 변경 대상이 하나 이상 포함되어야 하며, `forbidden_entry_ids`는 deprecated·superseded
 문서의 조용한 재등장을 막는 데 사용한다.
 
-## 9. `repository_status`
+## 9. `audit_knowledge`
+
+목적: 원격 GitHub SSOT의 완결 문서를 변경하지 않고 의미 품질 후보를 찾고, 한 항목의 검토 자료를
+bounded packet으로 읽는다.
+
+scan 입력:
+
+```json
+{
+  "mode": "scan",
+  "scope": {"entry_ids": [], "knowledge_types": []},
+  "checks": [
+    "evidence-coverage",
+    "retrieval-coverage",
+    "language-consistency",
+    "verification-readiness",
+    "content-integrity",
+    "scope-specificity"
+  ],
+  "budget_ms": 500,
+  "maximum_candidates": 20
+}
+```
+
+`scan`은 entry ID, severity, finding code, 짧은 설명과 관련 artifact ID만 반환한다. 현재 baseline은
+private-context 주장에 대한 공개 근거 부재, retrieval regression 부재, 본문과 근거 주장 언어 불일치,
+검토되지 않은 provisional·미검증 high-volatility 항목, encoding 손상, 합성 근거에 섞인 live observation
+신호, 변화 가능한 항목의 `all versions` 범위를 점검한다. 이 결과는 결정적 triage이지 해당 주장이
+거짓이라는 판정이 아니다.
+
+`inspect`는 `scope.entry_ids`에 정확히 한 ID를 요구하며 entry, 연결 evidence, challenge review,
+retrieval regression과 semantic review rubric을 반환한다. 호스트는 변동 가능한 사실을 현재의 권위 있는
+공개 출처로 검증하고, 수정이 필요하면 완결된 `challenge_knowledge` 제안을 작성한다. MCP는 빠진 근거를
+발명하거나 사실 결론을 자동 작성하지 않는다.
+
+snapshot fetch·validation 시간은 `snapshot_elapsed_ms`, 실제 감사 시간은 `audit_elapsed_ms`로 분리한다.
+`budget_ms`는 후자에만 적용되므로 느린 원격 조회가 실제 scan budget을 소진하지 않는다. 결과는 로컬에
+영속 저장하지 않으며 repository schema migration도 만들지 않는다.
+
+## 10. `repository_status`
 
 목적: 설치·동기화·스키마·마이그레이션·캐시 상태를 민감정보 없이 진단한다.
 
@@ -471,7 +510,7 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 }
 ```
 
-## 10. 오류 코드
+## 11. 오류 코드
 
 | 코드 | 재시도 | 의미 |
 |---|---:|---|
@@ -494,7 +533,7 @@ source evidence를 target 집합에 보존해야 하고 incoming relation은 sou
 | `NETWORK_ERROR` | 예 | 제한된 backoff 가능 |
 | `INDEX_UNAVAILABLE` | 예 | 정본은 정상, 캐시 재생성 가능 |
 
-## 11. 도구 설명 작성 기준
+## 12. 도구 설명 작성 기준
 
 호스트 LLM의 정확한 선택을 위해 각 tool description은 다음을 명시한다.
 

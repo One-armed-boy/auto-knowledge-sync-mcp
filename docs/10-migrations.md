@@ -130,6 +130,10 @@ Knowledge document schema v2는 독립 예제의 의미 내용을 기계적으�
 
 application `0.3.x`는 repository/config schema를 바꾸지 않는다. 기존 canonical 문서와 파생 cache는 그대로 호환되며 자동 repository migration도 없다. 다만 0.x MCP mutation 계약 변경으로 `capture_knowledge`와 완결된 `challenge_knowledge` revision에 `portability_attestation`이 필요하고, 신규 read-only `prepare_capture`가 추가된다. Codex와 Claude Code는 다음 MCP 시작 시 tool schema를 다시 읽으므로 저장소 변환이나 재인증은 필요 없다.
 
+application `0.5.x`의 read-only `audit_knowledge`와 scan 시간 분리도 repository/config schema를 바꾸지
+않는다. 기존 Markdown, review, retrieval regression과 SQLite 파생 cache는 그대로 호환되며 migration
+ledger 항목도 추가되지 않는다. image 교체 후 MCP client가 tool schema를 다시 읽으면 새 도구가 보인다.
+
 0.3.6부터 신규·수정 version constraint는 기계 문법으로 검증한다. 과거 자유 텍스트 constraint를 의미
 추론으로 자동 변환하면 잘못된 범위를 만들 수 있으므로 repository migration은 실행하지 않는다. reader는
 해석 불가 기존 값을 `version_compatible: null`로 검색 결과에 유지하고, 해당 문서나 evidence를 다음에

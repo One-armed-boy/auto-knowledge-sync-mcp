@@ -143,7 +143,8 @@ PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 dige
 1. 결론이 생긴 시점에 `prepare_capture`로 완결된 skeleton을 받아 채웁니다.
 2. `capture_knowledge`로 제안하고 privacy·completeness·portability 검사를 확인합니다.
 3. 승인이 필요한 경우 `apply_proposal`로 커밋합니다.
-4. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
+4. 약한 근거·과도한 범위·문장 손상 같은 품질 신호는 `audit_knowledge`로 점검합니다.
+5. 오래된 지식이나 반례가 발견되면 `challenge_knowledge` 또는 `maintain_knowledge`를 사용합니다.
 
 별도 언어 설정은 필요하지 않습니다. 호스트 LLM은 기본 `content_language: auto`에서 마지막으로 실질적인 사용자 메시지의 언어를 감지해 제목·주장·설명·근거 요약을 같은 언어로 작성합니다. 사용자가 특정 문서에 다른 언어를 명시하면 그 요청이 우선합니다. MCP에는 언어 감지를 위한 대화 원문을 보내지 않으며, 13개 고정 표제와 enum·ID 같은 기계 구조만 호환성을 위해 영어로 유지합니다.
 
@@ -158,6 +159,7 @@ PAT 교체나 image upgrade에도 클라이언트를 재등록하지 않는 dige
 | `challenge_knowledge` | 반례와 개정안을 제출하고 검증 요청 |
 | `apply_proposal` | 승인된 제안을 원자적 GitHub commit으로 반영 |
 | `maintain_knowledge` | stale·중복·관계·분류 점검과 구조 변경 제안 |
+| `audit_knowledge` | 근거·검색 회귀·언어·검증·범위 품질을 읽기 전용으로 감사 |
 | `repository_status` | repository, migration, derived index 상태 진단 |
 
 모든 변경은 idempotency key와 원격 HEAD 검사를 사용합니다. 충돌이 발생하면 현재 상태를 다시 검색한 뒤 새 제안을 만들도록 안내합니다.

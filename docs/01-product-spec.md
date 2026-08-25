@@ -163,7 +163,7 @@ LLM과 개발하는 동안 발견한 기술 개념, 실패 원인, 선택 기준
 - GitHub.com private repository, fine-grained PAT
 - Docker stdio MCP, macOS·Linux·WSL
 - Codex·Claude Code 사용자 범위 연결
-- 8개 MCP 도구 (`prepare_capture` 포함)
+- 9개 MCP 도구 (`prepare_capture`, `audit_knowledge` 포함)
 - 완결된 Markdown, 근거, 타입 관계
 - 보안·승인·직접 커밋·검색·challenge·마이그레이션
 - 기본 FTS와 실험적 로컬 벡터 검색

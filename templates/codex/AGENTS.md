@@ -30,6 +30,7 @@ If a separate subagent is available, it may fill or review the prepared skeleton
 ## Challenge and maintenance
 
 - Call `challenge_knowledge` when current evidence, a version change, or a contradiction makes an entry unsafe to reuse.
+- Use `audit_knowledge` to triage weak evidence, suspicious scope, language damage, and operational specificity; inspect and externally verify a candidate before challenging it.
 - Use `maintain_knowledge` for bounded scans, repair plans, and reviewed structural proposals.
 - Keep the remote GitHub repository as the single source of truth. Local indexes and hook markers are disposable.
 - At the end of a substantial task, perform one short omission check for stable reusable conclusions without delaying the primary task.

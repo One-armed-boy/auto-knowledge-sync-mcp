@@ -26,5 +26,7 @@
 | [0022](0022-strict-version-constraints-with-legacy-unknown.md) | strict version constraint와 legacy unknown 검색 유지 | Accepted |
 | [0023](0023-layered-host-activation-without-draft-inbox.md) | draft inbox 없이 server instructions·Skill·보조 hook으로 호출 활성화 | Accepted |
 | [0024](0024-host-side-conversation-language-authoring.md) | host-side 대화 언어 자동 선택과 per-capture override | Accepted |
+| [0025](0025-content-scoped-approval-and-collision-safe-paths.md) | content-scoped 승인 digest와 canonical path 충돌 방지 | Accepted |
+| [0026](0026-call-driven-semantic-quality-audit.md) | 호출 기반 의미 품질 감사와 승인된 challenge 수정 | Accepted |
 
 ADR은 결정 당시의 맥락을 보존한다. 결정을 바꾸려면 기존 ADR을 수정하지 않고 새 ADR로 supersede한다.

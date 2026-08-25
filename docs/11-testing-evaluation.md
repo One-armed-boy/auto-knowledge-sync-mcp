@@ -143,7 +143,8 @@ redaction을 회귀 검사한다. 실제 실행 전까지 M2의 외부 exit gate
 
 ### Contract
 
-- 8개 MCP tool input/output와 non-persistent `prepare_capture` skeleton
+- 9개 MCP tool input/output와 non-persistent `prepare_capture` skeleton
+- quality audit의 evidence·retrieval·언어·검증·무결성·scope finding과 bounded inspect packet
 - structured error codes
 - old/new protocol era where official SDK supports it
 - stdout protocol purity

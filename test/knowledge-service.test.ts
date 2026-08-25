@@ -88,6 +88,13 @@ class CountingRepository extends InMemoryKnowledgeRepository {
   }
 }
 
+class DelayedSnapshotRepository extends InMemoryKnowledgeRepository {
+  public override async snapshot(): Promise<RepositorySnapshot> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    return super.snapshot();
+  }
+}
+
 class RejectingPreflightRepository extends InMemoryKnowledgeRepository {
   public override preflightBatch(
     expectedHead: string,
@@ -482,6 +489,39 @@ describe('KnowledgeService', () => {
       candidate_count: 1,
     });
     expect(JSON.stringify(first.inline_maintenance)).not.toContain(COMPLETE_BODY);
+  });
+
+  it('starts an explicit maintenance scan budget after the remote snapshot is available', async () => {
+    const repository = new DelayedSnapshotRepository();
+    await repository.commitUpsert(
+      'memory-head-0',
+      validEntry({ tags: [] }),
+      {
+        operationId: 'delayed-maintenance-seed',
+        idempotencyKey: 'delayed-maintenance-seed',
+        riskLevel: 'low',
+      },
+      [validEvidence()],
+    );
+    const clock = new FixedClock();
+    const service = new KnowledgeService(
+      repository,
+      new InMemorySearchIndex(),
+      new BasicPrivacyScanner(),
+      new InMemoryProposalStore(clock),
+      clock,
+      createDefaultConfig('owner/knowledge'),
+    );
+
+    const result = await service.maintain({ mode: 'scan', budgetMs: 10 });
+
+    expect(result).toMatchObject({
+      status: 'completed',
+      scanned_entries: 1,
+      budget_exhausted: false,
+    });
+    expect(Number(result.snapshot_elapsed_ms)).toBeGreaterThanOrEqual(20);
+    expect(Number(result.scan_elapsed_ms)).toBeGreaterThanOrEqual(0);
   });
 
   it('completes the proposal, approval, commit, and search vertical slice', async () => {

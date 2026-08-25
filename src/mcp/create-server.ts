@@ -13,6 +13,7 @@ import { createCaptureTemplate } from '../application/capture-template.js';
 import { APPLICATION_VERSION } from '../version.js';
 import {
   applyProposalInputSchema,
+  auditKnowledgeInputSchema,
   captureKnowledgeInputSchema,
   challengeKnowledgeInputSchema,
   getKnowledgeInputSchema,
@@ -34,6 +35,7 @@ export const TOOL_NAMES = [
   'challenge_knowledge',
   'apply_proposal',
   'maintain_knowledge',
+  'audit_knowledge',
   'repository_status',
 ] as const;
 
@@ -262,6 +264,31 @@ export function createMcpServer(service: KnowledgeService): McpServer {
             : { sourceContext: toSourceContext(input.source_context) }),
           idempotencyKey: input.idempotency_key,
           expectedHead: input.expected_head,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'audit_knowledge',
+    {
+      title: 'Audit knowledge quality',
+      description:
+        'Read-only semantic-quality triage over the remote GitHub SSOT. Scan for evidence, retrieval, language, verification, integrity, and scope risks; inspect one candidate as a bounded audit packet before verifying current authoritative sources and submitting any change through challenge_knowledge.',
+      inputSchema: auditKnowledgeInputSchema,
+      outputSchema: toolResultEnvelopeSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    async (input) =>
+      toolResult(() =>
+        service.auditKnowledge({
+          mode: input.mode,
+          scope: {
+            entryIds: input.scope.entry_ids,
+            knowledgeTypes: input.scope.knowledge_types,
+          },
+          checks: input.checks,
+          budgetMs: input.budget_ms,
+          maximumCandidates: input.maximum_candidates,
         }),
       ),
   );

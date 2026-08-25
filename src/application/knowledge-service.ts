@@ -11,6 +11,11 @@ import {
   type MaintenanceScope,
 } from '../domain/maintenance-scan.js';
 import {
+  auditQuality,
+  type QualityAuditCheck,
+  type QualityAuditScope,
+} from '../domain/quality-audit.js';
+import {
   planRepairImpact,
   type RepairImpactPlan,
   type RepairStrategy,
@@ -130,6 +135,14 @@ export interface MaintainCommand {
     readonly targetHead: string;
     readonly strategy: RepairStrategy;
   } | null;
+}
+
+export interface AuditKnowledgeCommand {
+  readonly mode: 'scan' | 'inspect';
+  readonly scope?: QualityAuditScope;
+  readonly checks?: readonly QualityAuditCheck[];
+  readonly budgetMs?: number;
+  readonly maximumCandidates?: number;
 }
 
 interface MutationOptions {
@@ -599,17 +612,20 @@ export class KnowledgeService {
   public async maintain(input: MaintainCommand): Promise<Record<string, unknown>> {
     if (input.mode === 'scan') {
       const budgetMs = Math.min(input.budgetMs ?? this.config.maintenanceBudgetMs, 5_000);
-      const startedAt = performance.now();
+      const snapshotStartedAt = performance.now();
       // A scan derives only IDs and aggregate metadata. It intentionally bypasses
       // admission so an operator can inspect a broken relation without creating a
       // local queue or accepting the malformed snapshot for search/write paths.
       const snapshot = await this.repository.snapshot();
+      const snapshotElapsedMs = performance.now() - snapshotStartedAt;
+      const scanStartedAt = performance.now();
       const scan = scanMaintenance(snapshot, {
         ...(input.scope === undefined ? {} : { scope: input.scope }),
         ...(input.checks === undefined ? {} : { checks: input.checks }),
         asOf: this.clock.now(),
-        shouldStop: () => performance.now() - startedAt >= budgetMs,
+        shouldStop: () => performance.now() - scanStartedAt >= budgetMs,
       });
+      const scanElapsedMs = performance.now() - scanStartedAt;
       return {
         status: scan.budgetExhausted ? 'partial' : 'completed',
         repository_head: snapshot.head,
@@ -622,7 +638,9 @@ export class KnowledgeService {
         checks_run: scan.checksRun,
         unknown_entry_ids: scan.unknownEntryIds,
         budget_ms: budgetMs,
-        elapsed_ms: Math.round((performance.now() - startedAt) * 100) / 100,
+        snapshot_elapsed_ms: roundedMs(snapshotElapsedMs),
+        scan_elapsed_ms: roundedMs(scanElapsedMs),
+        elapsed_ms: roundedMs(snapshotElapsedMs + scanElapsedMs),
         budget_exhausted: scan.budgetExhausted,
         candidate_limit_reached: scan.candidateLimitReached,
       };
@@ -763,6 +781,86 @@ export class KnowledgeService {
       },
       { forceApproval: true, operation: 'maintain' },
     );
+  }
+
+  public async auditKnowledge(input: AuditKnowledgeCommand): Promise<Record<string, unknown>> {
+    const budgetMs = Math.min(input.budgetMs ?? 500, 5_000);
+    const snapshotStartedAt = performance.now();
+    const snapshot = await this.safeSnapshot();
+    const snapshotElapsedMs = performance.now() - snapshotStartedAt;
+    const auditStartedAt = performance.now();
+    const audit = auditQuality(snapshot, {
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
+      ...(input.checks === undefined ? {} : { checks: input.checks }),
+      maximumCandidates: input.maximumCandidates ?? 20,
+      shouldStop: () => performance.now() - auditStartedAt >= budgetMs,
+    });
+    const auditElapsedMs = performance.now() - auditStartedAt;
+    const response: Record<string, unknown> = {
+      status: audit.budgetExhausted ? 'partial' : 'completed',
+      mode: input.mode,
+      repository_head: snapshot.head,
+      scanned_entries: audit.scannedEntries,
+      candidates: audit.candidates.map((candidate) => ({
+        entry_id: candidate.entryId,
+        findings: candidate.findings.map((finding) => ({
+          code: finding.code,
+          severity: finding.severity,
+          summary: finding.summary,
+          artifact_ids: finding.artifactIds,
+        })),
+      })),
+      checks_run: audit.checksRun,
+      unknown_entry_ids: audit.unknownEntryIds,
+      budget_ms: budgetMs,
+      snapshot_elapsed_ms: roundedMs(snapshotElapsedMs),
+      audit_elapsed_ms: roundedMs(auditElapsedMs),
+      elapsed_ms: roundedMs(snapshotElapsedMs + auditElapsedMs),
+      budget_exhausted: audit.budgetExhausted,
+      candidate_limit_reached: audit.candidateLimitReached,
+      semantic_review_required: true,
+      next_step:
+        'Inspect a candidate, verify material claims against current authoritative public sources, then use challenge_knowledge for any revision, narrowing, dispute, deprecation, or confirmation.',
+    };
+    if (input.mode !== 'inspect') return response;
+
+    const entryId = input.scope?.entryIds[0];
+    const entry = snapshot.entries.find((candidate) => candidate.frontmatter.id === entryId);
+    if (entry === undefined) {
+      throw new AppError(
+        'KNOWLEDGE_NOT_FOUND',
+        'The requested audit entry does not exist.',
+        false,
+        'Run audit_knowledge in scan mode and retry with an existing candidate ID.',
+      );
+    }
+    response.audit_packet = {
+      entry: { frontmatter: entry.frontmatter, markdown_body: entry.markdownBody },
+      evidence: snapshot.evidence
+        .filter((card) => entry.frontmatter.evidence_ids.includes(card.frontmatter.id))
+        .map((card) => ({
+          frontmatter: card.frontmatter,
+          markdown_body: card.markdownBody,
+        })),
+      reviews: snapshot.reviews
+        .filter((review) => review.frontmatter.target_entry_id === entry.frontmatter.id)
+        .map((review) => ({
+          frontmatter: review.frontmatter,
+          markdown_body: review.markdownBody,
+        })),
+      regression_cases: (snapshot.regressionCases ?? []).filter((testCase) =>
+        testCase.target_entry_ids.includes(entry.frontmatter.id),
+      ),
+      review_rubric: [
+        'Map every material claim to evidence that supports the exact mechanism and scope.',
+        'Distinguish an independent reproduction from a sanitized operational observation.',
+        'Check current authoritative public sources for version-sensitive or volatile claims.',
+        'Narrow, dispute, or deprecate claims when evidence cannot establish them.',
+        'Check language consistency, prose integrity, portability, and retrieval regression coverage.',
+        'Never invent missing evidence or reconstruct private source context.',
+      ],
+    };
+    return response;
   }
 
   public async repositoryStatus(): Promise<Record<string, unknown>> {
@@ -1617,6 +1715,10 @@ function normalizeMaintenanceBudget(value: number): number {
   return Math.min(Math.max(Math.round(value), 10), 5_000);
 }
 
+function roundedMs(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 function inlineMaintenanceWarnings(report: InlineMaintenanceReport): readonly string[] {
   const warnings: string[] = [];
   if (!report.index_fresh) {
@@ -1626,7 +1728,7 @@ function inlineMaintenanceWarnings(report: InlineMaintenanceReport): readonly st
   }
   if (report.budget_exhausted) {
     warnings.push(
-      `Inline maintenance stopped at its ${String(report.budget_ms)}ms budget; rerun maintenance_knowledge for a complete scan.`,
+      `Inline maintenance stopped at its ${String(report.budget_ms)}ms budget; rerun maintain_knowledge for a complete scan.`,
     );
   } else if (report.candidate_count > 0) {
     warnings.push(

@@ -13,6 +13,7 @@ describe('client instruction templates', () => {
       expect(template).toContain('capture_knowledge');
       expect(template).toContain('search_knowledge');
       expect(template).toContain('challenge_knowledge');
+      expect(template).toContain('audit_knowledge');
       expect(template).toContain('maintain_knowledge');
       expect(template).toContain('fresh example');
       expect(template).toContain('copied internal source code');

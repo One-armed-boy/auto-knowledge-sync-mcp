@@ -41,7 +41,7 @@ claude mcp add --transport stdio --scope user auto-knowledge-sync-preview \
   -- docker run --rm -i "$IMAGE_REF" serve --stdio --memory
 ```
 
-`--memory`는 GitHub API, PAT, migration, local SQLite를 사용하지 않는다. 프로세스 종료 시 데이터가 사라지는 평가 전용 adapter이며 SSOT가 아니다. `repository_status`, 8개 tool discovery, `prepare_capture`, capture proposal/apply/read/search 계약을 확인한 뒤 preview 등록을 제거한다. Codex에서는 같은 Docker command를 `codex mcp add auto-knowledge-sync-preview -- ...` 뒤에 전달한다.
+`--memory`는 GitHub API, PAT, migration, local SQLite를 사용하지 않는다. 프로세스 종료 시 데이터가 사라지는 평가 전용 adapter이며 SSOT가 아니다. `repository_status`, 9개 tool discovery, `prepare_capture`, capture proposal/apply/read/search/audit 계약을 확인한 뒤 preview 등록을 제거한다. Codex에서는 같은 Docker command를 `codex mcp add auto-knowledge-sync-preview -- ...` 뒤에 전달한다.
 
 ### 2.2 Fresh-install gate
 
@@ -60,7 +60,7 @@ immutable image와 read-only Docker flags, PAT 회전·image digest 변경 뒤�
 ### 2.2.1 STDIO client smoke gate
 
 Codex와 Claude Code의 사용자 설정 파일을 자동으로 수정하지 않는 protocol-level gate도 제공한다.
-이 gate는 실제 stdio child process를 시작해 initialize, 8개 tool discovery, prepare, capture proposal/apply,
+이 gate는 실제 stdio child process를 시작해 initialize, 9개 tool discovery, prepare, capture proposal/apply,
 read-after-write, search-after-write를 순서대로 검증한다.
 
 ```sh
